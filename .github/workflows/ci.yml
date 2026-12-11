@@ -8,7 +8,7 @@ on:
 jobs:
   backend:
     name: Backend (Java ${{ matrix.java }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     strategy:
       matrix:
         java: ['25']
@@ -30,7 +30,7 @@ jobs:
 
   frontend:
     name: Frontend
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     defaults:
       run:
         working-directory: web
