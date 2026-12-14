@@ -375,7 +375,7 @@ Each feature is documented in a separate specification containing its functional
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 001 | Authentication | OIDC login, JWT validation, and session management. | Draft |
+| 001 | [Authentication](002-authentication.md) | OIDC login, JWT validation, and session management. | Draft |
 | 002 | Authorization | Role-based and resource-level access control. | Draft |
 | 003 | User Management | User administration and role assignments. | Draft |
 | 004 | Service Management | Service registration, metadata, ownership, and access management. | Draft |

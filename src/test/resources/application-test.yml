@@ -1,0 +1,13 @@
+# Test profile. Integration tests get their database from Testcontainers, so nothing
+# here points at a real server; these settings only make assertions possible and keep
+# the output readable.
+management:
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    org.testcontainers: WARN
+    com.github.dockerjava: WARN
+    org.flywaydb: INFO

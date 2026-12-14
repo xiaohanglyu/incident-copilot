@@ -1,0 +1,11 @@
+# Local development. Activate with SPRING_PROFILES_ACTIVE=local. Credentials still come
+# from .env or the environment, never from this file.
+management:
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    dev.xiaohanglyu.incidentcopilot: DEBUG
+    org.flywaydb: DEBUG

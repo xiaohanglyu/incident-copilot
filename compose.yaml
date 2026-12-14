@@ -1,0 +1,23 @@
+# PostgreSQL only. The backend runs on the host with Maven, so a code change needs
+# no image rebuild. Reads .env (copy it from .env.example).
+services:
+  postgres:
+    image: postgres:17.2
+    container_name: incident-copilot-postgres
+    environment:
+      POSTGRES_DB: ${DB_NAME:-incident_copilot}
+      POSTGRES_USER: ${DB_USERNAME:-incident_copilot}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      # A plain string runs through the shell, the same as CMD-SHELL.
+      test: pg_isready -U ${DB_USERNAME:-incident_copilot} -d ${DB_NAME:-incident_copilot}
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:
