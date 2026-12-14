@@ -1,0 +1,927 @@
+# v1.0 — Incident Copilot MVP
+
+## 1. Overview
+
+Incident Copilot is an AI-assisted incident investigation platform that helps engineers investigate service failures, identify potential root causes, evaluate remediation options, and document incidents.
+
+The platform provides a web-based investigation workspace where engineers can interact with an AI agent, inspect evidence, guide investigations, and approve actions.
+
+Service owners maintain service-specific knowledge and investigation skills. Stakeholders can monitor incident status and access authorized reports without interrupting the investigating engineer.
+
+A dedicated Fault Lab provides a controlled environment for simulating real-world incidents, evaluating investigation quality, and verifying remediation outcomes.
+
+## 2. Goals
+
+The primary goal of v1.0 is to deliver a working end-to-end incident investigation workflow, from incident creation to postmortem generation.
+
+The MVP should demonstrate that the platform can:
+
+- Help engineers investigate incidents with less manual effort.
+- Collect and correlate evidence from multiple data sources.
+- Identify potential root causes supported by evidence.
+- Allow engineers to guide investigations and control remediation actions.
+- Preserve investigation history and decisions.
+- Provide stakeholders with visibility into incident status.
+- Generate structured postmortems from investigation records.
+- Validate investigation and remediation capabilities through reproducible failure scenarios.
+
+## 3. System Scope
+
+The MVP consists of three main components.
+
+| Component | Responsibility |
+|---|---|
+| Frontend | Provides role-based interfaces for investigation, incident monitoring, knowledge management, and administration. |
+| Backend | Handles authentication, authorization, incident management, AI investigation, tool execution, persistence, and reporting. |
+| Fault Lab | Simulates service failures and provides a controlled environment for investigation and recovery verification. |
+
+### 3.1 Frontend
+
+The frontend provides a web application with role-based navigation, views, and actions.
+
+Users should be able to:
+
+- Sign in and sign out.
+- View resources and actions available to their role.
+- View incidents within their authorized scope.
+- Create and investigate incidents.
+- Interact with the AI agent through a conversational interface.
+- Inspect evidence, findings, and tool execution results.
+- Review and approve proposed remediation actions.
+- Manage service documents and skills.
+- Monitor incident progress.
+- Review investigation reports and postmortems.
+
+The interface should clearly distinguish between:
+
+- Observed facts.
+- AI-generated hypotheses.
+- Confirmed findings.
+- Proposed actions.
+- Executed actions.
+- Recovery verification results.
+
+### 3.2 Backend
+
+The backend provides APIs and application services required by the frontend and investigation agent.
+
+Its responsibilities include:
+
+- Authentication and authorization.
+- User, role, and service management.
+- Incident lifecycle management.
+- Investigation session management.
+- Conversation history persistence.
+- AI agent orchestration.
+- Knowledge and skill management.
+- Tool and MCP integration.
+- Evidence collection and storage.
+- Action approval and execution.
+- Incident timeline and audit logging.
+- Investigation report generation.
+- Postmortem generation and publication.
+- Integration with the Fault Lab.
+
+The backend must enforce authorization and operational restrictions independently of the frontend and AI model.
+
+### 3.3 Fault Lab
+
+The Fault Lab provides a reproducible environment for evaluating Incident Copilot against simulated production incidents.
+
+It should support:
+
+- Simulated services and dependencies.
+- Controlled failure injection.
+- Observable logs, metrics, and service behavior.
+- Known root causes and expected outcomes.
+- Remediation execution.
+- Recovery verification.
+- Environment reset and scenario replay.
+
+The Fault Lab is isolated from production environments.
+
+## 4. User Roles and Permissions
+
+The MVP supports four predefined roles.
+
+### 4.1 On-call Engineer
+
+The primary user responsible for investigating and resolving incidents.
+
+An on-call engineer can:
+
+- View authorized services and incidents.
+- Create incidents using a manual description or ticket ID.
+- Start an AI-assisted investigation.
+- Provide additional context during an investigation.
+- Guide the direction of an investigation.
+- Review collected evidence and proposed root causes.
+- Request further investigation.
+- Approve or reject proposed actions within their permissions.
+- Verify remediation outcomes.
+- Update the status of assigned incidents.
+- Resolve assigned incidents.
+- Generate, review, and edit postmortems.
+- Resume previous investigations.
+
+For v1.0, the engineer who creates an incident is responsible for its investigation throughout its lifecycle.
+
+### 4.2 Service Owner
+
+A service owner is responsible for maintaining the operational knowledge and incident management resources of assigned services.
+
+A service owner can:
+
+- Access incidents associated with assigned services.
+- View investigation history and evidence.
+- Manage service information and metadata.
+- Create, update, and remove service documentation.
+- Create, update, enable, and disable investigation skills.
+- Manage incident information and status within assigned services.
+- Manage stakeholder access to incidents.
+- Review investigation reports and postmortems.
+- Perform on-call engineer responsibilities for incidents they initiate.
+
+Service owners cannot modify global system configuration or manage resources belonging to services outside their authorized scope.
+
+### 4.3 Admin
+
+An administrator manages the platform and its global configuration.
+
+An admin can:
+
+- Manage users and role assignments.
+- Manage services and service ownership.
+- Manage resource access permissions.
+- Manage system-wide documents and skills.
+- Configure model providers and external integrations.
+- Configure available tools and MCP servers.
+- Manage system-wide operational policies.
+- Access incidents, investigation records, and audit logs.
+- Manage Fault Lab scenarios and environments.
+- Perform service owner and on-call engineer responsibilities for incidents they initiate.
+
+Administrative privileges do not bypass action approval requirements.
+
+### 4.4 Stakeholder
+
+A stakeholder is a read-only user who needs visibility into specific incidents.
+
+A stakeholder can:
+
+- View explicitly authorized incidents.
+- View incident status and impact summaries.
+- View published incident updates.
+- View authorized investigation reports.
+- View published postmortems.
+
+A stakeholder cannot:
+
+- Create or modify incidents.
+- Participate in investigations.
+- Interact with the AI agent.
+- Access internal investigation conversations.
+- Access raw logs or tool execution details.
+- Approve or execute actions.
+- Manage documents, skills, or system configuration.
+
+### 4.5 Permission Matrix
+
+| Capability | On-call Engineer | Service Owner | Admin | Stakeholder |
+|---|:---:|:---:|:---:|:---:|
+| View authorized incidents | ✓ | ✓ | ✓ | ✓ |
+| View incident status | ✓ | ✓ | ✓ | ✓ |
+| Create incidents | ✓ | ✓ | ✓ | — |
+| Start investigations | ✓ | ✓ | ✓ | — |
+| Continue own investigations | ✓ | ✓ | ✓ | — |
+| View investigation history | Own | Service | All | — |
+| View raw evidence | Own | Service | All | — |
+| Approve investigation actions | Own | Own | Own | — |
+| Manage incident status | Own | Service | All | — |
+| Manage stakeholder access | — | Service | All | — |
+| Manage service metadata | — | Service | All | — |
+| Manage documents | — | Service | All | — |
+| Manage skills | — | Service | All | — |
+| Manage tool integrations | — | — | ✓ | — |
+| Manage model configuration | — | — | ✓ | — |
+| Manage users and roles | — | — | ✓ | — |
+| Generate postmortems | Own | Own | Own | — |
+| Review postmortems | Own | Service | All | Published |
+| View authorized reports | ✓ | ✓ | ✓ | ✓ |
+| Manage Fault Lab | — | — | ✓ | — |
+
+Permission scopes:
+
+- **Own** — Incidents created by the current user.
+- **Service** — Resources belonging to services managed by the current user.
+- **All** — Resources across the platform.
+- **Published** — Published content explicitly authorized for the current user.
+
+Role permissions are subject to resource-level access restrictions.
+
+## 5. Core Workflow
+
+### 5.1 Incident Investigation Workflow
+
+```mermaid
+flowchart TD
+    A[Create Incident] --> B{Input Type}
+    B --> C[Manual Description]
+    B --> D[Ticket ID]
+    C --> E[Initialize Investigation]
+    D --> E
+    E --> F[Select Relevant Skills]
+    F --> G[Collect Evidence]
+    G --> H[Analyze Findings]
+    H --> I[Present Results]
+    I --> J{Engineer Decision}
+    J -->|Provide Context| G
+    J -->|Investigate Further| F
+    J -->|Approve Action| K[Execute Action]
+    K --> L[Verify Recovery]
+    L -->|Unresolved| G
+    L -->|Recovered| M[Resolve Incident]
+    J -->|Resolve Manually| M
+    M --> N[Generate Postmortem]
+    N --> O[Review and Publish]
+```
+
+### 5.2 Incident Creation
+
+An engineer can initiate an investigation through one of two entry points.
+
+#### Manual Description
+
+The engineer provides relevant incident information, including:
+
+- Affected service.
+- Incident title.
+- Problem description.
+- Observed symptoms.
+- Approximate occurrence time.
+- Additional context, if available.
+
+#### Ticket ID
+
+The engineer provides an existing ticket ID.
+
+The system retrieves available ticket information from a configured ticket source and presents it for review before starting the investigation.
+
+The engineer can supplement missing information or correct inaccurate details.
+
+If the ticket cannot be retrieved, the system should explain the failure and allow manual input.
+
+### 5.3 AI-assisted Investigation
+
+Once an investigation starts, the AI agent should:
+
+1. Understand the incident description and available context.
+2. Identify relevant services and dependencies.
+3. Retrieve applicable service documentation.
+4. Select relevant investigation skills.
+5. Determine which evidence is required.
+6. Invoke authorized tools or MCP capabilities.
+7. Analyze collected evidence.
+8. Assess potential impact.
+9. Identify and rank plausible root causes.
+10. Present findings and recommended next steps.
+
+The agent may repeat evidence collection and analysis as necessary within configured execution limits.
+
+When available evidence is insufficient, the agent should explicitly communicate uncertainty and suggest further investigation.
+
+### 5.4 Human-guided Investigation
+
+The investigating engineer remains in control of the investigation.
+
+The engineer can:
+
+- Ask follow-up questions.
+- Provide additional information.
+- Challenge an existing hypothesis.
+- Request evidence supporting a finding.
+- Direct the agent toward a different investigation path.
+- Request additional checks.
+- Stop the current investigation activity.
+- Accept or reject proposed actions.
+- Confirm or reject a proposed root cause.
+
+The investigation must retain previous context across interactions.
+
+### 5.5 Action Execution and Verification
+
+When the agent identifies a potential remediation, it should present:
+
+- The proposed action.
+- The reason for the action.
+- Supporting evidence.
+- Expected outcome.
+- Potential risks.
+- Recovery verification steps.
+
+The engineer must explicitly approve any state-changing action before execution.
+
+For v1.0, state-changing actions are restricted to the Fault Lab.
+
+After execution, the system should collect additional evidence to determine whether the expected recovery occurred.
+
+An action completing successfully does not automatically imply that the incident is resolved.
+
+### 5.6 Incident Resolution and Postmortem
+
+Once the engineer determines that an incident has been resolved, the system should generate a draft postmortem using the recorded investigation history.
+
+The engineer can review, edit, and publish the postmortem.
+
+Published reports become available to authorized users.
+
+## 6. Incident Lifecycle
+
+The MVP supports the following incident states.
+
+| Status | Description |
+|---|---|
+| Open | The incident has been created. |
+| Investigating | An investigation is in progress. |
+| Mitigating | A remediation is being applied. |
+| Monitoring | Recovery is being verified. |
+| Resolved | The engineer has confirmed resolution. |
+| Closed | The postmortem has been reviewed and the incident is complete. |
+
+```mermaid
+stateDiagram-v2
+    [*] --> Open
+    Open --> Investigating
+    Investigating --> Mitigating
+    Mitigating --> Monitoring
+    Monitoring --> Investigating
+    Monitoring --> Resolved
+    Investigating --> Resolved
+    Mitigating --> Investigating
+    Resolved --> Investigating
+    Resolved --> Closed
+    Closed --> [*]
+```
+
+Incident status changes must be recorded in the incident timeline.
+
+The AI agent may recommend status changes. The final resolution decision belongs to an authorized human user.
+
+## 7. Features
+
+Each feature is documented in a separate specification containing its functional requirements, constraints, and acceptance criteria.
+
+### 7.1 Platform and Access Management
+
+| ID | Feature | Description | Status |
+|---|---|---|---|
+| 001 | Authentication | OIDC login, JWT validation, and session management. | Draft |
+| 002 | Authorization | Role-based and resource-level access control. | Draft |
+| 003 | User Management | User administration and role assignments. | Draft |
+| 004 | Service Management | Service registration, metadata, ownership, and access management. | Draft |
+
+### 7.2 Incident Management
+
+| ID | Feature | Description | Status |
+|---|---|---|---|
+| 005 | Incident Management | Incident creation, listing, filtering, details, and lifecycle management. | Draft |
+| 006 | Ticket Integration | Retrieve incident context using a ticket ID. | Draft |
+| 007 | Investigation Workspace | Conversational interface for AI-assisted investigation. | Draft |
+| 008 | Investigation History | Persist and restore conversations, findings, and investigation context. | Draft |
+| 009 | Incident Timeline | Record and display significant incident events and decisions. | Draft |
+
+### 7.3 Knowledge and AI Capabilities
+
+| ID | Feature | Description | Status |
+|---|---|---|---|
+| 010 | Document Management | Manage service documentation and operational knowledge. | Draft |
+| 011 | Skill Management | Manage reusable investigation instructions and workflows. | Draft |
+| 012 | AI Investigation | Model-driven investigation, reasoning, and context management. | Draft |
+| 013 | Tool and MCP Integration | Access authorized external capabilities and data sources. | Draft |
+| 014 | Evidence Management | Collect, persist, reference, and inspect investigation evidence. | Draft |
+| 015 | Impact Assessment | Identify affected services, users, and business impact where evidence permits. | Draft |
+| 016 | Root Cause Analysis | Identify and evaluate potential root causes using collected evidence. | Draft |
+
+### 7.4 Remediation
+
+| ID | Feature | Description | Status |
+|---|---|---|---|
+| 017 | Action Approval | Review, approve, and reject proposed state-changing actions. | Draft |
+| 018 | Action Execution | Execute approved actions within the Fault Lab. | Draft |
+| 019 | Recovery Verification | Verify service recovery using observable evidence. | Draft |
+
+### 7.5 Reporting and Visibility
+
+| ID | Feature | Description | Status |
+|---|---|---|---|
+| 020 | Investigation Report | Generate structured investigation findings with evidence references. | Draft |
+| 021 | Stakeholder View | Provide read-only access to authorized incident summaries and reports. | Draft |
+| 022 | Postmortem Generation | Generate, edit, review, and publish postmortems. | Draft |
+
+### 7.6 Administration and Evaluation
+
+| ID | Feature | Description | Status |
+|---|---|---|---|
+| 023 | System Configuration | Configure model providers, integrations, and operational limits. | Draft |
+| 024 | Audit Logging | Record sensitive operations, approvals, and administrative changes. | Draft |
+| 025 | Fault Lab | Simulate incidents, execute remediation, and verify recovery. | Draft |
+
+## 8. Frontend Views
+
+The frontend provides a shared application with role-specific navigation and functionality.
+
+### 8.1 Common Views
+
+| View | Purpose |
+|---|---|
+| Sign In | Authenticate users through a configured identity provider. |
+| Dashboard | Display relevant incidents, statuses, and available actions. |
+| Incident List | Browse and filter authorized incidents. |
+| Incident Details | Display incident information, impact, status, and timeline. |
+| Reports | Display authorized investigation reports and postmortems. |
+
+### 8.2 On-call Engineer Views
+
+| View | Purpose |
+|---|---|
+| Create Incident | Start an incident using a description or ticket ID. |
+| Investigation Workspace | Interact with the AI agent and guide the investigation. |
+| Evidence Panel | Inspect collected evidence and supporting references. |
+| Action Review | Review proposed actions, risks, and expected outcomes. |
+| Recovery Verification | Review evidence collected after remediation. |
+| Postmortem Editor | Review, edit, and publish generated postmortems. |
+
+The investigation workspace is the primary interface of the MVP.
+
+It should provide access to:
+
+- Incident context and current status.
+- Conversation history.
+- Current investigation activity.
+- AI findings and recommendations.
+- Evidence references.
+- Pending action approvals.
+- Tool execution results.
+- Incident timeline.
+
+### 8.3 Service Owner Views
+
+| View | Purpose |
+|---|---|
+| Service Dashboard | Monitor incidents associated with managed services. |
+| Service Settings | Manage service metadata and operational context. |
+| Document Management | Maintain service-specific documentation. |
+| Skill Management | Maintain service-specific investigation skills. |
+| Incident Access Management | Manage stakeholder visibility for individual incidents. |
+
+### 8.4 Admin Views
+
+| View | Purpose |
+|---|---|
+| User Management | Manage users and role assignments. |
+| Service Management | Manage service registration and ownership. |
+| Model Configuration | Configure available models and providers. |
+| Integration Management | Configure tools, MCP servers, and ticket sources. |
+| Audit Logs | Review administrative and sensitive operations. |
+| Fault Lab | Start, inspect, and reset simulated incident scenarios. |
+
+### 8.5 Stakeholder Views
+
+| View | Purpose |
+|---|---|
+| Authorized Incidents | Display incidents explicitly shared with the stakeholder. |
+| Incident Summary | Display current status, impact, and published updates. |
+| Reports | Display authorized reports and published postmortems. |
+
+Stakeholder views should use clear language and exclude sensitive operational details.
+
+## 9. AI Agent Capabilities
+
+### 9.1 Knowledge
+
+Service documentation provides operational context that may assist investigations.
+
+Examples include:
+
+- Service descriptions.
+- Architecture documentation.
+- Service dependencies.
+- Operational runbooks.
+- Troubleshooting guides.
+- Deployment procedures.
+- Known failure patterns.
+
+### 9.2 Skills
+
+A skill defines reusable instructions for performing a specific investigation task.
+
+Examples include:
+
+- Investigate database connection exhaustion.
+- Investigate message consumer lag.
+- Investigate elevated API latency.
+- Investigate downstream dependency failures.
+- Analyze recent deployment changes.
+- Verify service recovery.
+
+The agent should select relevant skills based on the incident context.
+
+Skills cannot grant additional permissions or override operational policies.
+
+### 9.3 Tools
+
+Tools provide executable capabilities that allow the agent to interact with external systems.
+
+Examples include:
+
+- Query service logs.
+- Retrieve metrics.
+- Inspect service health.
+- Retrieve deployment history.
+- Retrieve ticket information.
+- Inspect service dependencies.
+- Execute approved Fault Lab actions.
+
+Each tool must have an explicit access policy and execution classification.
+
+| Classification | Behavior |
+|---|---|
+| Read-only | May be executed automatically within the user's authorized scope. |
+| State-changing | Requires explicit approval and must be restricted to the Fault Lab. |
+
+### 9.4 MCP Integration
+
+The platform supports MCP-based integrations for accessing external tools and resources.
+
+The MVP should support at least one configured MCP server that provides investigation capabilities.
+
+The backend must control which MCP capabilities are available to an investigation.
+
+### 9.5 Investigation Boundaries
+
+The AI agent must:
+
+- Operate within the current user's permissions.
+- Use only authorized tools and data sources.
+- Respect configured execution limits.
+- Distinguish evidence from assumptions.
+- Communicate uncertainty.
+- Request approval before state-changing operations.
+- Preserve evidence references for reported findings.
+- Treat retrieved documents and external tool outputs as untrusted content.
+
+## 10. Investigation Records and Evidence
+
+All investigation interactions must be persisted and associated with the relevant incident.
+
+The system should record:
+
+| Record | Content |
+|---|---|
+| User messages | Engineer instructions, questions, and additional context. |
+| Assistant messages | Responses, findings, explanations, and recommendations. |
+| Skill usage | Selected skills and their versions. |
+| Tool calls | Tool names, sanitized inputs, timestamps, and execution status. |
+| Tool results | Sanitized results or references to stored results. |
+| Evidence | Relevant observations and their original sources. |
+| Findings | Hypotheses, confirmed findings, and supporting evidence. |
+| Decisions | Engineer decisions and investigation direction changes. |
+| Approvals | Approved or rejected actions, approver, and timestamp. |
+| Execution results | Action outcomes and recovery verification results. |
+| Status changes | Previous status, new status, actor, and timestamp. |
+
+Persisted records should support investigation recovery, auditing, report generation, and postmortem creation.
+
+Sensitive values, credentials, and secrets must be excluded or redacted before persistence.
+
+## 11. Reports and Postmortems
+
+### 11.1 Investigation Report
+
+An investigation report summarizes the current investigation state and can be generated before an incident is resolved.
+
+It should include:
+
+- Incident summary.
+- Current status.
+- Impact assessment.
+- Key observations.
+- Potential root causes.
+- Supporting evidence.
+- Confirmed findings.
+- Actions taken.
+- Outstanding questions.
+- Recommended next steps.
+
+### 11.2 Postmortem
+
+A postmortem is generated after incident resolution.
+
+It should include:
+
+- Executive summary.
+- Incident duration.
+- Customer and business impact.
+- Detection and response timeline.
+- Root cause or remaining uncertainty.
+- Contributing factors.
+- Investigation summary.
+- Mitigation and resolution actions.
+- Recovery verification.
+- What went well.
+- What could be improved.
+- Recommended follow-up actions.
+- Supporting evidence and references.
+
+Generated postmortems must be reviewed by a human before publication.
+
+The system must not invent missing information or present unverified conclusions as established facts.
+
+## 12. Fault Lab
+
+### 12.1 Purpose
+
+The Fault Lab enables repeatable testing of the complete investigation workflow without requiring access to production systems.
+
+It provides a way to evaluate whether the AI agent can investigate an observable failure, identify its cause, recommend an appropriate action, and verify recovery.
+
+### 12.2 Initial Scenarios
+
+The MVP should include a small set of reproducible failure scenarios.
+
+| ID | Scenario | Observable Symptoms |
+|---|---|---|
+| FL-001 | Database connection pool exhaustion | Increased latency, connection timeouts, and request failures. |
+| FL-002 | Message consumer lag | Growing message backlog and delayed event processing. |
+| FL-003 | Downstream service degradation | Increased response times, dependency timeouts, and application errors. |
+
+### 12.3 Scenario Definition
+
+Each scenario should define:
+
+- Initial healthy state.
+- Failure conditions.
+- Known root cause.
+- Expected symptoms.
+- Available evidence.
+- Expected impact.
+- Supported remediation actions.
+- Recovery criteria.
+- Reset procedure.
+
+The known root cause and expected remediation must remain inaccessible to the investigation agent during evaluation.
+
+### 12.4 Evaluation
+
+The Fault Lab should support collecting the following evaluation metrics:
+
+- Time to first impact assessment.
+- Time to identify a supported root cause.
+- Time to recovery.
+- Root cause identification accuracy.
+- Evidence traceability.
+- Number of tool calls.
+- Number of investigation turns.
+- Model token usage and estimated cost.
+- Remediation success rate.
+- Recovery verification accuracy.
+
+The initial release establishes a baseline for future improvements.
+
+## 13. Constraints and Invariants
+
+### 13.1 Investigation Ownership
+
+- Each incident has exactly one assigned investigator.
+- The incident creator becomes the assigned investigator.
+- Each incident has one investigation session.
+- An investigation supports multiple conversation turns.
+- Investigation ownership remains unchanged throughout the incident lifecycle.
+- Only the assigned investigator can interact with the investigation and approve its actions.
+
+### 13.2 Human Control
+
+- The AI agent cannot independently approve its own actions.
+- State-changing actions require explicit human approval.
+- Approval applies only to the specific action and parameters presented to the engineer.
+- Changes to an approved action require a new approval.
+- The AI agent cannot independently declare an incident resolved.
+- Human users retain the final decision on investigation direction and resolution.
+
+### 13.3 Security and Privacy
+
+- All protected resources require authentication.
+- Authorization must be enforced by the backend.
+- Access must be restricted by role and resource ownership.
+- Stakeholders can access only explicitly authorized incidents and published content.
+- Credentials and secrets must be protected.
+- Sensitive information must be redacted before logging or model submission.
+- No data may be sent to unapproved destinations.
+- Skills, documents, and model outputs cannot override authorization policies.
+
+### 13.4 Evidence and Reliability
+
+- Every reported factual finding must be traceable to supporting evidence.
+- Hypotheses must be distinguishable from confirmed findings.
+- Missing telemetry must not be interpreted as evidence of normal operation.
+- Failed tool calls must be visible to the investigating engineer.
+- Partial data source failures should not discard the entire investigation.
+- Investigation history must survive application restarts.
+- Interrupted investigations must be recoverable.
+- Retried operations must not cause duplicate state-changing effects.
+
+### 13.5 Operational Boundaries
+
+- State-changing actions are restricted to the Fault Lab.
+- Tool execution must respect configured timeouts.
+- Investigation loops must have configurable execution limits.
+- Model usage must be observable.
+- External integration failures must be handled explicitly.
+
+## 14. Out of Scope
+
+The following capabilities are intentionally excluded from v1.0.
+
+### 14.1 Incident Management
+
+- Engineer handoffs.
+- Incident reassignment.
+- Multiple investigators working on the same incident.
+- Multiple investigation sessions per incident.
+- On-call scheduling and rotation management.
+- Automated incident escalation.
+- Advanced incident correlation.
+- Major incident coordination workflows.
+
+### 14.2 AI and Automation
+
+- Multi-agent orchestration.
+- Fully autonomous incident resolution.
+- Autonomous production remediation.
+- Automated source code modification.
+- Automated pull request generation.
+- Model fine-tuning and training.
+- Self-modifying investigation skills.
+- Automated learning from historical incidents.
+- Advanced historical incident similarity search.
+
+### 14.3 Authentication and Administration
+
+- Custom role creation.
+- Advanced permission policy editors.
+- Multiple identity provider management.
+- Enterprise organization management.
+- Multi-tenant SaaS support.
+- Billing and subscription management.
+
+### 14.4 External Integrations
+
+- Multiple ticketing platform integrations.
+- Comprehensive observability platform support.
+- Automatic incident creation from monitoring alerts.
+- Slack, Microsoft Teams, and email notifications.
+- Dynamic third-party MCP marketplace.
+- Custom plugin development platform.
+
+### 14.5 Reporting and Collaboration
+
+- Real-time multi-user collaboration.
+- Stakeholder messaging.
+- Automated postmortem distribution.
+- Follow-up task assignment and tracking.
+- Advanced analytics dashboards.
+- Organization-wide incident trend analysis.
+
+### 14.6 Infrastructure
+
+- Production-grade high availability.
+- Multi-region deployment.
+- Automated disaster recovery.
+- Large-scale distributed load testing.
+- Production infrastructure modification.
+
+## 15. Release Criteria
+
+The MVP is considered complete when the following criteria are satisfied.
+
+### Authentication and Authorization
+
+- [ ] Users can sign in through a configured OIDC provider.
+- [ ] The backend validates access tokens.
+- [ ] All four roles have functional role-specific interfaces.
+- [ ] Unauthorized resource access is rejected by the backend.
+- [ ] Stakeholders cannot access internal investigation details.
+
+### Incident Investigation
+
+- [ ] Engineers can create incidents using manual descriptions.
+- [ ] Engineers can create incidents using ticket IDs.
+- [ ] The agent can retrieve relevant service documentation.
+- [ ] The agent can select and apply investigation skills.
+- [ ] The agent can collect evidence through tools and MCP.
+- [ ] The agent can present impact assessments and potential root causes.
+- [ ] Engineers can guide investigations through multiple conversation turns.
+- [ ] Investigations can be resumed after leaving the application.
+- [ ] Investigation records survive application restarts.
+
+### Knowledge Management
+
+- [ ] Service owners can manage documents for assigned services.
+- [ ] Service owners can manage investigation skills.
+- [ ] Unauthorized users cannot modify service knowledge.
+- [ ] The agent can use updated documents and skills.
+
+### Remediation
+
+- [ ] Engineers can review, approve, and reject proposed actions.
+- [ ] No state-changing action executes without approval.
+- [ ] Approved actions can be executed within the Fault Lab.
+- [ ] The system can verify recovery using newly collected evidence.
+- [ ] Failed remediation attempts are recorded and can be investigated further.
+
+### Reporting
+
+- [ ] Investigation reports contain supporting evidence references.
+- [ ] Stakeholders can view authorized incident updates and reports.
+- [ ] Postmortems can be generated from investigation history.
+- [ ] Generated postmortems can be edited and published.
+- [ ] Sensitive investigation details are excluded from stakeholder-facing content.
+
+### Fault Lab and Evaluation
+
+- [ ] At least three reproducible failure scenarios are available.
+- [ ] Each scenario can be started, reset, and replayed.
+- [ ] Each scenario has independently defined recovery criteria.
+- [ ] The agent can complete an investigation against each supported scenario.
+- [ ] At least one insufficient-evidence scenario is evaluated.
+- [ ] Investigation quality and execution metrics are recorded.
+- [ ] At least one complete workflow from failure injection to published postmortem is demonstrated successfully.
+
+## 16. Open Questions
+
+### Product
+
+- [ ] Can a user hold multiple roles simultaneously?
+- [ ] Should service owners be able to publish postmortems created by other engineers?
+- [ ] Should investigation reports require explicit publication before stakeholder access?
+- [ ] Can a closed incident be reopened?
+- [ ] How should incident severity be classified?
+
+### AI Investigation
+
+- [ ] How should the agent determine which skills to use?
+- [ ] What evidence is sufficient to confirm a root cause?
+- [ ] How should competing hypotheses be ranked?
+- [ ] How should long investigation conversations be summarized?
+- [ ] What limits should apply to investigation time, tool calls, and model usage?
+
+### Integrations
+
+- [ ] Which OIDC provider should be supported initially?
+- [ ] Which model provider should be supported initially?
+- [ ] Should the initial ticket integration use a real provider or a simulated ticket service?
+- [ ] Which observability data sources should the Fault Lab expose?
+- [ ] Which capabilities should be provided through MCP?
+
+### Data and Security
+
+- [ ] How long should investigation records be retained?
+- [ ] Should evidence be stored as snapshots, references, or both?
+- [ ] Which information must be redacted before model submission?
+- [ ] How should sensitive evidence be excluded from published reports?
+
+---
+
+## 我对这版 MVP 的几点建议
+
+上面这版我按照你的完整产品设想写了，其中有几个暂定的设计决策需要你注意。
+
+| 设计决策 | 当前建议 |
+|---|---|
+| 身份认证 | OIDC 登录，JWT Access Token |
+| 调查负责人 | 创建 Incident 的工程师 |
+| Service Owner | 可以管理所属服务和 Incident，但不能接管其他人的调查 |
+| Admin | 拥有全局管理权限，但不能绕过操作审批 |
+| AI Agent | 单 Agent + Skills + Tools + MCP |
+| 执行操作 | 仅限 Fault Lab 环境 |
+| Stakeholder | 仅查看授权且对外发布的内容 |
+| Fault Lab | 首版三个故障场景 |
+| Investigation Report | 调查过程中生成 |
+| Postmortem | 故障解决后生成，人工审核发布 |
+
+这些是我根据你的描述补充的建议，尚未全部由你确认。
+
+另外，虽然列出了 25 个 Feature，但**我不建议现在就写完 25 份 Spec**。你一个人开发，可以按照以下顺序逐步推进。
+
+| 阶段 | 开发内容 | 阶段目标 |
+|---|---|---|
+| Phase 1 | Fault Lab、基础前后端、Incident、简单 Agent | 能模拟一个故障并完成一次 AI 调查 |
+| Phase 2 | Skills、Tools、MCP、Evidence、History | 能够有依据地进行多轮调查 |
+| Phase 3 | Action Approval、Execution、Verification | 实现修复和验证闭环 |
+| Phase 4 | Authentication、Authorization、四种角色界面 | 完成权限管理和多角色体验 |
+| Phase 5 | Documents、Ticket、Reports、Postmortem | 完成产品业务闭环 |
+| Phase 6 | Evaluation、异常处理、审计、完善测试 | 验证系统可靠性和 AI 调查效果 |
+
+前期在隔离的本地环境使用模拟身份，同时预留权限边界，接入真实服务前完成认证授权。
+
+**我最建议你优先验证的是 Phase 1。** 这个项目最有技术不确定性的部分，是 AI 能否利用有限的工具和真实的故障信号，一步一步找到有证据支持的原因。越早验证这一点，后面的架构设计就越有依据。
