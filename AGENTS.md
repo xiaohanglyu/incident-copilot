@@ -1,11 +1,74 @@
 # AGENTS.md
 
-## Development Workflow
+## Coding Conventions
 
-- Prefer the simplest solution that meets the requirements.
-- For small tasks, follow the provided prompt directly.
-- For complex tasks, write or update a spec before implementation.
-- Discuss significant architectural decisions before coding.
-- Do not introduce unrequested features or abstractions.
-- Verify changes against the acceptance criteria.
-- Keep documentation consistent with implementation.
+### Naming
+
+- Use PascalCase for classes, interfaces, and records.
+- Use camelCase for methods, parameters, and local variables.
+- Use UPPER_SNAKE_CASE for constants.
+- Use nouns for classes and verb phrases for methods.
+- Use descriptive names that express intent.
+- Prefer domain terminology defined in docs/glossary.md.
+- Avoid unnecessary abbreviations and generic names such as
+  data, info, obj, tmp, and result.
+- Use is, has, can, or should for boolean methods where appropriate.
+- Use consistent terminology across layers.
+
+### Classes
+
+- Give each class a clear responsibility.
+- Avoid generic utility classes without a cohesive purpose.
+- Do not introduce interfaces without a concrete need.
+- Prefer composition over inheritance.
+
+### Method Naming
+
+- Use camelCase for method names.
+- Start method names with a verb.
+- Prefer the verb-object pattern when applicable.
+- Omit the object when it is obvious from the enclosing class.
+- Use is, has, can, or should for boolean methods.
+- Avoid vague verbs such as handle, process, and do
+  unless their meaning is clear from the domain.
+- Use consistent verbs for similar operations across the codebase.
+
+### Variables
+
+- Use names that describe meaning and purpose.
+- Keep variables within the smallest practical scope.
+- Use plural nouns for collections.
+- Avoid reusing variables for different purposes.
+- Use short names only when their meaning is obvious
+  from the surrounding context.
+
+### Control Flow
+
+- Prefer guard clauses and early returns to deeply nested conditionals.
+- Keep the main execution path easy to follow.
+- Avoid unnecessary else blocks after return or throw statements.
+
+## Testing
+
+- Cover all business logic branches with unit tests.
+- Cover happy paths, edge cases, and failure scenarios.
+- Include boundary value tests where applicable.
+- For bug fixes, add or update regression tests to reproduce the bug and verify the fix.
+- Use integration tests for database interactions and external integrations.
+- Test observable behavior rather than implementation details.
+- Do not test private methods directly.
+- Follow the Arrange-Act-Assert pattern.
+- Use descriptive test names that express the expected behavior.
+- Do not modify existing tests solely to make them pass.
+- Run relevant tests after making changes.
+
+## Safety and Permissions
+
+- Never commit credentials, secrets, or sensitive data.
+- Never discard or overwrite unrelated local changes.
+- Do not weaken authentication or authorization checks.
+- Do not modify requirements or acceptance criteria without approval.
+- Ask before introducing new external dependencies.
+- Ask before making breaking API or database schema changes.
+- Ask before executing destructive commands.
+- Do not commit or push changes unless explicitly requested.
