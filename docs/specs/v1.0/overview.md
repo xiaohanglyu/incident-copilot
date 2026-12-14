@@ -104,6 +104,8 @@ The Fault Lab is isolated from production environments.
 
 The MVP supports four predefined roles.
 
+Authentication (002) establishes the current user's identity. New users have no business role by default. Authorization (003) enforces role and resource permissions. Admins assign roles through User Management (004).
+
 ### 4.1 On-call Engineer
 
 The primary user responsible for investigating and resolving incidents.
@@ -375,56 +377,57 @@ Each feature is documented in a separate specification containing its functional
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 001 | [Authentication](002-authentication.md) | OIDC login, JWT validation, and session management. | Draft |
-| 002 | Authorization | Role-based and resource-level access control. | Draft |
-| 003 | User Management | User administration and role assignments. | Draft |
-| 004 | Service Management | Service registration, metadata, ownership, and access management. | Draft |
+| 001 | [Backend Foundation](001-backend-foundation.md) | Spring Boot setup, database migrations, API errors, health checks, and testing. | Draft |
+| 002 | [Authentication](002-authentication.md) | Keycloak sign-in, just-in-time user provisioning, shared login sessions, and sign-out. | Draft |
+| 003 | Authorization | Role-based and resource-level access control. | Draft |
+| 004 | User Management | User administration and role assignments. | Draft |
+| 005 | Service Management | Service registration, metadata, ownership, and access management. | Draft |
 
 ### 7.2 Incident Management
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 005 | Incident Management | Incident creation, listing, filtering, details, and lifecycle management. | Draft |
-| 006 | Ticket Integration | Retrieve incident context using a ticket ID. | Draft |
-| 007 | Investigation Workspace | Conversational interface for AI-assisted investigation. | Draft |
-| 008 | Investigation History | Persist and restore conversations, findings, and investigation context. | Draft |
-| 009 | Incident Timeline | Record and display significant incident events and decisions. | Draft |
+| 006 | Incident Management | Incident creation, listing, filtering, details, and lifecycle management. | Draft |
+| 007 | Ticket Integration | Retrieve incident context using a ticket ID. | Draft |
+| 008 | Investigation Workspace | Conversational interface for AI-assisted investigation. | Draft |
+| 009 | Investigation History | Persist and restore conversations, findings, and investigation context. | Draft |
+| 010 | Incident Timeline | Record and display significant incident events and decisions. | Draft |
 
 ### 7.3 Knowledge and AI Capabilities
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 010 | Document Management | Manage service documentation and operational knowledge. | Draft |
-| 011 | Skill Management | Manage reusable investigation instructions and workflows. | Draft |
-| 012 | AI Investigation | Model-driven investigation, reasoning, and context management. | Draft |
-| 013 | Tool and MCP Integration | Access authorized external capabilities and data sources. | Draft |
-| 014 | Evidence Management | Collect, persist, reference, and inspect investigation evidence. | Draft |
-| 015 | Impact Assessment | Identify affected services, users, and business impact where evidence permits. | Draft |
-| 016 | Root Cause Analysis | Identify and evaluate potential root causes using collected evidence. | Draft |
+| 011 | Document Management | Manage service documentation and operational knowledge. | Draft |
+| 012 | Skill Management | Manage reusable investigation instructions and workflows. | Draft |
+| 013 | AI Investigation | Model-driven investigation, reasoning, and context management. | Draft |
+| 014 | Tool and MCP Integration | Access authorized external capabilities and data sources. | Draft |
+| 015 | Evidence Management | Collect, persist, reference, and inspect investigation evidence. | Draft |
+| 016 | Impact Assessment | Identify affected services, users, and business impact where evidence permits. | Draft |
+| 017 | Root Cause Analysis | Identify and evaluate potential root causes using collected evidence. | Draft |
 
 ### 7.4 Remediation
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 017 | Action Approval | Review, approve, and reject proposed state-changing actions. | Draft |
-| 018 | Action Execution | Execute approved actions within the Fault Lab. | Draft |
-| 019 | Recovery Verification | Verify service recovery using observable evidence. | Draft |
+| 018 | Action Approval | Review, approve, and reject proposed state-changing actions. | Draft |
+| 019 | Action Execution | Execute approved actions within the Fault Lab. | Draft |
+| 020 | Recovery Verification | Verify service recovery using observable evidence. | Draft |
 
 ### 7.5 Reporting and Visibility
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 020 | Investigation Report | Generate structured investigation findings with evidence references. | Draft |
-| 021 | Stakeholder View | Provide read-only access to authorized incident summaries and reports. | Draft |
-| 022 | Postmortem Generation | Generate, edit, review, and publish postmortems. | Draft |
+| 021 | Investigation Report | Generate structured investigation findings with evidence references. | Draft |
+| 022 | Stakeholder View | Provide read-only access to authorized incident summaries and reports. | Draft |
+| 023 | Postmortem Generation | Generate, edit, review, and publish postmortems. | Draft |
 
 ### 7.6 Administration and Evaluation
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 023 | System Configuration | Configure model providers, integrations, and operational limits. | Draft |
-| 024 | Audit Logging | Record sensitive operations, approvals, and administrative changes. | Draft |
-| 025 | Fault Lab | Simulate incidents, execute remediation, and verify recovery. | Draft |
+| 024 | System Configuration | Configure model providers, integrations, and operational limits. | Draft |
+| 025 | Audit Logging | Record sensitive operations, approvals, and administrative changes. | Draft |
+| 026 | Fault Lab | Simulate incidents, execute remediation, and verify recovery. | Draft |
 
 ## 8. Frontend Views
 
@@ -434,7 +437,7 @@ The frontend provides a shared application with role-specific navigation and fun
 
 | View | Purpose |
 |---|---|
-| Sign In | Authenticate users through a configured identity provider. |
+| Sign In | Sign in through Keycloak using OpenID Connect (OIDC). |
 | Dashboard | Display relevant incidents, statuses, and available actions. |
 | Incident List | Browse and filter authorized incidents. |
 | Incident Details | Display incident information, impact, status, and timeline. |
@@ -710,7 +713,12 @@ The initial release establishes a baseline for future improvements.
 
 ### 13.3 Security and Privacy
 
-- All protected resources require authentication.
+- All protected resources require authentication. Only explicitly public endpoints such as the health check and sign-in flow allow anonymous access.
+- The backend acts as a Backend for Frontend (BFF). Spring Security handles the OIDC authorization code flow with PKCE, exchanges the code, and validates tokens on the server. The frontend receives no OIDC tokens.
+- On first sign-in, the backend creates a PostgreSQL user keyed by issuer and subject. Subsequent sign-ins update the display name and email while preserving the local user ID.
+- Spring Session stores login sessions in Redis so backend instances can share them. The idle timeout defaults to 30 minutes and is configurable. An expired session requires reauthentication.
+- Session cookies use HttpOnly and SameSite=Lax, with Secure enabled in production. State-changing requests require CSRF protection.
+- Authentication failures must never grant access. Logs must exclude passwords, tokens, and session IDs.
 - Authorization must be enforced by the backend.
 - Access must be restricted by role and resource ownership.
 - Stakeholders can access only explicitly authorized incidents and published content.
@@ -770,6 +778,8 @@ The following capabilities are intentionally excluded from v1.0.
 - Custom role creation.
 - Advanced permission policy editors.
 - Multiple identity provider management.
+- Password management and MFA configuration within Incident Copilot.
+- SCIM user synchronization and bearer token access to business APIs.
 - Enterprise organization management.
 - Multi-tenant SaaS support.
 - Billing and subscription management.
@@ -806,8 +816,14 @@ The MVP is considered complete when the following criteria are satisfied.
 
 ### Authentication and Authorization
 
-- [ ] Users can sign in through a configured OIDC provider.
-- [ ] The backend validates access tokens.
+- [ ] Developers can start Redis and a preconfigured Keycloak realm, client, and test user with Docker Compose and configure OIDC through environment variables.
+- [ ] Users can sign in through Keycloak and sign out through OIDC. Signing out invalidates the current Redis session and clears its cookie.
+- [ ] The backend validates access tokens during sign-in.
+- [ ] Concurrent or repeated sign-ins for the same issuer and subject produce one local user with no initial business role.
+- [ ] `GET /api/v1/me` returns the signed-in user's local ID, display name, and email.
+- [ ] A valid login session works across backend instances and survives a backend restart. It expires after the configured idle timeout.
+- [ ] Unauthenticated business API requests return HTTP 401 in the Backend Foundation error format. The health check remains public.
+- [ ] Protected writes without a valid CSRF token are rejected.
 - [ ] All four roles have functional role-specific interfaces.
 - [ ] Unauthorized resource access is rejected by the backend.
 - [ ] Stakeholders cannot access internal investigation details.
@@ -877,7 +893,6 @@ The MVP is considered complete when the following criteria are satisfied.
 
 ### Integrations
 
-- [ ] Which OIDC provider should be supported initially?
 - [ ] Which model provider should be supported initially?
 - [ ] Should the initial ticket integration use a real provider or a simulated ticket service?
 - [ ] Which observability data sources should the Fault Lab expose?
@@ -898,7 +913,7 @@ The MVP is considered complete when the following criteria are satisfied.
 
 | 设计决策 | 当前建议 |
 |---|---|
-| 身份认证 | OIDC 登录，JWT Access Token |
+| 身份认证 | Keycloak OIDC 登录，BFF 通过 Spring Session 和 Redis 管理会话 |
 | 调查负责人 | 创建 Incident 的工程师 |
 | Service Owner | 可以管理所属服务和 Incident，但不能接管其他人的调查 |
 | Admin | 拥有全局管理权限，但不能绕过操作审批 |
@@ -911,7 +926,7 @@ The MVP is considered complete when the following criteria are satisfied.
 
 这些是我根据你的描述补充的建议，尚未全部由你确认。
 
-另外，虽然列出了 25 个 Feature，但**我不建议现在就写完 25 份 Spec**。你一个人开发，可以按照以下顺序逐步推进。
+另外，虽然列出了 26 个 Feature，但**我不建议现在就写完 26 份 Spec**。你一个人开发，可以按照以下顺序逐步推进。
 
 | 阶段 | 开发内容 | 阶段目标 |
 |---|---|---|

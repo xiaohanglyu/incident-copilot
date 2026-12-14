@@ -48,6 +48,15 @@
 - Keep the main execution path easy to follow.
 - Avoid unnecessary else blocks after return or throw statements.
 
+## API Conventions
+
+- Prefix application API paths with `/api/v1`. Keep framework-managed
+  endpoints on their standard paths.
+- Use lowercase kebab-case for path segments and plural nouns for collections.
+- Use camelCase for path parameters, query parameters, and JSON fields.
+- Use JSON for application API request and response bodies.
+- Return successful payloads directly and use `ApiError` for errors.
+
 ## Testing
 
 - Cover all business logic branches with unit tests.
