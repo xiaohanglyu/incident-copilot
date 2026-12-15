@@ -80,8 +80,16 @@ management:
 
 incident-copilot:
   authentication:
-    # The Keycloak realm from compose.yaml by default.
-    issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8180/realms/incident-copilot}
+    # The provider has no default here: a deployment must name every value, taken from
+    # the provider's trusted metadata, or the backend does not start. The local and test
+    # profiles fill in the Keycloak from compose.yaml.
+    registration-id: ${OIDC_REGISTRATION_ID:}
+    issuer-uri: ${OIDC_ISSUER_URI:}
+    authorization-uri: ${OIDC_AUTHORIZATION_URI:}
+    token-uri: ${OIDC_TOKEN_URI:}
+    jwk-set-uri: ${OIDC_JWK_SET_URI:}
+    user-info-uri: ${OIDC_USER_INFO_URI:}
+    end-session-uri: ${OIDC_END_SESSION_URI:}
     client-id: ${OIDC_CLIENT_ID:incident-copilot}
     client-secret: ${OIDC_CLIENT_SECRET:}
     access-token-audience: ${OIDC_ACCESS_TOKEN_AUDIENCE:incident-copilot}

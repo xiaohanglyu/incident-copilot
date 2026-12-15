@@ -18,7 +18,8 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Plays the part of a browser signing in to the backend through Keycloak.
+ * Plays the part of a browser signing in to the backend through Keycloak, or through
+ * any provider that sends the browser straight back without a login form.
  *
  * <p>The backend's session cookie is tracked by hand, so a test can read it, replace it,
  * or replay an old one. Keycloak's own cookies live in a separate jar, as they would in
@@ -29,23 +30,29 @@ import static org.assertj.core.api.Assertions.assertThat;
 public final class TestBrowser {
 
     public static final String SESSION_COOKIE = "SESSION";
-    public static final String SIGN_IN_PATH = "/oauth2/authorization/keycloak";
 
     private static final Pattern LOGIN_FORM_ACTION = Pattern
             .compile("<form[^>]*id=\"kc-form-login\"[^>]*?action=\"([^\"]+)\"", Pattern.DOTALL);
     private static final Pattern SESSION_SET_COOKIE = Pattern.compile("^" + SESSION_COOKIE + "=([^;]*)");
 
     private final URI appBaseUri;
+    private final String signInPath;
     private final HttpClient httpClient = HttpClient.newBuilder()
             .followRedirects(HttpClient.Redirect.NEVER)
             .connectTimeout(Duration.ofSeconds(5))
             .build();
-    private final Map<String, String> keycloakCookies = new LinkedHashMap<>();
+    private final Map<String, String> providerCookies = new LinkedHashMap<>();
 
     private String sessionId;
 
     public TestBrowser(int appPort) {
+        this(appPort, "keycloak");
+    }
+
+    /** A browser for a backend whose provider is registered under another ID. */
+    public TestBrowser(int appPort, String registrationId) {
         this.appBaseUri = URI.create("http://localhost:" + appPort);
+        this.signInPath = "/oauth2/authorization/" + registrationId;
     }
 
     /** The current value of the backend's session cookie, or null when there is none. */
@@ -66,10 +73,28 @@ public final class TestBrowser {
         return callbackResponse;
     }
 
+    /**
+     * Runs the whole sign-in at a provider that approves without a form, and returns the
+     * backend's answer to the callback, whatever it is.
+     */
+    public HttpResponse<String> signInWithoutForm() {
+        return get(approveAtProvider(startSignIn()).toString());
+    }
+
     /** Asks the backend to start a sign-in and returns where it sends the browser. */
     public URI startSignIn() {
-        HttpResponse<String> response = get(SIGN_IN_PATH);
+        HttpResponse<String> response = get(signInPath);
         assertThat(response.statusCode()).as("sign-in start status").isEqualTo(302);
+        return URI.create(location(response));
+    }
+
+    /**
+     * Visits a provider that redirects straight back and returns the callback URI, without
+     * visiting it.
+     */
+    public URI approveAtProvider(URI authorizationUri) {
+        HttpResponse<String> response = sendToProvider(HttpRequest.newBuilder(authorizationUri).GET());
+        assertThat(response.statusCode()).as("provider approval status").isEqualTo(302);
         return URI.create(location(response));
     }
 
@@ -78,7 +103,7 @@ public final class TestBrowser {
      * visiting it.
      */
     public URI authenticateAtKeycloak(URI authorizationUri, String username, String password) {
-        HttpResponse<String> loginPage = sendToKeycloak(HttpRequest.newBuilder(authorizationUri).GET());
+        HttpResponse<String> loginPage = sendToProvider(HttpRequest.newBuilder(authorizationUri).GET());
         if (loginPage.statusCode() == 302) {
             // Keycloak already has a session for this browser and skips the login form.
             return URI.create(location(loginPage));
@@ -88,7 +113,7 @@ public final class TestBrowser {
         URI actionUri = URI.create(formAction.group(1).replace("&amp;", "&"));
 
         String credentials = "username=" + encode(username) + "&password=" + encode(password);
-        HttpResponse<String> loginResult = sendToKeycloak(HttpRequest.newBuilder(actionUri)
+        HttpResponse<String> loginResult = sendToProvider(HttpRequest.newBuilder(actionUri)
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .POST(HttpRequest.BodyPublishers.ofString(credentials)));
         assertThat(loginResult.statusCode()).as("Keycloak login status").isEqualTo(302);
@@ -134,9 +159,9 @@ public final class TestBrowser {
         return builder;
     }
 
-    private HttpResponse<String> sendToKeycloak(HttpRequest.Builder request) {
-        if (!keycloakCookies.isEmpty()) {
-            request.header("Cookie", keycloakCookies.entrySet().stream()
+    private HttpResponse<String> sendToProvider(HttpRequest.Builder request) {
+        if (!providerCookies.isEmpty()) {
+            request.header("Cookie", providerCookies.entrySet().stream()
                     .map(cookie -> cookie.getKey() + "=" + cookie.getValue())
                     .collect(Collectors.joining("; ")));
         }
@@ -144,7 +169,7 @@ public final class TestBrowser {
         for (String setCookie : response.headers().allValues("Set-Cookie")) {
             String nameAndValue = setCookie.split(";", 2)[0];
             int separator = nameAndValue.indexOf('=');
-            keycloakCookies.put(nameAndValue.substring(0, separator), nameAndValue.substring(separator + 1));
+            providerCookies.put(nameAndValue.substring(0, separator), nameAndValue.substring(separator + 1));
         }
         return response;
     }

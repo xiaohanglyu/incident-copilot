@@ -119,10 +119,12 @@ run from the IDE needs no extra setup, and a real environment variable still win
 - `SESSION_IDLE_TIMEOUT` — how long a session may sit idle, `30m` by default.
 - `SESSION_COOKIE_SECURE` — `true` by default, so the cookie only travels over HTTPS.
   The `local` profile turns it off.
-- `OIDC_ISSUER_URI` — the Keycloak realm, `http://localhost:8180/realms/incident-copilot`
-  by default.
-- `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` — the confidential client. Compose gives
-  Keycloak the same secret.
+- `OIDC_REGISTRATION_ID`, `OIDC_ISSUER_URI`, `OIDC_AUTHORIZATION_URI`, `OIDC_TOKEN_URI`,
+  `OIDC_JWK_SET_URI`, `OIDC_USER_INFO_URI`, `OIDC_END_SESSION_URI` — the identity
+  provider. The `local` profile points them at the Keycloak in Compose; anywhere else
+  they must all be set. See [Use another OIDC provider](#use-another-oidc-provider).
+- `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` — the confidential client. The secret is
+  required. Compose gives Keycloak the same secret.
 - `OIDC_ACCESS_TOKEN_AUDIENCE` — the `aud` the access token must carry,
   `incident-copilot` by default.
 - `AUTH_POST_LOGIN_URI`, `AUTH_SIGN_IN_ERROR_URI`, `AUTH_POST_LOGOUT_REDIRECT_URI` —
@@ -136,9 +138,10 @@ Credentials never go in a committed file: they belong in the git-ignored `.env`.
 
 ## Authentication
 
-Users sign in through Keycloak with OIDC (authorization code with PKCE). The backend
-keeps the tokens; the browser only gets an opaque `SESSION` cookie, stored in Redis, so
-a session works on every instance and survives a restart.
+Users sign in through an OIDC provider, Keycloak by default, with the authorization
+code flow and PKCE. The backend keeps the tokens; the browser only gets an opaque
+`SESSION` cookie, stored in Redis, so a session works on every instance and survives a
+restart.
 
 - Every endpoint needs a session except `GET /actuator/health` and the sign-in flow.
   Without one you get `401` with `"code": "UNAUTHENTICATED"`, never a redirect.
@@ -148,6 +151,49 @@ a session works on every instance and survives a restart.
   `"code": "AUTHENTICATION_UNAVAILABLE"`. Health still reports PostgreSQL only.
 - The first sign-in creates a local user in `users`, keyed by the token's issuer and
   subject, never by email. Later sign-ins refresh the name and email.
+
+### Use another OIDC provider
+
+Locally and in tests the provider is Keycloak. A deployment can use another provider
+by changing settings only, as long as the provider supports all of this:
+
+- Authorization code flow with PKCE (`S256`).
+- A confidential client that authenticates with `client_secret_basic`.
+- ID tokens and JWT access tokens signed with RS256, with keys published at the JWK set
+  URL. The access token's `aud` must contain `OIDC_ACCESS_TOKEN_AUDIENCE`, and its `sub`
+  must match the ID token's.
+- A user info endpoint that returns `sub`, `name`, and `email`.
+- OIDC RP-initiated logout through an end-session endpoint.
+
+Every token, session, and CSRF check above stays the same.
+
+Set the `OIDC_*` endpoints from the provider's discovery document
+(`<issuer>/.well-known/openid-configuration`). Read it once, at deploy time, from a source
+you trust. The backend never fetches it: it starts, and existing sessions keep working,
+while the provider is down.
+
+The backend refuses to start if any value is missing, a URL is malformed, or an endpoint
+is not `https`. Plain `http` is allowed only for `localhost`, `127.0.0.1`, and `[::1]`.
+
+`OIDC_REGISTRATION_ID` is only part of the URLs, for example `enterprise`:
+
+- sign-in starts at `/oauth2/authorization/enterprise`;
+- register the callback `https://<backend>/login/oauth2/code/enterprise` with the
+  provider, exactly;
+- register `AUTH_POST_LOGOUT_REDIRECT_URI` (by default `https://<backend>/signed-out.html`)
+  as a post-logout redirect URI.
+
+The sign-in error and signed-out pages link to the configured sign-in on their own.
+
+A user is identified by the token's issuer and subject together, so a different issuer
+means different users:
+
+- When you switch a running deployment to a new issuer, end all sessions first.
+  Stop the backend, delete the `spring:session:*` keys in Redis, then start it with the
+  new settings. Otherwise an old session keeps working under the old identity.
+- After the switch, each person gets a new local user with no roles, even with the same
+  email or subject. Accounts are never linked by email or subject alone. Moving an old
+  user to the new identity is a manual, verified change to `users`.
 
 ## Database migrations
 
@@ -188,7 +234,10 @@ mvn verify
 Unit tests (`*Test`) and integration tests (`*IT`) both run. The integration tests start
 their own PostgreSQL, Redis, and Keycloak with Testcontainers, so they need Docker but
 not Compose — `mvn verify` passes with `docker compose down`. The sign-in tests use the
-same realm file as Compose. Coverage lands in `target/site/jacoco`.
+same realm file as Compose. `ConfigurableOidcProviderIT` signs in through a small fake
+provider instead (`FakeOidcProvider`), with other endpoint paths and the registration ID
+`enterprise`, to show a provider change needs settings only. Coverage lands in
+`target/site/jacoco`.
 
 Endpoints used only to exercise validation and error handling live in the test sources
 (`TestSupportController`) and are never packaged.

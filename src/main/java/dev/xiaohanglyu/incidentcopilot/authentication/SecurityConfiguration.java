@@ -1,7 +1,6 @@
 package dev.xiaohanglyu.incidentcopilot.authentication;
 
 import java.net.MalformedURLException;
-import java.net.URI;
 import java.util.Map;
 
 import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
@@ -33,7 +32,7 @@ import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.session.web.http.SessionRepositoryFilter;
 
 /**
- * Signs users in through Keycloak and protects every other endpoint.
+ * Signs users in through the configured OIDC provider and protects every other endpoint.
  *
  * <p>The browser only ever holds the opaque session cookie. Tokens stay in the Redis
  * session, sign-in state lives there too, and every API failure answers with the API
@@ -41,9 +40,6 @@ import org.springframework.session.web.http.SessionRepositoryFilter;
  */
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
-
-    static final String REGISTRATION_ID = "keycloak";
-    static final String SIGN_IN_PATH = "/oauth2/authorization/" + REGISTRATION_ID;
 
     private static final Logger log = LoggerFactory.getLogger(SecurityConfiguration.class);
 
@@ -65,14 +61,14 @@ class SecurityConfiguration {
                         .anyRequest().authenticated())
                 .oauth2Login(login -> login
                         // Also stops Spring from generating its own login page.
-                        .loginPage(SIGN_IN_PATH)
+                        .loginPage(properties.signInPath())
                         // Keeps the tokens in the session, so they go when the session goes.
                         .authorizedClientRepository(new HttpSessionOAuth2AuthorizedClientRepository())
                         .userInfoEndpoint(userInfo -> userInfo.oidcUserService(userService))
                         .defaultSuccessUrl(properties.postLoginUri(), true)
                         .failureHandler(signInFailureHandler(properties)))
                 .logout(logout -> logout
-                        .logoutSuccessHandler(keycloakLogoutHandler(clientRegistrationRepository, properties)))
+                        .logoutSuccessHandler(providerLogoutHandler(clientRegistrationRepository, properties)))
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(errorResponder)
                         .accessDeniedHandler(errorResponder))
@@ -82,30 +78,29 @@ class SecurityConfiguration {
     }
 
     /**
-     * The Keycloak client, built from its well-known endpoint paths rather than by
-     * discovery, so the backend starts, and existing sessions keep working, while
-     * Keycloak is down.
+     * The provider's client, built from the configured endpoints rather than by
+     * discovery, so the backend starts, and existing sessions keep working, while the
+     * provider is down. Endpoints come only from configuration, never from a request or
+     * a token.
      */
     @Bean
     ClientRegistrationRepository clientRegistrationRepository(AuthenticationProperties properties) {
-        String issuer = properties.issuerUri().toString();
-        String endpoints = issuer + "/protocol/openid-connect";
-        ClientRegistration registration = ClientRegistration.withRegistrationId(REGISTRATION_ID)
-                .clientName("Keycloak")
+        ClientRegistration registration = ClientRegistration.withRegistrationId(properties.registrationId())
+                .clientName(properties.registrationId())
                 .clientId(properties.clientId())
-                .clientSecret(properties.clientSecret() == null ? "" : properties.clientSecret())
+                .clientSecret(properties.clientSecret())
                 .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                 .clientSettings(ClientRegistration.ClientSettings.builder().requireProofKey(true).build())
                 .redirectUri("{baseUrl}/login/oauth2/code/{registrationId}")
                 .scope("openid", "profile", "email")
-                .issuerUri(issuer)
-                .authorizationUri(endpoints + "/auth")
-                .tokenUri(endpoints + "/token")
-                .jwkSetUri(endpoints + "/certs")
-                .userInfoUri(endpoints + "/userinfo")
+                .issuerUri(properties.issuerUri().toString())
+                .authorizationUri(properties.authorizationUri().toString())
+                .tokenUri(properties.tokenUri().toString())
+                .jwkSetUri(properties.jwkSetUri().toString())
+                .userInfoUri(properties.userInfoUri().toString())
                 .userNameAttributeName(IdTokenClaimNames.SUB)
-                .providerConfigurationMetadata(Map.of("end_session_endpoint", endpoints + "/logout"))
+                .providerConfigurationMetadata(Map.of("end_session_endpoint", properties.endSessionUri().toString()))
                 .build();
         return new InMemoryClientRegistrationRepository(registration);
     }
@@ -119,10 +114,10 @@ class SecurityConfiguration {
         return registration;
     }
 
+    /** Uses the same key set as the ID token check, from the same configured URL. */
     private static AccessTokenVerifier accessTokenVerifier(AuthenticationProperties properties)
             throws MalformedURLException {
-        URI jwkSetUri = URI.create(properties.issuerUri() + "/protocol/openid-connect/certs");
-        return new AccessTokenVerifier(JWKSourceBuilder.create(jwkSetUri.toURL()).build(),
+        return new AccessTokenVerifier(JWKSourceBuilder.create(properties.jwkSetUri().toURL()).build(),
                 properties.issuerUri().toString(), properties.accessTokenAudience());
     }
 
@@ -143,10 +138,11 @@ class SecurityConfiguration {
     }
 
     /**
-     * Sends the browser to Keycloak's logout once the local session is already gone, so
-     * the local logout holds whether or not the browser ever reaches Keycloak.
+     * Sends the browser to the provider's end-session endpoint once the local session is
+     * already gone, so the local logout holds whether or not the browser ever reaches the
+     * provider.
      */
-    private static OidcClientInitiatedLogoutSuccessHandler keycloakLogoutHandler(
+    private static OidcClientInitiatedLogoutSuccessHandler providerLogoutHandler(
             ClientRegistrationRepository clientRegistrationRepository, AuthenticationProperties properties) {
         OidcClientInitiatedLogoutSuccessHandler handler = new OidcClientInitiatedLogoutSuccessHandler(
                 clientRegistrationRepository);

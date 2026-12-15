@@ -16,10 +16,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 public final class SharedAuthenticationContainers {
 
     @ServiceConnection
-    public static final PostgreSQLContainer postgres = AuthenticationContainers.postgres();
+    public static final PostgreSQLContainer postgres = SharedSessionContainers.postgres;
 
     @ServiceConnection(name = "redis")
-    public static final GenericContainer<?> redis = AuthenticationContainers.redis();
+    public static final GenericContainer<?> redis = SharedSessionContainers.redis;
 
     public static final KeycloakContainer keycloak = AuthenticationContainers.keycloak();
 

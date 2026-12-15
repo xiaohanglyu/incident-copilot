@@ -8,6 +8,8 @@ import java.time.Duration;
 
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
+import dev.xiaohanglyu.incidentcopilot.authentication.AuthenticationProperties;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -23,8 +25,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>Runs with "local" alone, not with "test": the test profile turns health details on
  * by itself and would hide a local file that failed to load.
+ *
+ * <p>The client secret is a credential, so it lives in each developer's .env, not in
+ * application-local.yml. A placeholder stands in for it here, so the test checks the
+ * committed file and not whether this machine has a .env.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "incident-copilot.authentication.client-secret=placeholder-not-a-secret")
 @ActiveProfiles("local")
 @Testcontainers
 class LocalProfileIT {
@@ -40,6 +47,9 @@ class LocalProfileIT {
     @LocalServerPort
     private int port;
 
+    @Autowired
+    private AuthenticationProperties authenticationProperties;
+
     @Test
     void showsHealthDetailsIncludingTheDatabase() throws Exception {
         HttpRequest request = HttpRequest.newBuilder()
@@ -52,6 +62,19 @@ class LocalProfileIT {
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).contains("\"components\"").contains("\"db\"");
+    }
+
+    @Test
+    void pointsSignInAtTheKeycloakFromCompose() {
+        String issuer = "http://localhost:8180/realms/incident-copilot";
+
+        assertThat(authenticationProperties.registrationId()).isEqualTo("keycloak");
+        assertThat(authenticationProperties.issuerUri()).hasToString(issuer);
+        assertThat(authenticationProperties.authorizationUri()).hasToString(issuer + "/protocol/openid-connect/auth");
+        assertThat(authenticationProperties.tokenUri()).hasToString(issuer + "/protocol/openid-connect/token");
+        assertThat(authenticationProperties.jwkSetUri()).hasToString(issuer + "/protocol/openid-connect/certs");
+        assertThat(authenticationProperties.userInfoUri()).hasToString(issuer + "/protocol/openid-connect/userinfo");
+        assertThat(authenticationProperties.endSessionUri()).hasToString(issuer + "/protocol/openid-connect/logout");
     }
 
     @Test
