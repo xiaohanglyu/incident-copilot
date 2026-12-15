@@ -63,24 +63,22 @@ The planned web application in `frontend/` communicates with the backend over HT
 
 #### Browser and backend
 
-Spring Boot acts as the Backend for Frontend (BFF). The browser uses a
-same-origin session cookie. The backend handles OIDC, checks permissions,
-and holds provider credentials. The frontend reads the current profile
-and scoped grants from `/api/v1/me` and its role and permission endpoints.
-It fetches a fresh CSRF token from `/api/v1/csrf` after sign-in and includes
-it on writes, including logout. Clear user-scoped caches and close active
-streams on logout or session expiry.
+- **Authentication** — Spring Boot acts as the BFF, handling OIDC,
+  authorization, and provider credentials. The browser uses a same-origin
+  session cookie. Fetch the profile and scoped grants from `/api/v1/me`
+  and its role and permission endpoints. Refresh the CSRF token via
+  `/api/v1/csrf` after sign-in and include it on all writes, including
+  logout. Clear user-scoped caches and close streams on logout or session expiry.
 
-During local development, Vite proxies `/api`, `/oauth2`, `/login/oauth2`,
-`/logout`, and the backend sign-in error and signed-out pages to Spring Boot.
-Register the browser-facing callback and logout URLs with the local identity
-provider and return successful sign-ins to the frontend. Keep the existing
-backend-only development flow available. In production, serve the web app
-and backend routes under the same origin.
+- **Routing** — In development, Vite proxies `/api`, `/oauth2`, `/login/oauth2`,
+  `/logout`, and backend sign-in error and signed-out pages to Spring Boot.
+  Register browser-facing callback and logout URLs with the local identity
+  provider. Redirect successful sign-ins to the frontend while preserving
+  backend-only development. Use a single origin in production.
 
-Use authenticated HTTP requests for user messages and explicit approvals.
-Stream responses and progress over SSE. A stream reconnect must never
-resubmit a message, approval, or tool execution.
+- **Communication** — Use authenticated HTTP for messages and explicit
+  approvals, and SSE for responses and progress. Reconnecting must never
+  resubmit messages, approvals, or tool executions.
 
 ### Build, test, and run
 
