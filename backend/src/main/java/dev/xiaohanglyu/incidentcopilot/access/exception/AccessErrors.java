@@ -44,6 +44,16 @@ public final class AccessErrors {
                 "An active project needs at least one active owner.");
     }
 
+    public static ApiException ambiguousEmail() {
+        return new ApiException(HttpStatus.CONFLICT, "AMBIGUOUS_EMAIL",
+                "More than one account uses this email. Add the user by their user ID instead.");
+    }
+
+    public static ApiException alreadyProjectMember() {
+        return new ApiException(HttpStatus.CONFLICT, "ALREADY_PROJECT_MEMBER",
+                "The user is already a member of this project. Change their roles instead.");
+    }
+
     public static ApiException projectNameExists() {
         return new ApiException(HttpStatus.CONFLICT, "PROJECT_NAME_ALREADY_EXISTS",
                 "A project with this name already exists.");

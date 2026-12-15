@@ -3,6 +3,7 @@ package dev.xiaohanglyu.incidentcopilot.access.controller;
 import java.util.Map;
 import java.util.UUID;
 
+import dev.xiaohanglyu.incidentcopilot.access.dto.AddMemberRequest;
 import dev.xiaohanglyu.incidentcopilot.access.dto.CreateProjectRequest;
 import dev.xiaohanglyu.incidentcopilot.access.dto.MemberView;
 import dev.xiaohanglyu.incidentcopilot.access.dto.ProjectView;
@@ -11,6 +12,7 @@ import dev.xiaohanglyu.incidentcopilot.access.dto.StatusRequest;
 import dev.xiaohanglyu.incidentcopilot.access.service.ProjectAdministration;
 import dev.xiaohanglyu.incidentcopilot.authentication.AuthenticatedUser;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -77,6 +79,14 @@ class ProjectController {
     @PreAuthorize("@accessGuard.hasProjectPermission(authentication, #projectId, 'MANAGE_PROJECT_MEMBERS')")
     PageResponse<MemberView> listMembers(@PathVariable UUID projectId, @RequestParam Map<String, String> parameters) {
         return projectAdministration.listMembers(projectId, parameters);
+    }
+
+    @PostMapping("/api/v1/projects/{projectId}/members")
+    @PreAuthorize("@accessGuard.hasProjectPermission(authentication, #projectId, 'MANAGE_PROJECT_MEMBERS')")
+    ResponseEntity<MemberView> addMember(@AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID projectId,
+            @RequestBody AddMemberRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(projectAdministration.addMember(actor.userId(), projectId, request));
     }
 
     @PutMapping("/api/v1/projects/{projectId}/members/{userId}/roles")

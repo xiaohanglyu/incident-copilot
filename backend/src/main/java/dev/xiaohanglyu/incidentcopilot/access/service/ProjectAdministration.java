@@ -10,7 +10,9 @@ import dev.xiaohanglyu.incidentcopilot.access.domain.AccountStatus;
 import dev.xiaohanglyu.incidentcopilot.access.domain.Permission;
 import dev.xiaohanglyu.incidentcopilot.access.domain.Role;
 import dev.xiaohanglyu.incidentcopilot.access.domain.RoleScope;
+import dev.xiaohanglyu.incidentcopilot.access.dto.AddMemberRequest;
 import dev.xiaohanglyu.incidentcopilot.access.dto.CreateProjectRequest;
+import dev.xiaohanglyu.incidentcopilot.access.dto.MemberIdentifier;
 import dev.xiaohanglyu.incidentcopilot.access.dto.MemberView;
 import dev.xiaohanglyu.incidentcopilot.access.dto.ProjectView;
 import dev.xiaohanglyu.incidentcopilot.access.dto.RequestValues;
@@ -138,6 +140,33 @@ public class ProjectAdministration {
         return projectRepository.listMembers(projectId, page);
     }
 
+    /**
+     * Adds a user who is not yet a member, found by exact email or user ID. The lookup
+     * happens only after the actor's permission for this project is confirmed, and it never
+     * reveals which accounts matched. It never changes an existing member's roles.
+     */
+    @Transactional
+    public MemberView addMember(UUID actorId, UUID projectId, AddMemberRequest request) {
+        MemberIdentifier identifier = MemberIdentifier.of(request.email(), request.userId());
+        Set<Role> roles = RequestValues.roles(request.roles(), RoleScope.PROJECT, false);
+        accessLock.acquire();
+        find(projectId);
+        accessGuard.require(actorId, Permission.MANAGE_PROJECT_MEMBERS, projectId);
+        UUID userId = resolveUser(identifier);
+        AccountStatus userStatus = accountRepository.findStatus(userId).orElseThrow(AccessErrors::userNotFound);
+        if (actorId.equals(userId)) {
+            throw AccessErrors.selfModification();
+        }
+        if (!projectRepository.findMemberRoles(projectId, userId).isEmpty()) {
+            throw AccessErrors.alreadyProjectMember();
+        }
+        if (userStatus == AccountStatus.DISABLED) {
+            throw AccessErrors.userDisabledConflict();
+        }
+        projectRepository.replaceMemberRoles(projectId, userId, roles);
+        return projectRepository.findMember(projectId, userId).orElseThrow();
+    }
+
     @Transactional
     public void replaceMemberRoles(UUID actorId, UUID projectId, UUID userId, List<String> roleCodes) {
         Set<Role> roles = RequestValues.roles(roleCodes, RoleScope.PROJECT, false);
@@ -174,6 +203,22 @@ public class ProjectAdministration {
         }
         requireAnotherActiveOwner(project, userId, userStatus, currentRoles);
         projectRepository.removeMember(projectId, userId);
+    }
+
+    private UUID resolveUser(MemberIdentifier identifier) {
+        return switch (identifier) {
+            case MemberIdentifier.ByUserId(UUID userId) -> userId;
+            case MemberIdentifier.ByEmail(String email) -> {
+                List<UUID> matches = accountRepository.findIdsByEmail(email);
+                if (matches.isEmpty()) {
+                    throw AccessErrors.userNotFound();
+                }
+                if (matches.size() > 1) {
+                    throw AccessErrors.ambiguousEmail();
+                }
+                yield matches.getFirst();
+            }
+        };
     }
 
     /** An active project must keep an active owner when this user stops being one. */

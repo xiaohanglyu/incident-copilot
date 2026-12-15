@@ -1,7 +1,7 @@
 $kind: http-request
 method: PATCH
 url: '{{baseUrl}}/api/v1/projects/{{projectId}}/status'
-order: 25000
+order: 31000
 headers:
   - key: 'Cookie'
     value: 'SESSION={{memberSessionId}}'

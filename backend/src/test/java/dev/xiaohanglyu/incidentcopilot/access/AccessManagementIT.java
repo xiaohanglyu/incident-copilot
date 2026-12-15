@@ -510,6 +510,231 @@ class AccessManagementIT {
                 """).param("p", project).query(Long.class).single()).isEqualTo(1);
     }
 
+    // Adding members by email or user ID (003-001)
+
+    @Test
+    void letsAnAdminAddAMemberByExactEmailIgnoringCaseAndSurroundingSpaces() {
+        Actor admin = admin("Admin");
+        Actor owner = signIn("Owner");
+        Actor newcomer = signIn("Newcomer");
+        UUID project = createProject(admin, "Commerce", owner.id());
+
+        HttpResponse<String> response = admin.send("POST", membersPath(project),
+                addByEmail("  " + newcomer.email().toUpperCase() + " ", "ON_CALL_ENGINEER"));
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        assertNoStoreWithRequestId(response);
+        JsonNode member = json(response);
+        assertThat(member.get("userId").asString()).isEqualTo(newcomer.id().toString());
+        assertThat(member.get("displayName").asString()).isEqualTo(newcomer.name());
+        assertThat(member.get("email").asString()).isEqualTo(newcomer.email());
+        assertThat(member.get("status").asString()).isEqualTo("ACTIVE");
+        assertThat(member.get("roles").valueStream().map(JsonNode::asString).toList())
+                .containsExactly("ON_CALL_ENGINEER");
+        assertThat(memberRoles(project, newcomer.id())).containsExactly("ON_CALL_ENGINEER");
+    }
+
+    @Test
+    void letsAnOwnerAddAMemberByUserIdWithSeveralRoles() {
+        Actor admin = admin("Admin");
+        Actor owner = signIn("Owner");
+        Actor newcomer = signIn("Newcomer");
+        UUID project = createProject(admin, "Commerce", owner.id());
+
+        HttpResponse<String> response = owner.send("POST", membersPath(project),
+                addByUserId(newcomer.id(), "STAKEHOLDER", "PROJECT_OWNER"));
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        assertThat(json(response).get("roles").valueStream().map(JsonNode::asString).toList())
+                .containsExactly("PROJECT_OWNER", "STAKEHOLDER");
+        assertThat(findMember(json(owner.get("/api/v1/projects/" + project + "/members")), newcomer.id())
+                .get("roles").size()).isEqualTo(2);
+    }
+
+    @Test
+    void doesNotMatchPartOfAnEmail() {
+        Actor admin = admin("Admin");
+        Actor owner = signIn("Owner");
+        Actor newcomer = signIn("Newcomer");
+        UUID project = createProject(admin, "Commerce", owner.id());
+        String email = newcomer.email();
+
+        for (String partial : List.of(email.substring(1), email.substring(0, email.length() - 1),
+                email.substring(0, email.indexOf('@')) + "@example")) {
+            assertError(owner.send("POST", membersPath(project), addByEmail(partial, "STAKEHOLDER")), 404,
+                    "USER_NOT_FOUND");
+        }
+        assertThat(memberRoles(project, newcomer.id())).isEmpty();
+    }
+
+    @Test
+    void keepsAnOwnerFromBrowsingUsersOrLookingThemUpThroughAnotherProject() {
+        Actor admin = admin("Admin");
+        Actor owner = signIn("Owner");
+        Actor otherOwner = signIn("Other owner");
+        Actor existing = signIn("Existing");
+        createProject(admin, "Mine", owner.id());
+        UUID otherProject = createProject(admin, "Theirs", otherOwner.id());
+
+        assertError(owner.get("/api/v1/users"), 403, "FORBIDDEN");
+        assertError(owner.get("/api/v1/users?email=" + encode(existing.email())), 403, "FORBIDDEN");
+        HttpResponse<String> known = owner.send("POST", membersPath(otherProject), addByEmail(existing.email(), "STAKEHOLDER"));
+        HttpResponse<String> unknown = owner.send("POST", membersPath(otherProject),
+                addByEmail("nobody-" + UUID.randomUUID() + "@example.com", "STAKEHOLDER"));
+        HttpResponse<String> byId = owner.send("POST", membersPath(otherProject), addByUserId(existing.id(), "STAKEHOLDER"));
+        HttpResponse<String> unknownProject = owner.send("POST", membersPath(UUID.randomUUID()),
+                addByEmail(existing.email(), "STAKEHOLDER"));
+
+        for (HttpResponse<String> response : List.of(known, unknown, byId, unknownProject)) {
+            assertError(response, 403, "FORBIDDEN");
+            assertThat(json(response).get("message").asString()).isEqualTo(json(known).get("message").asString());
+        }
+        assertThat(memberRoles(otherProject, existing.id())).isEmpty();
+    }
+
+    @Test
+    void refusesToAddMembersWithoutASessionOrCsrfToken() {
+        Actor admin = admin("Admin");
+        Actor owner = signIn("Owner");
+        Actor newcomer = signIn("Newcomer");
+        UUID project = createProject(admin, "Commerce", owner.id());
+
+        assertError(new TestBrowser(port, REGISTRATION_ID).sendJson("POST", membersPath(project),
+                addByUserId(newcomer.id(), "STAKEHOLDER")), 401, "UNAUTHENTICATED");
+        assertError(owner.browser().sendJson("POST", membersPath(project), addByUserId(newcomer.id(), "STAKEHOLDER")),
+                403, "FORBIDDEN");
+        assertThat(memberRoles(project, newcomer.id())).isEmpty();
+    }
+
+    @Test
+    void requiresAUserIdWhenAnActiveAndADisabledAccountShareAnEmail() {
+        Actor admin = admin("Admin");
+        Actor owner = signIn("Owner");
+        String sharedEmail = "shared-" + UUID.randomUUID() + "@example.com";
+        Actor active = signInWithEmail("Active twin", sharedEmail);
+        Actor disabled = signInWithEmail("Disabled twin", sharedEmail.toUpperCase());
+        disable(admin, disabled);
+        UUID project = createProject(admin, "Commerce", owner.id());
+
+        assertError(owner.send("POST", membersPath(project), addByEmail(sharedEmail, "STAKEHOLDER")), 409,
+                "AMBIGUOUS_EMAIL");
+        HttpResponse<String> response = owner.send("POST", membersPath(project), addByUserId(active.id(), "STAKEHOLDER"));
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        assertThat(memberRoles(project, active.id())).containsExactly("STAKEHOLDER");
+        assertThat(memberRoles(project, disabled.id())).isEmpty();
+        assertThat(response.body()).doesNotContain(disabled.id().toString());
+    }
+
+    @Test
+    void doesNotRevealCandidatesForAnAmbiguousEmail() {
+        Actor admin = admin("Admin");
+        Actor owner = signIn("Owner");
+        String sharedEmail = "twin-" + UUID.randomUUID() + "@example.com";
+        Actor first = signInWithEmail("First twin", sharedEmail);
+        Actor second = signInWithEmail("Second twin", sharedEmail);
+        UUID project = createProject(admin, "Commerce", owner.id());
+
+        HttpResponse<String> response = owner.send("POST", membersPath(project), addByEmail(sharedEmail, "STAKEHOLDER"));
+
+        assertError(response, 409, "AMBIGUOUS_EMAIL");
+        assertThat(response.body()).doesNotContain(first.id().toString(), second.id().toString(), first.name(),
+                second.name());
+    }
+
+    @Test
+    void leavesAssignmentsUnchangedWhenAnAdditionFails() {
+        Actor admin = admin("Admin");
+        Actor owner = signIn("Owner");
+        Actor member = signIn("Member");
+        Actor newcomer = signIn("Newcomer");
+        Actor disabled = signIn("Disabled");
+        disable(admin, disabled);
+        UUID project = createProject(admin, "Commerce", owner.id());
+        assertThat(owner.send("PUT", membersPath(project, member.id()) + "/roles", "{\"roles\":[\"STAKEHOLDER\"]}")
+                .statusCode()).isEqualTo(204);
+        List<String> before = assignments(project);
+        String path = membersPath(project);
+
+        assertError(owner.send("POST", path, "{\"email\":\"" + newcomer.email() + "\",\"userId\":\"" + newcomer.id()
+                + "\",\"roles\":[\"STAKEHOLDER\"]}"), 400, "INVALID_REQUEST");
+        assertError(owner.send("POST", path, "{\"roles\":[\"STAKEHOLDER\"]}"), 400, "INVALID_REQUEST");
+        assertError(owner.send("POST", path, addByEmail("   ", "STAKEHOLDER")), 400, "INVALID_REQUEST");
+        assertError(owner.send("POST", path, addByEmail("not-an-email", "STAKEHOLDER")), 400, "INVALID_REQUEST");
+        assertError(owner.send("POST", path, addByEmail("a".repeat(309) + "@example.com", "STAKEHOLDER")), 400,
+                "INVALID_REQUEST");
+        assertError(owner.send("POST", path, "{\"userId\":\"not-a-uuid\",\"roles\":[\"STAKEHOLDER\"]}"), 400,
+                "INVALID_REQUEST");
+        assertError(owner.send("POST", path, addByUserId(newcomer.id())), 400, "INVALID_REQUEST");
+        assertError(owner.send("POST", path, addByUserId(newcomer.id(), "STAKEHOLDER", "STAKEHOLDER")), 400,
+                "INVALID_REQUEST");
+        assertError(owner.send("POST", path, addByUserId(newcomer.id(), "SUPERUSER")), 400, "INVALID_ROLE");
+        assertError(owner.send("POST", path, addByUserId(newcomer.id(), "ADMIN")), 400, "INVALID_ROLE_SCOPE");
+        assertError(owner.send("POST", path, addByUserId(UUID.randomUUID(), "STAKEHOLDER")), 404, "USER_NOT_FOUND");
+        assertError(owner.send("POST", path, addByEmail("missing-" + UUID.randomUUID() + "@example.com", "STAKEHOLDER")),
+                404, "USER_NOT_FOUND");
+        assertError(owner.send("POST", path, addByUserId(disabled.id(), "STAKEHOLDER")), 409, "USER_DISABLED");
+        assertError(owner.send("POST", path, addByEmail(disabled.email(), "STAKEHOLDER")), 409, "USER_DISABLED");
+        assertError(owner.send("POST", path, addByUserId(owner.id(), "STAKEHOLDER")), 409,
+                "SELF_MODIFICATION_NOT_ALLOWED");
+        assertError(owner.send("POST", path, addByUserId(member.id(), "PROJECT_OWNER")), 409, "ALREADY_PROJECT_MEMBER");
+        assertError(owner.send("POST", path, addByEmail(member.email(), "ON_CALL_ENGINEER")), 409,
+                "ALREADY_PROJECT_MEMBER");
+
+        assertThat(assignments(project)).isEqualTo(before);
+        assertThat(memberRoles(project, member.id())).containsExactly("STAKEHOLDER");
+    }
+
+    @Test
+    void letsOnlyAnAdminAddMembersToADisabledProject() {
+        Actor admin = admin("Admin");
+        Actor owner = signIn("Owner");
+        Actor newcomer = signIn("Newcomer");
+        UUID project = createProject(admin, "Commerce", owner.id());
+        assertThat(admin.send("PATCH", "/api/v1/projects/" + project + "/status", "{\"status\":\"DISABLED\"}")
+                .statusCode()).isEqualTo(204);
+
+        assertError(owner.send("POST", membersPath(project), addByUserId(newcomer.id(), "STAKEHOLDER")), 403,
+                "FORBIDDEN");
+        assertThat(memberRoles(project, newcomer.id())).isEmpty();
+        assertThat(admin.send("POST", membersPath(project), addByUserId(newcomer.id(), "STAKEHOLDER")).statusCode())
+                .isEqualTo(201);
+    }
+
+    @Test
+    void keepsTheFirstRoleSetWhenTheSameUserIsAddedTwiceAtOnce() throws Exception {
+        Actor admin = admin("Admin");
+        Actor owner = signIn("Owner");
+        Actor newcomer = signIn("Newcomer");
+        UUID project = createProject(admin, "Commerce", owner.id());
+
+        List<Integer> statuses = concurrently(
+                () -> admin.send("POST", membersPath(project), addByEmail(newcomer.email(), "STAKEHOLDER")).statusCode(),
+                () -> owner.send("POST", membersPath(project), addByUserId(newcomer.id(), "ON_CALL_ENGINEER", "PROJECT_OWNER"))
+                        .statusCode());
+
+        assertThat(statuses).containsExactlyInAnyOrder(201, 409);
+        List<String> roles = memberRoles(project, newcomer.id());
+        assertThat(roles).isIn(List.of("STAKEHOLDER"), List.of("ON_CALL_ENGINEER", "PROJECT_OWNER"));
+        String expected = statuses.getFirst() == 201 ? "[STAKEHOLDER]" : "[ON_CALL_ENGINEER, PROJECT_OWNER]";
+        assertThat(roles.toString()).isEqualTo(expected);
+    }
+
+    @Test
+    void neverReplacesRolesWhenAnAdditionIsRetried() {
+        Actor admin = admin("Admin");
+        Actor owner = signIn("Owner");
+        Actor newcomer = signIn("Newcomer");
+        UUID project = createProject(admin, "Commerce", owner.id());
+        assertThat(owner.send("POST", membersPath(project), addByUserId(newcomer.id(), "ON_CALL_ENGINEER")).statusCode())
+                .isEqualTo(201);
+
+        assertError(owner.send("POST", membersPath(project), addByUserId(newcomer.id(), "STAKEHOLDER")), 409,
+                "ALREADY_PROJECT_MEMBER");
+
+        assertThat(memberRoles(project, newcomer.id())).containsExactly("ON_CALL_ENGINEER");
+    }
+
     // Sessions, status, and changes across instances
 
     @Test
@@ -663,6 +888,45 @@ class AccessManagementIT {
     private static HttpResponse<String> createProjectRequest(Actor admin, String name, List<UUID> ownerIds) {
         String owners = String.join(",", ownerIds.stream().map(id -> "\"" + id + "\"").toList());
         return admin.send("POST", "/api/v1/projects", "{\"name\":\"" + name + "\",\"ownerIds\":[" + owners + "]}");
+    }
+
+    private Actor signInWithEmail(String namePrefix, String email) {
+        String suffix = UUID.randomUUID().toString();
+        Identity identity = new Identity("subject-" + suffix, namePrefix + " " + suffix, email);
+        TestBrowser browser = signInAs(identity);
+        assertThat(location(browser.signInWithoutForm())).doesNotContain("sign-in-error");
+        JsonNode profile = json(browser.get("/api/v1/me"));
+        JsonNode csrf = json(browser.get("/api/v1/csrf"));
+        return new Actor(UUID.fromString(profile.get("id").asString()), identity.displayName(), identity.email(), browser,
+                csrf.get("headerName").asString(), csrf.get("token").asString());
+    }
+
+    private List<String> memberRoles(UUID projectId, UUID userId) {
+        return jdbcClient.sql("""
+                SELECT role_code FROM project_user_roles WHERE project_id = :p AND user_id = :u ORDER BY role_code
+                """).param("p", projectId).param("u", userId).query(String.class).list();
+    }
+
+    private List<String> assignments(UUID projectId) {
+        return jdbcClient.sql("""
+                SELECT user_id || ':' || role_code FROM project_user_roles WHERE project_id = :p ORDER BY 1
+                """).param("p", projectId).query(String.class).list();
+    }
+
+    private static String membersPath(UUID projectId) {
+        return "/api/v1/projects/" + projectId + "/members";
+    }
+
+    private static String addByEmail(String email, String... roles) {
+        return "{\"email\":\"" + email + "\",\"roles\":" + rolesJson(roles) + "}";
+    }
+
+    private static String addByUserId(UUID userId, String... roles) {
+        return "{\"userId\":\"" + userId + "\",\"roles\":" + rolesJson(roles) + "}";
+    }
+
+    private static String rolesJson(String... roles) {
+        return "[" + String.join(",", List.of(roles).stream().map(role -> "\"" + role + "\"").toList()) + "]";
     }
 
     private static String membersPath(UUID projectId, UUID userId) {

@@ -133,6 +133,22 @@ public class ProjectRepository {
         return PageResponse.of(members, page, total);
     }
 
+    /** One member with their roles in this project, as {@link #listMembers} shows them. */
+    public Optional<MemberView> findMember(UUID projectId, UUID userId) {
+        return jdbcClient.sql("""
+                SELECT u.id, u.display_name, u.email, u.status,
+                       string_agg(r.role_code, ',' ORDER BY r.role_code) AS roles
+                FROM project_user_roles r JOIN users u ON u.id = r.user_id
+                WHERE r.project_id = :projectId AND r.user_id = :userId
+                GROUP BY u.id, u.display_name, u.email, u.status
+                """)
+                .param("projectId", projectId)
+                .param("userId", userId)
+                .query((row, rowNumber) -> new MemberView(Rows.uuid(row, "id"), row.getString("display_name"),
+                        row.getString("email"), Rows.status(row, "status"), Rows.roles(row, "roles")))
+                .optional();
+    }
+
     public Set<Role> findMemberRoles(UUID projectId, UUID userId) {
         return Set.copyOf(jdbcClient.sql("""
                 SELECT role_code FROM project_user_roles WHERE project_id = :projectId AND user_id = :userId

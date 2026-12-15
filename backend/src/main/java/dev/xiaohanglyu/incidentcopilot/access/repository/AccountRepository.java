@@ -94,6 +94,17 @@ public class AccountRepository {
                 .map(AccountStatus::valueOf);
     }
 
+    /**
+     * The IDs of every account, disabled ones included, whose email is this complete
+     * address ignoring case. Emails can repeat, so there may be several.
+     */
+    public List<UUID> findIdsByEmail(String email) {
+        return jdbcClient.sql("SELECT id FROM users WHERE lower(email) = lower(:email) ORDER BY id")
+                .param("email", email)
+                .query(UUID.class)
+                .list();
+    }
+
     public void replaceGlobalRoles(UUID userId, Set<Role> roles) {
         List<String> codes = new ArrayList<>(roles.stream().map(Role::name).toList());
         jdbcClient.sql("DELETE FROM user_roles WHERE user_id = :userId AND NOT (role_code = ANY (:codes))")

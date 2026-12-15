@@ -1,0 +1,28 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects/{{projectId}}/members'
+order: 26000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+body:
+  type: json
+  content: |-
+    {
+      "email": "alice@example.com",
+      "userId": "{{aliceUserId}}",
+      "roles": ["STAKEHOLDER"]
+    }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Sending both identifiers returns 400 INVALID_REQUEST', () => {
+        pm.response.to.have.status(400);
+        pm.expect(pm.response.json().code).to.equal('INVALID_REQUEST');
+      });

@@ -3,7 +3,8 @@ name: 003 Access Management
 description: |-
   Run in order with the Collection Runner. Cases 02-09 sign in Alice (the local
   bootstrap admin) and Bob through Keycloak with the `keycloakTestUserPassword` vault
-  secret. Every run creates a new project with a unique name and disables it at the end.
+  secret. Every run creates a new project with a unique name owned by Bob. Bob adds
+  Alice to it by email in cases 23-28, and Alice disables it at the end.
 order: 2000
 scripts:
   - type: 'http:afterResponse'

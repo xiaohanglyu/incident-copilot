@@ -1,6 +1,6 @@
 $kind: http-request
-method: PUT
-url: '{{baseUrl}}/api/v1/projects/{{projectId}}/members/{{bobUserId}}/roles'
+method: POST
+url: '{{baseUrl}}/api/v1/projects/{{projectId}}/members'
 order: 24000
 headers:
   - key: 'Cookie'
@@ -10,7 +10,10 @@ headers:
 body:
   type: json
   content: |-
-    { "roles": ["STAKEHOLDER"] }
+    {
+      "userId": "{{aliceUserId}}",
+      "roles": ["PROJECT_OWNER"]
+    }
 settings:
   disableCookies: true
   followRedirects: false
@@ -18,7 +21,7 @@ scripts:
   - type: afterResponse
     language: text/javascript
     code: |-
-      pm.test('Changing one\'s own project roles returns 409 SELF_MODIFICATION_NOT_ALLOWED', () => {
+      pm.test('Adding an existing member returns 409 ALREADY_PROJECT_MEMBER', () => {
         pm.response.to.have.status(409);
-        pm.expect(pm.response.json().code).to.equal('SELF_MODIFICATION_NOT_ALLOWED');
+        pm.expect(pm.response.json().code).to.equal('ALREADY_PROJECT_MEMBER');
       });

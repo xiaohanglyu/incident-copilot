@@ -107,9 +107,10 @@ pushed to Postman Cloud.
 3. Start the stack and the backend as above.
 4. Run a folder with the Collection Runner, in order:
    - `002 Authentication`: 15 cases. Cases 05-08 sign Alice in, case 14 signs her out.
-   - `003 Access Management`: 27 cases. Cases 02-09 sign in Alice and Bob. Alice must
+   - `003 Access Management`: 33 cases. Cases 02-09 sign in Alice and Bob. Alice must
      be the admin (see [Access management](#access-management)). Each run creates a
-     project named `Postman <timestamp>` owned by Bob and disables it at the end.
+     project named `Postman <timestamp>` owned by Bob, in which Bob adds Alice by
+     email (cases 23-28), and disables it at the end.
 
 The folders sign in on their own, the way a browser does: they start sign-in at the
 backend, read Keycloak's login form, post the user name and password, and follow the
@@ -244,6 +245,20 @@ lose `ADMIN` or be disabled, and an active project always keeps an active owner.
 return `409` with `SELF_MODIFICATION_NOT_ALLOWED`, `LAST_ACTIVE_ADMIN`, or
 `LAST_ACTIVE_PROJECT_OWNER`.
 
+**Adding members.** An admin or owner adds an existing user with
+`POST /projects/{projectId}/members` and either `email` or `userId`, plus `roles`:
+
+```json
+{ "email": "alex@example.com", "roles": ["ON_CALL_ENGINEER"] }
+```
+
+The email must match a whole address, ignoring case and surrounding spaces. Emails can
+repeat across accounts, disabled ones included: when more than one matches, the request
+fails with `409 AMBIGUOUS_EMAIL` and must be sent again with `userId`. A missing account
+is `404 USER_NOT_FOUND`, and an existing member is `409 ALREADY_PROJECT_MEMBER`; change
+their roles with `PUT` instead. Owners cannot search the user directory, and a project
+they do not manage answers `403` without looking anyone up.
+
 **Disabled users.** Disabling a user ends all their sessions: their next request gets
 `403 USER_DISABLED`, and later ones `401`. They cannot sign in until an admin enables
 them again, and then they must sign in again.
@@ -254,7 +269,7 @@ Endpoints, all under `/api/v1`:
 | --- | --- |
 | Anyone signed in | `GET /me/roles`, `GET /me/permissions`, `GET /projects` (their own) |
 | Admin | `GET /roles`, `GET /users`, `GET /users/{userId}`, `PUT /users/{userId}/roles`, `PATCH /users/{userId}/status`, `POST /projects`, `PATCH /projects/{projectId}/status` |
-| Admin or the project's owner | `GET /projects/{projectId}/members`, `PUT /projects/{projectId}/members/{userId}/roles`, `DELETE /projects/{projectId}/members/{userId}`, `PATCH /projects/{projectId}` |
+| Admin or the project's owner | `GET /projects/{projectId}/members`, `POST /projects/{projectId}/members`, `PUT /projects/{projectId}/members/{userId}/roles`, `DELETE /projects/{projectId}/members/{userId}`, `PATCH /projects/{projectId}` |
 | Admin or any project member | `GET /projects/{projectId}` |
 
 Lists take `page` (from 0) and `size` (10 by default, at most 100). `GET /users` also

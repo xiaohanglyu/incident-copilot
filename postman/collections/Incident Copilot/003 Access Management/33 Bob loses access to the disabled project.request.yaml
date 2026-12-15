@@ -1,7 +1,7 @@
 $kind: http-request
 method: GET
 url: '{{baseUrl}}/api/v1/projects/{{projectId}}'
-order: 27000
+order: 33000
 headers:
   - key: 'Cookie'
     value: 'SESSION={{memberSessionId}}'
