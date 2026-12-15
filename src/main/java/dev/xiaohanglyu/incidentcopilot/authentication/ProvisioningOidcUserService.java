@@ -1,9 +1,9 @@
 package dev.xiaohanglyu.incidentcopilot.authentication;
 
-import java.util.UUID;
-
-import dev.xiaohanglyu.incidentcopilot.user.UserRepository;
-import dev.xiaohanglyu.incidentcopilot.user.VerifiedProfile;
+import dev.xiaohanglyu.incidentcopilot.access.AccountSignIn;
+import dev.xiaohanglyu.incidentcopilot.access.AccountSignIn.AccountDisabledException;
+import dev.xiaohanglyu.incidentcopilot.access.ProvisionedUser;
+import dev.xiaohanglyu.incidentcopilot.access.VerifiedProfile;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -16,7 +16,8 @@ import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 
 /**
- * Turns a validated OIDC sign-in into a local user.
+ * Turns a validated OIDC sign-in into a local user. A disabled account is refused here,
+ * so it never gets a session.
  *
  * <p>Spring Security calls this after it has validated the ID token and its nonce, and
  * before it creates the authenticated session. That order is what lets a failed check or
@@ -28,13 +29,13 @@ class ProvisioningOidcUserService implements OAuth2UserService<OidcUserRequest, 
 
     private final OAuth2UserService<OidcUserRequest, OidcUser> oidcUserService;
     private final AccessTokenVerifier accessTokenVerifier;
-    private final UserRepository userRepository;
+    private final AccountSignIn accountSignIn;
 
     ProvisioningOidcUserService(OAuth2UserService<OidcUserRequest, OidcUser> oidcUserService,
-            AccessTokenVerifier accessTokenVerifier, UserRepository userRepository) {
+            AccessTokenVerifier accessTokenVerifier, AccountSignIn accountSignIn) {
         this.oidcUserService = oidcUserService;
         this.accessTokenVerifier = accessTokenVerifier;
-        this.userRepository = userRepository;
+        this.accountSignIn = accountSignIn;
     }
 
     @Override
@@ -43,19 +44,21 @@ class ProvisioningOidcUserService implements OAuth2UserService<OidcUserRequest, 
         accessTokenVerifier.verify(userRequest.getAccessToken().getTokenValue(), idToken.getSubject());
 
         OidcUser oidcUser = oidcUserService.loadUser(userRequest);
-        UUID userId = provision(oidcUser);
-        return new AuthenticatedUser(userId, oidcUser.getAuthorities(), oidcUser.getIdToken(),
-                oidcUser.getUserInfo());
+        ProvisionedUser user = provision(oidcUser);
+        return new AuthenticatedUser(user.id(), user.sessionVersion(), oidcUser.getAuthorities(),
+                oidcUser.getIdToken(), oidcUser.getUserInfo());
     }
 
-    private UUID provision(OidcUser oidcUser) {
+    private ProvisionedUser provision(OidcUser oidcUser) {
         try {
             // Identity comes from the validated ID token. The profile claims may also come
             // from the userinfo response, which Spring checks against the same subject.
             OidcIdToken idToken = oidcUser.getIdToken();
             String issuer = idToken.getIssuer() == null ? null : idToken.getIssuer().toString();
-            return userRepository.provision(
+            return accountSignIn.signIn(
                     new VerifiedProfile(issuer, idToken.getSubject(), oidcUser.getFullName(), oidcUser.getEmail()));
+        } catch (AccountDisabledException exception) {
+            throw signInFailed(OAuth2ErrorCodes.ACCESS_DENIED, "The account is disabled");
         } catch (IllegalArgumentException exception) {
             throw signInFailed(OAuth2ErrorCodes.INVALID_TOKEN, "The ID token lacks an issuer or subject");
         } catch (DataAccessException exception) {

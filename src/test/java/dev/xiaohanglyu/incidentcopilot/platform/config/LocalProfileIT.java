@@ -13,6 +13,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.PropertySource;
 import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -50,6 +52,9 @@ class LocalProfileIT {
     @Autowired
     private AuthenticationProperties authenticationProperties;
 
+    @Autowired
+    private ConfigurableEnvironment environment;
+
     @Test
     void showsHealthDetailsIncludingTheDatabase() throws Exception {
         HttpRequest request = HttpRequest.newBuilder()
@@ -75,6 +80,17 @@ class LocalProfileIT {
         assertThat(authenticationProperties.jwkSetUri()).hasToString(issuer + "/protocol/openid-connect/certs");
         assertThat(authenticationProperties.userInfoUri()).hasToString(issuer + "/protocol/openid-connect/userinfo");
         assertThat(authenticationProperties.endSessionUri()).hasToString(issuer + "/protocol/openid-connect/logout");
+    }
+
+    @Test
+    void leavesTheFirstAdminToTheEnvironmentLikeEveryOtherProfile() {
+        // Checks the committed file itself: a developer's .env may well name an admin.
+        PropertySource<?> localFile = environment.getPropertySources().stream()
+                .filter(source -> source.getName().contains("application-local.yml"))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(localFile.containsProperty("incident-copilot.access.bootstrap-admin-subject")).isFalse();
     }
 
     @Test

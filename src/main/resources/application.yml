@@ -97,6 +97,11 @@ incident-copilot:
     sign-in-error-uri: ${AUTH_SIGN_IN_ERROR_URI:/sign-in-error.html}
     post-logout-redirect-uri: ${AUTH_POST_LOGOUT_REDIRECT_URI:{baseUrl}/signed-out.html}
 
+  access:
+    # The OIDC subject, under OIDC_ISSUER_URI, that becomes the first admin when it signs
+    # in. Empty means no bootstrap. It happens at most once, ever.
+    bootstrap-admin-subject: ${BOOTSTRAP_ADMIN_SUBJECT:}
+
 logging:
   pattern:
     # Part of every log line, so a request's logs can be found by its X-Request-ID.

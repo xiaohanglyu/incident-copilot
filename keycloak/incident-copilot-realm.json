@@ -16,7 +16,9 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
       "frontchannelLogout": false,
-      "redirectUris": ["${APP_REDIRECT_URI}"],
+      "redirectUris": [
+        "${APP_REDIRECT_URI}"
+      ],
       "webOrigins": [],
       "attributes": {
         "pkce.code.challenge.method": "S256",
@@ -40,12 +42,29 @@
   ],
   "users": [
     {
+      "id": "3f9a8e2c-1b4d-4c6e-9a7f-0d2e5b8c1a01",
       "username": "alice",
       "enabled": true,
       "email": "alice@example.com",
       "emailVerified": true,
       "firstName": "Alice",
       "lastName": "Chen",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${KEYCLOAK_TEST_USER_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "7c2b5d1e-8f3a-4e9b-b6c4-2a1d0e9f8b02",
+      "username": "bob",
+      "enabled": true,
+      "email": "bob@example.com",
+      "emailVerified": true,
+      "firstName": "Bob",
+      "lastName": "Li",
       "credentials": [
         {
           "type": "password",

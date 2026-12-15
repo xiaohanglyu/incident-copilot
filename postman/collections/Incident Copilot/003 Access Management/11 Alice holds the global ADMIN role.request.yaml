@@ -1,0 +1,30 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/me/roles'
+order: 11000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Alice\'s roles return 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const page = pm.response.json();
+
+      pm.test('Body is a page with content, page, size, totalElements and totalPages', () => {
+        pm.expect(Object.keys(page).sort()).to.eql(['content', 'page', 'size', 'totalElements', 'totalPages']);
+        pm.expect(page.content).to.be.an('array');
+      });
+
+      pm.test('Alice holds ADMIN with no project', () => {
+        const admin = page.content.find((role) => role.role === 'ADMIN');
+        pm.expect(admin, 'ADMIN assignment').to.be.an('object');
+        pm.expect(admin.projectId).to.equal(null);
+      });

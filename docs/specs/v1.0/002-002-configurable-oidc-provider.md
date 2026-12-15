@@ -1,6 +1,6 @@
 # 002-002 - Configurable OIDC Provider
 
-**Status** Draft · **Parent spec** [002 Authentication](002-authentication.md)
+**Parent spec** [002 Authentication](002-authentication.md)
 
 ## Goal
 

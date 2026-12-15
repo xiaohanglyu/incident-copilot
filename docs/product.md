@@ -62,9 +62,9 @@ or business functions.
   what is known about the cause, and what the team will do to reduce the
   risk of recurrence.
 
-### Service owner
+### Project owner
 
-Maintains the service and helps other engineers respond when it fails.
+Maintains operational knowledge for a project and helps engineers respond to incidents across its services and infrastructure.
 
 - Needs to keep the service profile and runbook accurate so the on-call
   engineer can find the right dashboards, dependencies, and recovery steps.
@@ -100,7 +100,7 @@ The impact covers which services, users, and business functions are
 affected, when it began, and whether it is growing. The system assesses it
 automatically when it can, and an engineer can assess it directly.
 
-- The system uses the service knowledge that service owners maintain, such
+- The system uses the service knowledge that project owners maintain, such
   as runbooks and service profiles, to decide which signals indicate impact.
   Without that knowledge, it falls back to general signals such as error
   rates, traffic, and dependencies, and marks the estimate as less certain.
@@ -213,12 +213,12 @@ into knowledge the next investigation can use.
 - It proposes updates to runbooks and service profiles: signals that pointed
   to the cause, checks that ruled out other explanations, and actions that
   did or did not work.
-- Proposed updates take effect only after a service owner reviews them.
+- Proposed updates take effect only after a project owner reviews them.
 - Each piece of knowledge links to the incidents it came from.
 - Future investigations draw on this knowledge and on similar past incidents
   when forming hypotheses.
 - When an investigation finds evidence that contradicts existing knowledge,
-  the system flags it for the service owner to review.
+  the system flags it for the project owner to review.
 
 ## What won't we do?（Non-goals）
 

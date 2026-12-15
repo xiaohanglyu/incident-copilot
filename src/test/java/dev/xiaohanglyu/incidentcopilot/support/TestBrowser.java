@@ -132,6 +132,17 @@ public final class TestBrowser {
                 .POST(HttpRequest.BodyPublishers.ofString(formBody)));
     }
 
+    /** A request with any method and an optional JSON body, carrying the session cookie. */
+    public HttpResponse<String> sendJson(String method, String path, String jsonBody, String... headers) {
+        HttpRequest.BodyPublisher body = jsonBody == null ? HttpRequest.BodyPublishers.noBody()
+                : HttpRequest.BodyPublishers.ofString(jsonBody);
+        HttpRequest.Builder request = requestTo(path, headers).method(method, body);
+        if (jsonBody != null) {
+            request.header("Content-Type", "application/json");
+        }
+        return sendToApp(request);
+    }
+
     public static String location(HttpResponse<?> response) {
         return response.headers().firstValue("Location").orElse("");
     }

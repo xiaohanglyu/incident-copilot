@@ -27,3 +27,6 @@ incident-copilot:
     client-id: incident-copilot
     client-secret: test-client-secret
     access-token-audience: incident-copilot
+  access:
+    # No bootstrap unless a test asks for it.
+    bootstrap-admin-subject: ""

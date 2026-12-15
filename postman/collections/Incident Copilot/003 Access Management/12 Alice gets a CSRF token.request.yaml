@@ -1,0 +1,21 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/csrf'
+order: 12000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('CSRF token returns 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const csrf = pm.response.json();
+      pm.variables.set('adminCsrfHeader', csrf.headerName);
+      pm.variables.set('adminCsrfToken', csrf.token);

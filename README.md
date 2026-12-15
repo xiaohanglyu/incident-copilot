@@ -33,9 +33,12 @@ You should get `200` with `"status":"UP"`, and an `X-Request-ID` header. Stop Po
 ### Sign in
 
 Keycloak imports the `incident-copilot` realm from `keycloak/incident-copilot-realm.json`
-on first start. It holds a confidential client `incident-copilot` and a test user `alice`
-whose password is `KEYCLOAK_TEST_USER_PASSWORD` from `.env`. The realm file has
-placeholders only; Compose fills them in from `.env`.
+on first start. It holds a confidential client `incident-copilot` and two test users,
+`alice` and `bob`, whose password is `KEYCLOAK_TEST_USER_PASSWORD` from `.env`. The realm
+file has placeholders only; Compose fills them in from `.env`.
+
+Keycloak reads the realm file only when it creates the realm. If your Keycloak container
+is older than `bob`, recreate it once: `docker compose rm -sf keycloak && docker compose up -d keycloak`.
 
 1. Open http://localhost:8080/oauth2/authorization/keycloak and sign in as `alice`.
 2. With the `local` profile you land on `/api/v1/me`, which shows your local profile:
@@ -80,23 +83,25 @@ pushed to Postman Cloud.
 1. In Postman, open this repository folder in **Local View** (Native Git). The collection
    and environment show up on their own. Pick the `Local` environment; it sets `baseUrl`
    to `http://localhost:8080`.
-2. Start the stack and the backend as above, then sign in as `alice` in the browser:
-   http://localhost:8080/oauth2/authorization/keycloak.
-3. In the browser's dev tools, copy the `SESSION` cookie value for `localhost:8080`.
-4. In Postman, open **Vault** and add a secret named `sessionId` with that value. The
-   vault stays on your machine; never paste the value into a request, the environment,
-   or any file in the repository.
-5. Run the `002 Authentication` folder once with the Collection Runner, in order.
-   All 11 cases should pass.
-6. Delete the `sessionId` secret from the vault.
+2. In Postman, open **Vault** and add a secret named `keycloakTestUserPassword` with the
+   `KEYCLOAK_TEST_USER_PASSWORD` value from `.env`. The vault stays on your machine; never
+   paste the value into a request, the environment, or any file in the repository.
+3. Start the stack and the backend as above.
+4. Run a folder with the Collection Runner, in order:
+   - `002 Authentication`: 15 cases. Cases 05-08 sign Alice in, case 14 signs her out.
+   - `003 Access Management`: 27 cases. Cases 02-09 sign in Alice and Bob. Alice must
+     be the admin (see [Access management](#access-management)). Each run creates a
+     project named `Postman <timestamp>` owned by Bob and disables it at the end.
 
-Case 10 signs Alice out, so the cookie is dead after a run. For another run, sign in
-again and save the new `SESSION` value first. If the secret is missing, empty, or stale,
-case 05 fails with `401`.
+The folders sign in on their own, the way a browser does: they start sign-in at the
+backend, read Keycloak's login form, post the user name and password, and follow the
+callback back to the backend. The new `SESSION` lives in a run variable only, never in a
+file. If the password is wrong, the "signs in at Keycloak" case fails with `200`. The
+password goes into the form as is, so it must not contain `&`, `+`, `%`, or spaces.
 
-The requests turn off Postman's cookie jar and redirects, so the only cookie sent is the
-one from the vault, and case 10 sees the `303` itself instead of following it to
-Keycloak.
+The requests turn off Postman's cookie jar and redirects, so the scripts decide which
+cookie each request sends, and the logout case sees the `303` itself instead of
+following it to Keycloak.
 
 ### Stop
 
@@ -129,6 +134,9 @@ run from the IDE needs no extra setup, and a real environment variable still win
   `incident-copilot` by default.
 - `AUTH_POST_LOGIN_URI`, `AUTH_SIGN_IN_ERROR_URI`, `AUTH_POST_LOGOUT_REDIRECT_URI` —
   where the browser goes after sign-in, a failed sign-in, and logout.
+- `BOOTSTRAP_ADMIN_SUBJECT` — the OIDC `sub` of the first admin. Empty by default in
+  every profile, so nobody becomes admin until it is set. `.env.example` sets it to the
+  test user `alice`. See [Access management](#access-management).
 - `KEYCLOAK_ADMIN_PASSWORD`, `KEYCLOAK_TEST_USER_PASSWORD` — used by Compose only.
 - `SPRING_PROFILES_ACTIVE=local` — turns on debug logging and full health details, sends
   you to `/api/v1/me` after sign-in, and allows the session cookie over plain HTTP.
@@ -194,6 +202,45 @@ means different users:
 - After the switch, each person gets a new local user with no roles, even with the same
   email or subject. Accounts are never linked by email or subject alone. Moving an old
   user to the new identity is a manual, verified change to `users`.
+
+## Access management
+
+Roles live in the database and are checked on every request, so a change applies on the
+next request on every instance, without signing in again.
+
+- `ADMIN` is global: it manages users, roles, and projects.
+- `PROJECT_OWNER`, `ON_CALL_ENGINEER`, and `STAKEHOLDER` hold only in one project. An
+  owner manages the members of their own project.
+- A user with no role can sign in and read their own profile, and nothing else.
+
+**The first admin.** Set `BOOTSTRAP_ADMIN_SUBJECT` to the `sub` of a user at the
+configured issuer. The first time that user signs in, they become `ADMIN`. This happens
+once per database: if an active admin already exists, or after it has happened, the
+setting does nothing. Email never counts, and neither does who signs in first. Locally,
+`alice` has a fixed `sub` in the realm file and `.env.example` names it, so she is the
+admin after her first sign-in. An older `.env` needs that line added.
+
+**Rules.** Nobody can change their own roles or status. The last active admin cannot
+lose `ADMIN` or be disabled, and an active project always keeps an active owner. These
+return `409` with `SELF_MODIFICATION_NOT_ALLOWED`, `LAST_ACTIVE_ADMIN`, or
+`LAST_ACTIVE_PROJECT_OWNER`.
+
+**Disabled users.** Disabling a user ends all their sessions: their next request gets
+`403 USER_DISABLED`, and later ones `401`. They cannot sign in until an admin enables
+them again, and then they must sign in again.
+
+Endpoints, all under `/api/v1`:
+
+| Who | Endpoints |
+| --- | --- |
+| Anyone signed in | `GET /me/roles`, `GET /me/permissions`, `GET /projects` (their own) |
+| Admin | `GET /roles`, `GET /users`, `GET /users/{userId}`, `PUT /users/{userId}/roles`, `PATCH /users/{userId}/status`, `POST /projects`, `PATCH /projects/{projectId}/status` |
+| Admin or the project's owner | `GET /projects/{projectId}/members`, `PUT /projects/{projectId}/members/{userId}/roles`, `DELETE /projects/{projectId}/members/{userId}`, `PATCH /projects/{projectId}` |
+| Admin or any project member | `GET /projects/{projectId}` |
+
+Lists take `page` (from 0) and `size` (10 by default, at most 100). `GET /users` also
+takes `id`, `displayName`, `email`, `role`, `status`, and
+`sort=createdAt|displayName|lastLoginAt[,asc|desc]`. Writes need the CSRF token.
 
 ## Database migrations
 

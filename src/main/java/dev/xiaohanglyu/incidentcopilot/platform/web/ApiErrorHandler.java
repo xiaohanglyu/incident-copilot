@@ -9,6 +9,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
@@ -34,6 +35,8 @@ public class ApiErrorHandler extends ResponseEntityExceptionHandler {
     static final String INTERNAL_ERROR = "INTERNAL_ERROR";
     public static final String UNAUTHENTICATED = "UNAUTHENTICATED";
     public static final String UNAUTHENTICATED_MESSAGE = "Sign in to continue.";
+    public static final String FORBIDDEN = "FORBIDDEN";
+    public static final String FORBIDDEN_MESSAGE = "The request was refused.";
 
     private static final Logger log = LoggerFactory.getLogger(ApiErrorHandler.class);
 
@@ -45,6 +48,21 @@ public class ApiErrorHandler extends ResponseEntityExceptionHandler {
     public ResponseEntity<ApiError> handleAuthenticationException(AuthenticationException exception) {
         ApiError error = ApiError.of(UNAUTHENTICATED, UNAUTHENTICATED_MESSAGE);
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(error);
+    }
+
+    /** A failure that already names its status and code. */
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<ApiError> handleApiException(ApiException exception) {
+        return ResponseEntity.status(exception.status()).body(ApiError.of(exception.code(), exception.getMessage()));
+    }
+
+    /**
+     * Method security refused the call, or a write found the actor no longer allowed. The
+     * request rules have already turned away anyone without a session.
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiError> handleAccessDeniedException(AccessDeniedException exception) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiError.of(FORBIDDEN, FORBIDDEN_MESSAGE));
     }
 
     /** Last resort for exceptions no other handler claims. */

@@ -15,8 +15,11 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
-import dev.xiaohanglyu.incidentcopilot.user.UserRepository;
-import dev.xiaohanglyu.incidentcopilot.user.VerifiedProfile;
+import dev.xiaohanglyu.incidentcopilot.access.AccountSignIn;
+import dev.xiaohanglyu.incidentcopilot.access.AccountSignIn.AccountDisabledException;
+import dev.xiaohanglyu.incidentcopilot.access.AccountStatus;
+import dev.xiaohanglyu.incidentcopilot.access.ProvisionedUser;
+import dev.xiaohanglyu.incidentcopilot.access.VerifiedProfile;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,7 +51,7 @@ class ProvisioningOidcUserServiceTest {
 
     private static RSAKey signingKey;
 
-    private UserRepository userRepository;
+    private AccountSignIn accountSignIn;
     private ProvisioningOidcUserService userService;
 
     @BeforeAll
@@ -58,25 +61,27 @@ class ProvisioningOidcUserServiceTest {
 
     @BeforeEach
     void createService() {
-        userRepository = mock(UserRepository.class);
+        accountSignIn = mock(AccountSignIn.class);
         AccessTokenVerifier verifier = new AccessTokenVerifier(
                 new ImmutableJWKSet<>(new JWKSet(signingKey.toPublicJWK())), ISSUER, AUDIENCE);
         // Stands in for Spring's OidcUserService, which would call the userinfo endpoint.
         userService = new ProvisioningOidcUserService(
                 request -> new DefaultOidcUser(List.of(new SimpleGrantedAuthority("OIDC_USER")), request.getIdToken()),
-                verifier, userRepository);
+                verifier, accountSignIn);
     }
 
     @Test
     void returnsASessionUserCarryingTheProvisionedLocalId() throws JOSEException {
         UUID userId = UUID.randomUUID();
-        when(userRepository.provision(any())).thenReturn(userId);
+        when(accountSignIn.signIn(any())).thenReturn(new ProvisionedUser(userId, AccountStatus.ACTIVE, 3L));
 
         OidcUser user = userService.loadUser(requestFor(idToken(SUBJECT), accessToken(SUBJECT)));
 
-        assertThat(user).isInstanceOfSatisfying(AuthenticatedUser.class,
-                authenticatedUser -> assertThat(authenticatedUser.userId()).isEqualTo(userId));
-        verify(userRepository).provision(new VerifiedProfile(ISSUER, SUBJECT, "Alice Chen", "alice@example.com"));
+        assertThat(user).isInstanceOfSatisfying(AuthenticatedUser.class, authenticatedUser -> {
+            assertThat(authenticatedUser.userId()).isEqualTo(userId);
+            assertThat(authenticatedUser.sessionVersion()).isEqualTo(3L);
+        });
+        verify(accountSignIn).signIn(new VerifiedProfile(ISSUER, SUBJECT, "Alice Chen", "alice@example.com"));
     }
 
     @Test
@@ -84,20 +89,27 @@ class ProvisioningOidcUserServiceTest {
         OidcUserRequest request = requestFor(idToken(SUBJECT), accessToken("someone-else"));
 
         assertSignInFails(request, OAuth2ErrorCodes.INVALID_TOKEN);
-        verify(userRepository, never()).provision(any());
+        verify(accountSignIn, never()).signIn(any());
     }
 
     @Test
     void failsTheSignInWhenTheUserCannotBeStored() throws JOSEException {
-        when(userRepository.provision(any())).thenThrow(new DataAccessResourceFailureException("database down"));
+        when(accountSignIn.signIn(any())).thenThrow(new DataAccessResourceFailureException("database down"));
 
         assertSignInFails(requestFor(idToken(SUBJECT), accessToken(SUBJECT)), OAuth2ErrorCodes.SERVER_ERROR);
     }
 
     @Test
+    void refusesTheSignInOfADisabledAccount() throws JOSEException {
+        when(accountSignIn.signIn(any())).thenThrow(new AccountDisabledException());
+
+        assertSignInFails(requestFor(idToken(SUBJECT), accessToken(SUBJECT)), OAuth2ErrorCodes.ACCESS_DENIED);
+    }
+
+    @Test
     void failsTheSignInWhenTheSubjectIsBlank() throws JOSEException {
         assertSignInFails(requestFor(idToken(" "), accessToken(" ")), OAuth2ErrorCodes.INVALID_TOKEN);
-        verify(userRepository, never()).provision(any());
+        verify(accountSignIn, never()).signIn(any());
     }
 
     private void assertSignInFails(OidcUserRequest request, String errorCode) {

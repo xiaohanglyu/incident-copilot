@@ -5,7 +5,9 @@ import java.util.Map;
 
 import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
 import dev.xiaohanglyu.incidentcopilot.platform.web.ApiErrorWriter;
-import dev.xiaohanglyu.incidentcopilot.user.UserRepository;
+import dev.xiaohanglyu.incidentcopilot.access.AccountSessionFilter;
+import dev.xiaohanglyu.incidentcopilot.access.AccountSignIn;
+import dev.xiaohanglyu.incidentcopilot.access.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -13,6 +15,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
@@ -27,6 +30,7 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.oidc.IdTokenClaimNames;
 import org.springframework.security.web.DefaultRedirectStrategy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.session.web.http.SessionRepositoryFilter;
@@ -39,18 +43,19 @@ import org.springframework.session.web.http.SessionRepositoryFilter;
  * error body rather than a redirect.
  */
 @Configuration(proxyBeanMethods = false)
+@EnableMethodSecurity
 class SecurityConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(SecurityConfiguration.class);
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationProperties properties,
-            ClientRegistrationRepository clientRegistrationRepository, UserRepository userRepository,
-            ApiErrorWriter apiErrorWriter) throws Exception {
+            ClientRegistrationRepository clientRegistrationRepository, AccountSignIn accountSignIn,
+            UserRepository userRepository, ApiErrorWriter apiErrorWriter) throws Exception {
         SecurityErrorResponder errorResponder = new SecurityErrorResponder(apiErrorWriter,
                 SecurityContextHolder.getContextHolderStrategy());
         ProvisioningOidcUserService userService = new ProvisioningOidcUserService(new OidcUserService(),
-                accessTokenVerifier(properties), userRepository);
+                accessTokenVerifier(properties), accountSignIn);
 
         http.authorizeHttpRequests(requests -> requests
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/sign-in-error.html", "/signed-out.html")
@@ -58,7 +63,13 @@ class SecurityConfiguration {
                         // Where the container forwards an unhandled failure; without this an
                         // anonymous request's 500 would turn into a 401.
                         .requestMatchers("/error").permitAll()
-                        .anyRequest().authenticated())
+                        // Each API handler then checks its permission with method security.
+                        .requestMatchers("/api/v1/**").authenticated()
+                        // Deny by default: a route nobody configured is refused, not exposed.
+                        .anyRequest().denyAll())
+                // Before any authorization, so a disabled account or a dead session version
+                // never reaches a permission check.
+                .addFilterBefore(new AccountSessionFilter(userRepository, apiErrorWriter), AuthorizationFilter.class)
                 .oauth2Login(login -> login
                         // Also stops Spring from generating its own login page.
                         .loginPage(properties.signInPath())

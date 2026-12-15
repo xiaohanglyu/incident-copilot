@@ -6,7 +6,7 @@ Incident Copilot is an AI-assisted incident investigation platform that helps en
 
 The platform provides a web-based investigation workspace where engineers can interact with an AI agent, inspect evidence, guide investigations, and approve actions.
 
-Service owners maintain service-specific knowledge and investigation skills. Stakeholders can monitor incident status and access authorized reports without interrupting the investigating engineer.
+Project owners maintain project knowledge and investigation skills. Stakeholders can monitor incident status and access authorized reports without interrupting the investigating engineer.
 
 A dedicated Fault Lab provides a controlled environment for simulating real-world incidents, evaluating investigation quality, and verifying remediation outcomes.
 
@@ -48,7 +48,7 @@ Users should be able to:
 - Interact with the AI agent through a conversational interface.
 - Inspect evidence, findings, and tool execution results.
 - Review and approve proposed remediation actions.
-- Manage service documents and skills.
+- Manage project documents and skills.
 - Monitor incident progress.
 - Review investigation reports and postmortems.
 
@@ -68,7 +68,7 @@ The backend provides APIs and application services required by the frontend and 
 Its responsibilities include:
 
 - Authentication and authorization.
-- User, role, and service management.
+- User, role, and project management.
 - Incident lifecycle management.
 - Investigation session management.
 - Conversation history persistence.
@@ -104,7 +104,7 @@ The Fault Lab is isolated from production environments.
 
 The MVP supports four predefined roles.
 
-Authentication (002) establishes the current user's identity. New users have no business role by default. Authorization (003) enforces role and resource permissions. Admins assign roles through User Management (004).
+Authentication (002) establishes the current user's identity. New users have no business role by default. [Access Management (003)](003-access-management.md) defines one global role (Admin) and three project roles. A user can hold multiple roles, with different assignments in each project. Nobody may change their own roles or account status.
 
 ### 4.1 On-call Engineer
 
@@ -112,7 +112,7 @@ The primary user responsible for investigating and resolving incidents.
 
 An on-call engineer can:
 
-- View authorized services and incidents.
+- View assigned projects and authorized incidents.
 - Create incidents using a manual description or ticket ID.
 - Start an AI-assisted investigation.
 - Provide additional context during an investigation.
@@ -128,23 +128,24 @@ An on-call engineer can:
 
 For v1.0, the engineer who creates an incident is responsible for its investigation throughout its lifecycle.
 
-### 4.2 Service Owner
+### 4.2 Project Owner
 
-A service owner is responsible for maintaining the operational knowledge and incident management resources of assigned services.
+A project can have multiple owners with equal permissions. Each active project needs at least one active owner.
 
-A service owner can:
+A project owner can:
 
-- Access incidents associated with assigned services.
+- Access incidents in projects they own.
+- View members and assign or remove project roles, including Project Owner, only in those projects.
 - View investigation history and evidence.
-- Manage service information and metadata.
-- Create, update, and remove service documentation.
+- Manage project information and metadata.
+- Create, update, and remove project documentation.
 - Create, update, enable, and disable investigation skills.
-- Manage incident information and status within assigned services.
+- Manage incident information and status within their projects.
 - Manage stakeholder access to incidents.
 - Review investigation reports and postmortems.
 - Perform on-call engineer responsibilities for incidents they initiate.
 
-Service owners cannot modify global system configuration or manage resources belonging to services outside their authorized scope.
+Project owners cannot modify global accounts or configuration, grant Admin, or manage other projects.
 
 ### 4.3 Admin
 
@@ -153,7 +154,7 @@ An administrator manages the platform and its global configuration.
 An admin can:
 
 - Manage users and role assignments.
-- Manage services and service ownership.
+- Create projects and manage their status, owners, and members.
 - Manage resource access permissions.
 - Manage system-wide documents and skills.
 - Configure model providers and external integrations.
@@ -161,7 +162,7 @@ An admin can:
 - Manage system-wide operational policies.
 - Access incidents, investigation records, and audit logs.
 - Manage Fault Lab scenarios and environments.
-- Perform service owner and on-call engineer responsibilities for incidents they initiate.
+- Perform project owner and on-call engineer responsibilities for incidents they initiate.
 
 Administrative privileges do not bypass action approval requirements.
 
@@ -189,37 +190,38 @@ A stakeholder cannot:
 
 ### 4.5 Permission Matrix
 
-| Capability | On-call Engineer | Service Owner | Admin | Stakeholder |
+| Capability | On-call Engineer | Project Owner | Admin | Stakeholder |
 |---|:---:|:---:|:---:|:---:|
 | View authorized incidents | ✓ | ✓ | ✓ | ✓ |
 | View incident status | ✓ | ✓ | ✓ | ✓ |
 | Create incidents | ✓ | ✓ | ✓ | — |
-| Start investigations | ✓ | ✓ | ✓ | — |
+| Start investigations | Own | Own | Own | — |
 | Continue own investigations | ✓ | ✓ | ✓ | — |
-| View investigation history | Own | Service | All | — |
-| View raw evidence | Own | Service | All | — |
+| View investigation history | Own | Project | All | — |
+| View raw evidence | Own | Project | All | — |
 | Approve investigation actions | Own | Own | Own | — |
-| Manage incident status | Own | Service | All | — |
-| Manage stakeholder access | — | Service | All | — |
-| Manage service metadata | — | Service | All | — |
-| Manage documents | — | Service | All | — |
-| Manage skills | — | Service | All | — |
+| Manage incident status | Own | Project | All | — |
+| Manage stakeholder access | — | Project | All | — |
+| Manage project members and roles | — | Project | All | — |
+| Manage project metadata | — | Project | All | — |
+| Manage documents | — | Project | All | — |
+| Manage skills | — | Project | All | — |
 | Manage tool integrations | — | — | ✓ | — |
 | Manage model configuration | — | — | ✓ | — |
-| Manage users and roles | — | — | ✓ | — |
+| Manage users and global roles | — | — | ✓ | — |
 | Generate postmortems | Own | Own | Own | — |
-| Review postmortems | Own | Service | All | Published |
+| Review postmortems | Own | Project | All | Published |
 | View authorized reports | ✓ | ✓ | ✓ | ✓ |
 | Manage Fault Lab | — | — | ✓ | — |
 
 Permission scopes:
 
 - **Own** — Incidents created by the current user.
-- **Service** — Resources belonging to services managed by the current user.
+- **Project** — Resources within a project where the user holds the relevant role.
 - **All** — Resources across the platform.
 - **Published** — Published content explicitly authorized for the current user.
 
-Role permissions are subject to resource-level access restrictions.
+Role permissions are subject to resource-level access restrictions. A stakeholder needs an explicit incident grant in addition to project membership.
 
 ## 5. Core Workflow
 
@@ -256,7 +258,8 @@ An engineer can initiate an investigation through one of two entry points.
 
 The engineer provides relevant incident information, including:
 
-- Affected service.
+- Project (required).
+- Affected services or infrastructure, if known.
 - Incident title.
 - Problem description.
 - Observed symptoms.
@@ -376,58 +379,56 @@ Each feature is documented in a separate specification containing its functional
 ### 7.1 Platform and Access Management
 
 | ID | Feature | Description | Status |
-|---|---|---|---|
-| 001 | [Backend Foundation](001-backend-foundation.md) | Spring Boot setup, database migrations, API errors, health checks, and testing. | Draft |
-| 002 | [Authentication](002-authentication.md) | Keycloak sign-in, just-in-time user provisioning, shared login sessions, and sign-out. | Draft |
-| 003 | [Authorization](003-authorization.md) | Role-based and resource-level access control. | Draft |
-| 004 | User Management | User administration and role assignments. | Draft |
-| 005 | Service Management | Service registration, metadata, ownership, and access management. | Draft |
+|---|---|---|--------|
+| 001 | [Backend Foundation](001-backend-foundation.md) | Spring Boot setup, database migrations, API errors, health checks, and testing. | Done   |
+| 002 | [Authentication](002-authentication.md) | Keycloak sign-in, just-in-time user provisioning, shared login sessions, and sign-out. | Done  |
+| 003 | [Access Management](003-access-management.md) | Users, projects, membership, role assignments, and authorization. | Done  |
 
 ### 7.2 Incident Management
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 006 | Incident Management | Incident creation, listing, filtering, details, and lifecycle management. | Draft |
-| 007 | Ticket Integration | Retrieve incident context using a ticket ID. | Draft |
-| 008 | Investigation Workspace | Conversational interface for AI-assisted investigation. | Draft |
-| 009 | Investigation History | Persist and restore conversations, findings, and investigation context. | Draft |
-| 010 | Incident Timeline | Record and display significant incident events and decisions. | Draft |
+| 004 | Incident Management | Incident creation, listing, filtering, details, and lifecycle management. | Draft |
+| 005 | Ticket Integration | Retrieve incident context using a ticket ID. | Draft |
+| 006 | Investigation Workspace | Conversational interface for AI-assisted investigation. | Draft |
+| 007 | Investigation History | Persist and restore conversations, findings, and investigation context. | Draft |
+| 008 | Incident Timeline | Record and display significant incident events and decisions. | Draft |
 
 ### 7.3 Knowledge and AI Capabilities
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 011 | Document Management | Manage service documentation and operational knowledge. | Draft |
-| 012 | Skill Management | Manage reusable investigation instructions and workflows. | Draft |
-| 013 | AI Investigation | Model-driven investigation, reasoning, and context management. | Draft |
-| 014 | Tool and MCP Integration | Access authorized external capabilities and data sources. | Draft |
-| 015 | Evidence Management | Collect, persist, reference, and inspect investigation evidence. | Draft |
-| 016 | Impact Assessment | Identify affected services, users, and business impact where evidence permits. | Draft |
-| 017 | Root Cause Analysis | Identify and evaluate potential root causes using collected evidence. | Draft |
+| 009 | Document Management | Manage project documentation and operational knowledge. | Draft |
+| 010 | Skill Management | Manage reusable investigation instructions and workflows. | Draft |
+| 011 | AI Investigation | Model-driven investigation, reasoning, and context management. | Draft |
+| 012 | Tool and MCP Integration | Access authorized external capabilities and data sources. | Draft |
+| 013 | Evidence Management | Collect, persist, reference, and inspect investigation evidence. | Draft |
+| 014 | Impact Assessment | Identify affected services, users, and business impact where evidence permits. | Draft |
+| 015 | Root Cause Analysis | Identify and evaluate potential root causes using collected evidence. | Draft |
 
 ### 7.4 Remediation
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 018 | Action Approval | Review, approve, and reject proposed state-changing actions. | Draft |
-| 019 | Action Execution | Execute approved actions within the Fault Lab. | Draft |
-| 020 | Recovery Verification | Verify service recovery using observable evidence. | Draft |
+| 016 | Action Approval | Review, approve, and reject proposed state-changing actions. | Draft |
+| 017 | Action Execution | Execute approved actions within the Fault Lab. | Draft |
+| 018 | Recovery Verification | Verify service recovery using observable evidence. | Draft |
 
 ### 7.5 Reporting and Visibility
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 021 | Investigation Report | Generate structured investigation findings with evidence references. | Draft |
-| 022 | Stakeholder View | Provide read-only access to authorized incident summaries and reports. | Draft |
-| 023 | Postmortem Generation | Generate, edit, review, and publish postmortems. | Draft |
+| 019 | Investigation Report | Generate structured investigation findings with evidence references. | Draft |
+| 020 | Stakeholder View | Provide read-only access to authorized incident summaries and reports. | Draft |
+| 021 | Postmortem Generation | Generate, edit, review, and publish postmortems. | Draft |
 
 ### 7.6 Administration and Evaluation
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 024 | System Configuration | Configure model providers, integrations, and operational limits. | Draft |
-| 025 | Audit Logging | Record sensitive operations, approvals, and administrative changes. | Draft |
-| 026 | Fault Lab | Simulate incidents, execute remediation, and verify recovery. | Draft |
+| 022 | System Configuration | Configure model providers, integrations, and operational limits. | Draft |
+| 023 | Audit Logging | Record sensitive operations, approvals, and administrative changes. | Draft |
+| 024 | Fault Lab | Simulate incidents, execute remediation, and verify recovery. | Draft |
 
 ## 8. Frontend Views
 
@@ -467,14 +468,15 @@ It should provide access to:
 - Tool execution results.
 - Incident timeline.
 
-### 8.3 Service Owner Views
+### 8.3 Project Owner Views
 
 | View | Purpose |
 |---|---|
-| Service Dashboard | Monitor incidents associated with managed services. |
-| Service Settings | Manage service metadata and operational context. |
-| Document Management | Maintain service-specific documentation. |
-| Skill Management | Maintain service-specific investigation skills. |
+| Project Dashboard | Monitor incidents in projects the user owns. |
+| Project Settings | Manage project metadata and operational context. |
+| Project Members | View members and manage project roles. |
+| Document Management | Maintain project documentation, including service profiles. |
+| Skill Management | Maintain project investigation skills. |
 | Incident Access Management | Manage stakeholder visibility for individual incidents. |
 
 ### 8.4 Admin Views
@@ -482,7 +484,7 @@ It should provide access to:
 | View | Purpose |
 |---|---|
 | User Management | Manage users and role assignments. |
-| Service Management | Manage service registration and ownership. |
+| Project Management | Manage projects, ownership, and members. |
 | Model Configuration | Configure available models and providers. |
 | Integration Management | Configure tools, MCP servers, and ticket sources. |
 | Audit Logs | Review administrative and sensitive operations. |
@@ -695,6 +697,7 @@ The initial release establishes a baseline for future improvements.
 
 ### 13.1 Investigation Ownership
 
+- Each incident belongs to one project and can affect zero or more services.
 - Each incident has exactly one assigned investigator.
 - The incident creator becomes the assigned investigator.
 - Each incident has one investigation session.
@@ -720,7 +723,7 @@ The initial release establishes a baseline for future improvements.
 - Session cookies use HttpOnly and SameSite=Lax, with Secure enabled in production. State-changing requests require CSRF protection.
 - Authentication failures must never grant access. Logs must exclude passwords, tokens, and session IDs.
 - Authorization must be enforced by the backend.
-- Access must be restricted by role and resource ownership.
+- Access must be restricted by role, project membership, and resource ownership.
 - Stakeholders can access only explicitly authorized incidents and published content.
 - Credentials and secrets must be protected.
 - Sensitive information must be redacted before logging or model submission.
@@ -842,9 +845,9 @@ The MVP is considered complete when the following criteria are satisfied.
 
 ### Knowledge Management
 
-- [ ] Service owners can manage documents for assigned services.
-- [ ] Service owners can manage investigation skills.
-- [ ] Unauthorized users cannot modify service knowledge.
+- [ ] Project owners can manage documents for their projects.
+- [ ] Project owners can manage investigation skills.
+- [ ] Unauthorized users cannot modify project knowledge.
 - [ ] The agent can use updated documents and skills.
 
 ### Remediation
@@ -877,8 +880,8 @@ The MVP is considered complete when the following criteria are satisfied.
 
 ### Product
 
-- [x] A user can hold multiple roles. Each grant retains its [permission scope](003-authorization.md#fr-02-define-permission-scopes).
-- [ ] Should service owners be able to publish postmortems created by other engineers?
+- [x] A user can hold multiple roles. Each grant retains its [permission scope](003-access-management.md#32-permission-matrix).
+- [ ] Should project owners be able to publish postmortems created by other engineers?
 - [ ] Should investigation reports require explicit publication before stakeholder access?
 - [ ] Can a closed incident be reopened?
 - [ ] How should incident severity be classified?
@@ -915,7 +918,7 @@ The MVP is considered complete when the following criteria are satisfied.
 |---|---|
 | 身份认证 | Keycloak OIDC 登录，BFF 通过 Spring Session 和 Redis 管理会话 |
 | 调查负责人 | 创建 Incident 的工程师 |
-| Service Owner | 可以管理所属服务和 Incident，但不能接管其他人的调查 |
+| Project Owner | 可以管理所属项目、成员和 Incident，但不能接管其他人的调查 |
 | Admin | 拥有全局管理权限，但不能绕过操作审批 |
 | AI Agent | 单 Agent + Skills + Tools + MCP |
 | 执行操作 | 仅限 Fault Lab 环境 |
@@ -926,14 +929,14 @@ The MVP is considered complete when the following criteria are satisfied.
 
 这些是我根据你的描述补充的建议，尚未全部由你确认。
 
-另外，虽然列出了 26 个 Feature，但**我不建议现在就写完 26 份 Spec**。你一个人开发，可以按照以下顺序逐步推进。
+另外，虽然列出了 24 个 Feature，但**我不建议现在就写完 24 份 Spec**。你一个人开发，可以按照以下顺序逐步推进。
 
 | 阶段 | 开发内容 | 阶段目标 |
 |---|---|---|
 | Phase 1 | Fault Lab、基础前后端、Incident、简单 Agent | 能模拟一个故障并完成一次 AI 调查 |
 | Phase 2 | Skills、Tools、MCP、Evidence、History | 能够有依据地进行多轮调查 |
 | Phase 3 | Action Approval、Execution、Verification | 实现修复和验证闭环 |
-| Phase 4 | Authentication、Authorization、四种角色界面 | 完成权限管理和多角色体验 |
+| Phase 4 | Authentication、Access Management、四种角色界面 | 完成权限管理和多角色体验 |
 | Phase 5 | Documents、Ticket、Reports、Postmortem | 完成产品业务闭环 |
 | Phase 6 | Evaluation、异常处理、审计、完善测试 | 验证系统可靠性和 AI 调查效果 |
 

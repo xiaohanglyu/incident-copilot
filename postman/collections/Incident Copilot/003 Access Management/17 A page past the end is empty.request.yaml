@@ -1,0 +1,22 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/users?page=1000'
+order: 17000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('A page past the end returns 200 with no users but the real totals', () => {
+        pm.response.to.have.status(200);
+        const page = pm.response.json();
+        pm.expect(page.page).to.equal(1000);
+        pm.expect(page.size).to.equal(10);
+        pm.expect(page.content).to.be.empty;
+        pm.expect(page.totalElements).to.be.at.least(2);
+      });

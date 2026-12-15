@@ -1,0 +1,30 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/csrf'
+order: 10000
+headers:
+  - key: Cookie
+    value: 'SESSION={{aliceSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('CSRF token with a session returns 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const csrf = pm.response.json();
+
+      pm.test('CSRF header name is X-CSRF-TOKEN', () => {
+        pm.expect(csrf.headerName).to.equal('X-CSRF-TOKEN');
+      });
+
+      pm.test('CSRF token is nonempty', () => {
+        pm.expect(csrf.token).to.be.a('string').and.not.empty;
+      });
+
+      pm.variables.set('csrfHeaderName', csrf.headerName);
+      pm.variables.set('csrfToken', csrf.token);

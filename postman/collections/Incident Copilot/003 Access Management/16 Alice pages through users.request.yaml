@@ -1,0 +1,38 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/users?page=0&size=1&sort=createdAt,asc'
+order: 16000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('User search returns 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const page = pm.response.json();
+
+      pm.test('Body is a page with content, page, size, totalElements and totalPages', () => {
+        pm.expect(Object.keys(page).sort()).to.eql(['content', 'page', 'size', 'totalElements', 'totalPages']);
+        pm.expect(page.content).to.be.an('array');
+      });
+
+      pm.test('Page 0 of size 1 holds one user and counts both Alice and Bob', () => {
+        pm.expect(page.page).to.equal(0);
+        pm.expect(page.size).to.equal(1);
+        pm.expect(page.content).to.have.lengthOf(1);
+        pm.expect(page.totalElements).to.be.at.least(2);
+        pm.expect(page.totalPages).to.equal(page.totalElements);
+      });
+
+      pm.test('A user summary has no identity provider fields', () => {
+        const user = page.content[0];
+        pm.expect(user).to.include.keys('id', 'displayName', 'email', 'status', 'globalRoles', 'createdAt', 'lastLoginAt');
+        pm.expect(user).to.not.have.any.keys('issuer', 'subject');
+      });

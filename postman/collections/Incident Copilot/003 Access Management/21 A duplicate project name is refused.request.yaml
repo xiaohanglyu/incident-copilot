@@ -1,0 +1,27 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects'
+order: 21000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+  - key: '{{adminCsrfHeader}}'
+    value: '{{adminCsrfToken}}'
+body:
+  type: json
+  content: |-
+    {
+      "name": "{{projectName}}",
+      "ownerIds": ["{{bobUserId}}"]
+    }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Reusing a project name returns 409 PROJECT_NAME_ALREADY_EXISTS', () => {
+        pm.response.to.have.status(409);
+        pm.expect(pm.response.json().code).to.equal('PROJECT_NAME_ALREADY_EXISTS');
+      });

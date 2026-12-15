@@ -1,35 +1,38 @@
 $kind: collection
 name: 002 Authentication
 description: |-
-  Run in order with the Collection Runner, using a fresh session in the
-  `sessionId` vault secret: case 10 signs the user out.
+  Run in order with the Collection Runner. Cases 05-08 sign Alice in through
+  Keycloak with the `keycloakTestUserPassword` vault secret; case 14 signs her out.
 order: 1000
 scripts:
   - type: 'http:afterResponse'
     language: text/javascript
     code: |-
-      const requestId = pm.response.headers.get('X-Request-ID');
+      // Keycloak's own pages are not the backend's: they have no request ID.
+      if (!pm.info.requestName.includes('Keycloak')) {
+        const requestId = pm.response.headers.get('X-Request-ID');
 
-      pm.test('Response has a nonempty X-Request-ID header', () => {
-        pm.expect(requestId, 'X-Request-ID').to.be.a('string').and.not.empty;
-      });
-
-      const status = pm.response.code;
-      const path = pm.request.url.getPath();
-
-      if (status === 401 || status === 403) {
-        pm.test('Error body is JSON with a code, a message and the response request ID', () => {
-          pm.expect(pm.response.headers.get('Content-Type'), 'Content-Type').to.include('application/json');
-          const error = pm.response.json();
-          pm.expect(error.code, 'code').to.equal(status === 401 ? 'UNAUTHENTICATED' : 'FORBIDDEN');
-          pm.expect(error.message, 'message').to.be.a('string').and.not.empty;
-          pm.expect(error.requestId, 'requestId').to.equal(requestId);
+        pm.test('Response has a nonempty X-Request-ID header', () => {
+          pm.expect(requestId, 'X-Request-ID').to.be.a('string').and.not.empty;
         });
-      }
 
-      if (status === 200 && (path === '/api/v1/me' || path === '/api/v1/csrf')) {
-        pm.test('Success body is JSON and is not cached', () => {
-          pm.expect(pm.response.headers.get('Content-Type'), 'Content-Type').to.include('application/json');
-          pm.expect(pm.response.headers.get('Cache-Control'), 'Cache-Control').to.include('no-store');
-        });
+        const status = pm.response.code;
+        const path = pm.request.url.getPath();
+
+        if (status === 401 || status === 403) {
+          pm.test('Error body is JSON with a code, a message and the response request ID', () => {
+            pm.expect(pm.response.headers.get('Content-Type'), 'Content-Type').to.include('application/json');
+            const error = pm.response.json();
+            pm.expect(error.code, 'code').to.equal(status === 401 ? 'UNAUTHENTICATED' : 'FORBIDDEN');
+            pm.expect(error.message, 'message').to.be.a('string').and.not.empty;
+            pm.expect(error.requestId, 'requestId').to.equal(requestId);
+          });
+        }
+
+        if (status === 200 && (path === '/api/v1/me' || path === '/api/v1/csrf')) {
+          pm.test('Success body is JSON and is not cached', () => {
+            pm.expect(pm.response.headers.get('Content-Type'), 'Content-Type').to.include('application/json');
+            pm.expect(pm.response.headers.get('Cache-Control'), 'Cache-Control').to.include('no-store');
+          });
+        }
       }

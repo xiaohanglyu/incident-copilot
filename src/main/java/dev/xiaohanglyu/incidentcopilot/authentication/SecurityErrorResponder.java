@@ -25,8 +25,6 @@ import org.springframework.security.web.access.AccessDeniedHandler;
  */
 class SecurityErrorResponder implements AuthenticationEntryPoint, AccessDeniedHandler {
 
-    static final String FORBIDDEN = "FORBIDDEN";
-
     private final ApiErrorWriter apiErrorWriter;
     private final SecurityContextHolderStrategy securityContextHolderStrategy;
     private final AuthenticationTrustResolver trustResolver = new AuthenticationTrustResolverImpl();
@@ -53,7 +51,7 @@ class SecurityErrorResponder implements AuthenticationEntryPoint, AccessDeniedHa
             commence(request, response, null);
             return;
         }
-        apiErrorWriter.write(response, HttpStatus.FORBIDDEN, FORBIDDEN, "The request was refused.");
+        apiErrorWriter.write(response, HttpStatus.FORBIDDEN, ApiErrorHandler.FORBIDDEN, ApiErrorHandler.FORBIDDEN_MESSAGE);
     }
 
     private boolean isSignedIn() {

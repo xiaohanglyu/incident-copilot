@@ -1,7 +1,5 @@
 # 002 - Authentication
 
-**Status** Draft
-
 ## 1. Goal
 
 Users sign in to Incident Copilot through their enterprise identity provider.
@@ -81,7 +79,7 @@ session. The caller cannot select another user.
 - Apply the 001 JSON error contract to API failures, including security
   filter failures. Return `code`, `message`, and `requestId`. The ID must
   match the response's `X-Request-ID` header.
-- Leave role and resource permission checks to 003 Authorization.
+- Leave role and resource permission checks to [003 Access Management](003-access-management.md).
 
 ### FR-06 Logout
 
@@ -240,7 +238,7 @@ body on failure. For example, an expired session produces HTTP 401.
 ## 7. Out of Scope
 
 - Role and resource authorization (003).
-- User administration and role assignments (004).
+- User administration and role assignments (003).
 - Password management and MFA configuration.
 - Multiple identity providers and SCIM synchronization.
 - Bearer token authentication for business APIs.

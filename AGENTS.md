@@ -56,6 +56,8 @@
 - Use camelCase for path parameters, query parameters, and JSON fields.
 - Use JSON for application API request and response bodies.
 - Return successful payloads directly and use `ApiError` for errors.
+- Paginate all list endpoints with a default page size of 10 and a maximum of 100.
+  Use offset pagination unless cursor pagination is explicitly specified in the feature spec.
 
 ## Testing
 
