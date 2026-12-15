@@ -379,7 +379,7 @@ Each feature is documented in a separate specification containing its functional
 |---|---|---|---|
 | 001 | [Backend Foundation](001-backend-foundation.md) | Spring Boot setup, database migrations, API errors, health checks, and testing. | Draft |
 | 002 | [Authentication](002-authentication.md) | Keycloak sign-in, just-in-time user provisioning, shared login sessions, and sign-out. | Draft |
-| 003 | Authorization | Role-based and resource-level access control. | Draft |
+| 003 | [Authorization](003-authorization.md) | Role-based and resource-level access control. | Draft |
 | 004 | User Management | User administration and role assignments. | Draft |
 | 005 | Service Management | Service registration, metadata, ownership, and access management. | Draft |
 
@@ -877,7 +877,7 @@ The MVP is considered complete when the following criteria are satisfied.
 
 ### Product
 
-- [ ] Can a user hold multiple roles simultaneously?
+- [x] A user can hold multiple roles. Each grant retains its [permission scope](003-authorization.md#fr-02-define-permission-scopes).
 - [ ] Should service owners be able to publish postmortems created by other engineers?
 - [ ] Should investigation reports require explicit publication before stakeholder access?
 - [ ] Can a closed incident be reopened?
