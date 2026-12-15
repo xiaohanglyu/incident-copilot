@@ -28,7 +28,7 @@
     <properties>
         <java.version>25</java.version>
         <jacoco.version>0.8.15</jacoco.version>
-    </properties>
+        <testcontainers-keycloak.version>4.4.1</testcontainers-keycloak.version>    </properties>
 
     <dependencies>
         <dependency>
@@ -69,6 +69,19 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- Spring Security with OIDC login. It also brings Nimbus, which validates the
+             JWT access token at sign-in. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security-oauth2-client</artifactId>
+        </dependency>
+        <!-- Keeps login sessions in Redis, so every instance shares them and they survive
+             a restart. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-session-data-redis</artifactId>
+        </dependency>
+
         <!-- Restarts the app when compiled classes change. Development only: the Boot
              plugin leaves it out of the packaged jar, and optional keeps it off the
              classpath of anything that depends on this project. -->
@@ -105,9 +118,33 @@
             <artifactId>testcontainers-postgresql</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- A real Keycloak for the sign-in tests. Not managed by Boot; keep its
+             Testcontainers version in line with the one Boot manages. -->
+        <dependency>
+            <groupId>com.github.dasniko</groupId>
+            <artifactId>testcontainers-keycloak</artifactId>
+            <version>${testcontainers-keycloak.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
+        <testResources>
+            <testResource>
+                <directory>src/test/resources</directory>
+            </testResource>
+            <!-- The realm Compose imports, so the sign-in tests run against the same one. -->
+            <testResource>
+                <directory>keycloak</directory>
+                <targetPath>keycloak</targetPath>
+            </testResource>
+        </testResources>
+
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>

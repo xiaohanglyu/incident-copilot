@@ -1,0 +1,7 @@
+$kind: collection
+name: Incident Copilot
+description: |-
+  Checks the backend running on your machine. Pick the `Local` environment
+  and follow "Test with Postman" in the README before running a folder.
+auth:
+  type: noauth

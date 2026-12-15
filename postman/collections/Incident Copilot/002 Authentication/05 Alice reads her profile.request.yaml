@@ -1,0 +1,34 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/me'
+order: 5000
+headers:
+  - key: Cookie
+    value: 'SESSION={{vault:sessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Profile with the sessionId secret returns 200 (secret is set and still signed in)', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const profile = pm.response.json();
+
+      pm.test('Profile has exactly id, displayName and email', () => {
+        pm.expect(Object.keys(profile).sort()).to.eql(['displayName', 'email', 'id']);
+      });
+
+      pm.test('Profile id is a UUID', () => {
+        pm.expect(profile.id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+      });
+
+      pm.test('Profile shows Alice Chen and alice@example.com', () => {
+        pm.expect(profile.displayName).to.equal('Alice Chen');
+        pm.expect(profile.email).to.equal('alice@example.com');
+      });
+
+      pm.variables.set('aliceUserId', profile.id);

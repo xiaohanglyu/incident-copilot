@@ -30,8 +30,29 @@ spring:
     validate-on-migrate: true
     baseline-on-migrate: false
 
+  # Login sessions, including a sign-in still in progress. Every instance points at the
+  # same Redis, so a session works on any of them and survives a restart.
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      # Fail fast: a request that needs its session answers 503 rather than hanging.
+      timeout: ${REDIS_TIMEOUT:2s}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
+  session:
+    # Idle limit: each request a signed-in user makes starts it again.
+    timeout: ${SESSION_IDLE_TIMEOUT:30m}
+
 server:
   port: ${SERVER_PORT:8080}
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+        # Browsers send a Secure cookie only over HTTPS, so only local runs turn it off.
+        secure: ${SESSION_COOKIE_SECURE:true}
   # ApiErrorHandler answers everything that reaches a controller. These settings cover
   # the container's own error path, which no handler sees.
   error:
@@ -52,6 +73,21 @@ management:
   health:
     db:
       enabled: true
+    # Health keeps the 001 contract: it reports PostgreSQL only. A Redis outage shows up
+    # as 503 AUTHENTICATION_UNAVAILABLE on the requests that need a session.
+    redis:
+      enabled: false
+
+incident-copilot:
+  authentication:
+    # The Keycloak realm from compose.yaml by default.
+    issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8180/realms/incident-copilot}
+    client-id: ${OIDC_CLIENT_ID:incident-copilot}
+    client-secret: ${OIDC_CLIENT_SECRET:}
+    access-token-audience: ${OIDC_ACCESS_TOKEN_AUDIENCE:incident-copilot}
+    post-login-uri: ${AUTH_POST_LOGIN_URI:/}
+    sign-in-error-uri: ${AUTH_SIGN_IN_ERROR_URI:/sign-in-error.html}
+    post-logout-redirect-uri: ${AUTH_POST_LOGOUT_REDIRECT_URI:{baseUrl}/signed-out.html}
 
 logging:
   pattern:

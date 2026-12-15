@@ -1,0 +1,18 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/actuator/health'
+order: 1000
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Health returns 200 without a session', () => {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test('Health reports status UP', () => {
+        pm.expect(pm.response.json().status).to.equal('UP');
+      });

@@ -9,6 +9,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -31,8 +32,20 @@ public class ApiErrorHandler extends ResponseEntityExceptionHandler {
 
     static final String VALIDATION_FAILED = "VALIDATION_FAILED";
     static final String INTERNAL_ERROR = "INTERNAL_ERROR";
+    public static final String UNAUTHENTICATED = "UNAUTHENTICATED";
+    public static final String UNAUTHENTICATED_MESSAGE = "Sign in to continue.";
 
     private static final Logger log = LoggerFactory.getLogger(ApiErrorHandler.class);
+
+    /**
+     * A handler that finds the session no longer identifies a usable user. The security
+     * filters answer every other unauthenticated request before a handler runs.
+     */
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ApiError> handleAuthenticationException(AuthenticationException exception) {
+        ApiError error = ApiError.of(UNAUTHENTICATED, UNAUTHENTICATED_MESSAGE);
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(error);
+    }
 
     /** Last resort for exceptions no other handler claims. */
     @ExceptionHandler(Exception.class)

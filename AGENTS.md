@@ -64,6 +64,8 @@
 - Include boundary value tests where applicable.
 - For bug fixes, add or update regression tests to reproduce the bug and verify the fix.
 - Use integration tests for database interactions and external integrations.
+- Update the shared Postman collection when adding or changing API endpoints.
+- Cover the main success and failure cases locally, with Postman assertions for the status code and relevant response headers or body.
 - Test observable behavior rather than implementation details.
 - Do not test private methods directly.
 - Follow the Arrange-Act-Assert pattern.

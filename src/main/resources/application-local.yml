@@ -1,5 +1,17 @@
 # Local development. Activate with SPRING_PROFILES_ACTIVE=local. Credentials still come
 # from .env or the environment, never from this file.
+server:
+  servlet:
+    session:
+      cookie:
+        # Local runs are plain HTTP.
+        secure: false
+
+incident-copilot:
+  authentication:
+    # No frontend yet, so land on the profile to see who signed in.
+    post-login-uri: /api/v1/me
+
 management:
   endpoint:
     health:

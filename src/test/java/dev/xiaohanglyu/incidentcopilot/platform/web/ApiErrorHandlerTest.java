@@ -13,11 +13,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -25,7 +27,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+/**
+ * Every endpoint requires a signed-in user (see 002 Authentication), so the requests run
+ * as one, and writes carry a CSRF token. Security itself is tested elsewhere.
+ */
 @WebMvcTest(controllers = TestSupportController.class)
+@WithMockUser
 class ApiErrorHandlerTest {
 
     @Autowired
@@ -48,7 +55,7 @@ class ApiErrorHandlerTest {
 
     @Test
     void acceptsARequestThatSatisfiesEveryConstraint() throws Exception {
-        mockMvc.perform(post("/test-support/incidents")
+        mockMvc.perform(post("/test-support/incidents").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"title": "Checkout latency", "severity": 1}
@@ -59,7 +66,7 @@ class ApiErrorHandlerTest {
 
     @Test
     void returnsFieldErrorsWhenTheBodyFailsValidation() throws Exception {
-        mockMvc.perform(post("/test-support/incidents")
+        mockMvc.perform(post("/test-support/incidents").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"title": "  ", "severity": 0}
@@ -90,7 +97,7 @@ class ApiErrorHandlerTest {
 
     @Test
     void returnsBadRequestWithoutFieldErrorsWhenTheBodyCannotBeRead() throws Exception {
-        mockMvc.perform(post("/test-support/incidents")
+        mockMvc.perform(post("/test-support/incidents").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{not json"))
                 .andExpect(status().isBadRequest())

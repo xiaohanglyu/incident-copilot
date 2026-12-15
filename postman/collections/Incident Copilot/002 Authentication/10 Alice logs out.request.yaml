@@ -1,0 +1,34 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/logout'
+order: 10000
+headers:
+  - key: Cookie
+    value: 'SESSION={{vault:sessionId}}'
+  - key: '{{csrfHeaderName}}'
+    value: '{{csrfToken}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      // Compare to booleans so a failure never prints the cookie or the logout URL.
+      pm.test('Logout with the CSRF token from case 06 returns 303', () => {
+        pm.response.to.have.status(303);
+      });
+
+      pm.test('Logout clears the SESSION cookie with Max-Age=0', () => {
+        const isCleared = pm.response.headers.all()
+          .filter((header) => header.key.toLowerCase() === 'set-cookie')
+          .some((header) => /^SESSION=;/.test(header.value) && /Max-Age=0/i.test(header.value));
+        pm.expect(isCleared, 'SESSION cleared').to.equal(true);
+      });
+
+      pm.test('Logout redirects to the Keycloak logout endpoint', () => {
+        const location = pm.response.headers.get('Location') || '';
+        const endpoint = pm.environment.get('keycloakLogoutEndpoint');
+        const isKeycloakLogout = location === endpoint || location.startsWith(endpoint + '?');
+        pm.expect(isKeycloakLogout, 'Location is the Keycloak logout endpoint').to.equal(true);
+      });
