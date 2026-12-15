@@ -392,7 +392,7 @@ shared stack and browser integration.
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 004 | Frontend Foundation | Set up React, TypeScript, and Vite with a responsive shell, routing, shared components, session-aware API calls, and browser tests. | Draft |
+| 004 | [Frontend Foundation](004-frontend-foundation.md) | Set up React, TypeScript, and Vite with a responsive shell, routing, shared components, session-aware API calls, and browser tests. | Draft |
 | 005 | Access Management UI | Connect sign-in, sign-out, project switching, user administration, and project membership screens to 002 and 003. | Draft |
 | 006 | Model Integration | Connect Spring AI to a configured provider and test streaming replies, errors, and usage in an admin-only test view. | Draft |
 
