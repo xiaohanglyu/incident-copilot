@@ -11,6 +11,24 @@ from its module directory and start shared infrastructure from the root.
 | `compose.yaml`, `.env.example`, `keycloak/` | Local dependencies, configuration template, and shared realm definition |
 | `postman/`, `docs/`, `.github/` | API checks, specifications, and CI workflows |
 
+## Backend packages
+
+Under `backend/src/main/java/dev/xiaohanglyu/incidentcopilot/`, group
+classes by domain first and by responsibility within each domain.
+
+| Package | Contents |
+|---|---|
+| `access` | User and project administration, role assignments, and permission checks |
+| `authentication` | OIDC configuration, sign-in, session errors, and CSRF endpoints |
+| `common` | Shared HTTP errors in `exception`, request IDs in `filter`, and page queries and responses in `pagination` |
+
+Use `domain` for business types and `dto` for request and response records.
+Keep endpoint-specific validation in the owning domain. Shared code must
+not depend on `access` or `authentication`. The Redis session principal
+retains its class name, `authentication.AuthenticatedUser`, across deployments.
+
+See the [package structure specification](specs/v1.0/001-002-backend-package-structure.md).
+
 ## Technology choices
 
 ### Backend

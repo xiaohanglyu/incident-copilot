@@ -384,7 +384,7 @@ shared stack and browser integration.
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 001 | [Backend Foundation](001-backend-foundation.md) | [Repository layout](001-001-monorepo-restructure.md), Spring Boot setup, database migrations, API errors, health checks, and testing. | Done |
+| 001 | [Backend Foundation](001-backend-foundation.md) | [Repository layout](001-001-monorepo-restructure.md), [Java packages](001-002-backend-package-structure.md), Spring Boot setup, database migrations, API errors, health checks, and testing. | Done |
 | 002 | [Authentication](002-authentication.md) | OIDC sign-in, just-in-time user provisioning, shared login sessions, and sign-out. | Done |
 | 003 | [Access Management](003-access-management.md) | Users, projects, membership, role assignments, and authorization. | Done |
 

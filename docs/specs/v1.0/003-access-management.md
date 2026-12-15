@@ -19,7 +19,7 @@ services. Adding an affected service never grants access to the incident.
 | Authorization | Spring Security request rules and Method Security, deny by default |
 | Storage | PostgreSQL for accounts, projects, and assignments. Redis for login sessions |
 | Permissions | One code-defined matrix for discovery and enforcement |
-| Package | One flat `access` package, including the existing local user classes. Keep OIDC in `authentication` |
+| Package | Keep local user management in `access` and OIDC in `authentication`. Follow the [Java package conventions](../../../AGENTS.md#java-package-structure) for subpackages. |
 | Pagination | Offset, zero-based pages, default size 10, maximum 100 |
 
 ## 3. Roles and Permissions

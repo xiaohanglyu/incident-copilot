@@ -2,6 +2,16 @@
 
 ## Coding Conventions
 
+### Java Package Structure
+
+- Group code by business domain first, then by responsibility. Create
+  subpackages such as `controller`, `service`, and `repository` only as needed.
+- Use `domain` for business types and rules (e.g. `access.domain.Role`)
+  and `dto` for request and response types.
+- Group reusable code by responsibility under `common`, such as
+  `common.pagination`, `common.exception`, and `common.filter`.
+  Keep `common` independent of business domains.
+
 ### Naming
 
 - Use PascalCase for classes, interfaces, and records.
@@ -20,7 +30,7 @@
 - Give each class a clear responsibility.
 - Avoid generic utility classes without a cohesive purpose.
 - Do not introduce interfaces without a concrete need.
-- Prefer composition over inheritance.
+- Prefer composition to inheritance.
 
 ### Method Naming
 

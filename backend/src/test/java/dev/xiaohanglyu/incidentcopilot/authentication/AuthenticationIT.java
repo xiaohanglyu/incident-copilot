@@ -11,7 +11,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import dev.xiaohanglyu.incidentcopilot.IncidentCopilotApplication;
-import dev.xiaohanglyu.incidentcopilot.platform.web.RequestId;
+import dev.xiaohanglyu.incidentcopilot.common.filter.RequestId;
 import dev.xiaohanglyu.incidentcopilot.support.AuthenticationContainers;
 import dev.xiaohanglyu.incidentcopilot.support.KeycloakUsers;
 import dev.xiaohanglyu.incidentcopilot.support.SharedAuthenticationContainers;

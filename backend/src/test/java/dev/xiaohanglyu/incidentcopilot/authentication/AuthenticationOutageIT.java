@@ -5,7 +5,7 @@ import java.net.http.HttpResponse;
 import java.util.Map;
 
 import dasniko.testcontainers.keycloak.KeycloakContainer;
-import dev.xiaohanglyu.incidentcopilot.platform.web.RequestId;
+import dev.xiaohanglyu.incidentcopilot.common.filter.RequestId;
 import dev.xiaohanglyu.incidentcopilot.support.AuthenticationContainers;
 import dev.xiaohanglyu.incidentcopilot.support.KeycloakUsers;
 import dev.xiaohanglyu.incidentcopilot.support.TestBrowser;
