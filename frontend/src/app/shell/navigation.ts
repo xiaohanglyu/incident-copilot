@@ -1,6 +1,28 @@
-import { House, type LucideIcon } from 'lucide-react'
+import { FolderKanban, House, LayoutDashboard, Users, UsersRound, type LucideIcon } from 'lucide-react'
+import type { Access } from '@/features/access/use-access'
 
 export type NavigationItem = { to: string; label: string; icon: LucideIcon }
+export type NavigationSection = { label: string; items: NavigationItem[] }
 
-// Add an entry only when its route exists.
-export const navigationItems: NavigationItem[] = [{ to: '/', label: 'Home', icon: House }]
+/**
+ * What the user can open: Home for everyone, the current project's pages by its grants,
+ * and administration by global grants. Nothing protected shows before access is known.
+ */
+export function navigationSections(access: Access | null, projectId: string | null): NavigationSection[] {
+  const sections: NavigationSection[] = [{ label: 'Main', items: [{ to: '/', label: 'Home', icon: House }] }]
+  if (!access || access.status !== 'ready') return sections
+
+  if (projectId && access.can('VIEW_PROJECT', projectId)) {
+    const items: NavigationItem[] = [{ to: `/projects/${projectId}`, label: 'Overview', icon: LayoutDashboard }]
+    if (access.can('MANAGE_PROJECT_MEMBERS', projectId)) {
+      items.push({ to: `/projects/${projectId}/members`, label: 'Members', icon: UsersRound })
+    }
+    sections.push({ label: 'Project', items })
+  }
+
+  const admin: NavigationItem[] = []
+  if (access.can('MANAGE_USERS_AND_ROLES')) admin.push({ to: '/admin/users', label: 'Users', icon: Users })
+  if (access.can('MANAGE_PROJECTS')) admin.push({ to: '/admin/projects', label: 'Projects', icon: FolderKanban })
+  if (admin.length > 0) sections.push({ label: 'Administration', items: admin })
+  return sections
+}

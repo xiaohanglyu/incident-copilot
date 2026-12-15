@@ -51,27 +51,33 @@ You should get `200` with `"status":"UP"`, and an `X-Request-ID` header. Stop Po
 ### Sign in
 
 Keycloak imports the `incident-copilot` realm from `keycloak/incident-copilot-realm.json`
-on first start. It holds a confidential client `incident-copilot` and two test users,
-`alice` and `bob`, whose password is `KEYCLOAK_TEST_USER_PASSWORD` from `.env`. The realm
-file has placeholders only; Compose fills them in from `.env`.
+on first start. It holds a confidential client `incident-copilot` and three test users:
+`alice` (the first admin), `bob`, and `carol`, who has no roles. Their password is
+`KEYCLOAK_TEST_USER_PASSWORD` from `.env`. The realm file has placeholders only; Compose
+fills them in from `.env`.
 
 Keycloak reads the realm file only when it creates the realm. If your Keycloak container
-is older than `bob`, recreate it once: `docker compose rm -sf keycloak && docker compose up -d keycloak`.
+is older than `carol`, recreate it once:
 
-1. Open http://localhost:8080/oauth2/authorization/keycloak and sign in as `alice`.
-2. With the `local` profile you land on `/api/v1/me`, which shows your local profile:
+```bash
+docker compose rm -sf keycloak && docker compose up -d keycloak
+```
 
-   ```json
-   { "id": "550e8400-…", "displayName": "Alice Chen", "email": "alice@example.com" }
-   ```
+1. Start the backend and the frontend (`npm run dev` in `frontend/`).
+2. Open http://localhost:5173, choose **Sign in** and sign in as `alice`.
+3. Keycloak sends you back to the app, which shows `Welcome, Alice Chen`.
 
-   Without the profile you land on `/`, which is where the frontend will live.
+Working on the backend alone? Set `AUTH_POST_LOGIN_URI=/api/v1/me`, then open
+http://localhost:8080/oauth2/authorization/keycloak. After sign-in you land on your
+profile as JSON instead of the app.
 
 The client registers these URIs with Keycloak. Change them in Compose if you change
-`SERVER_PORT`:
+`SERVER_PORT` or the frontend port:
 
-- redirect URI: `http://localhost:8080/login/oauth2/code/keycloak`
-- post-logout redirect URI: `http://localhost:8080/signed-out.html`
+- redirect URIs: `http://localhost:8080/login/oauth2/code/keycloak` and
+  `http://localhost:5173/login/oauth2/code/keycloak`
+- post-logout redirect URIs: `http://localhost:8080/signed-out.html` and
+  `http://localhost:5173/signed-out.html`
 
 Keycloak's admin console is at http://localhost:8180 (user `admin`, password
 `KEYCLOAK_ADMIN_PASSWORD`).

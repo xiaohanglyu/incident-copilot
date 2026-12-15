@@ -1,5 +1,5 @@
 import { QueryClient, queryOptions, useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
-import type { ApiClient } from './api-client'
+import type { Requester } from './api-client'
 import { pageOf, type Decoder } from './decoders'
 import { normalizePageRequest, pageSearchParams } from './pagination'
 
@@ -37,7 +37,7 @@ export function listQueryKey(path: string, { scope = null, filters = {}, page, s
   return ['api', path, { scope, filters: usedFilters, page: pageRequest.page, size: pageRequest.size }] as const
 }
 
-export function listQueryOptions<T>(client: ApiClient, path: string, decodeItem: Decoder<T>, query: ListQuery = {}) {
+export function listQueryOptions<T>(client: Requester, path: string, decodeItem: Decoder<T>, query: ListQuery = {}) {
   const pageRequest = normalizePageRequest(query.page, query.size)
   return queryOptions({
     queryKey: listQueryKey(path, query),

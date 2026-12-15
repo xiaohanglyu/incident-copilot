@@ -4,6 +4,11 @@ import { RequestError, toRequestError, type ApiErrorBody, type FieldError } from
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
+/** Anything that sends requests the way {@link ApiClient} does, such as a session wrapping it. */
+export type Requester = {
+  request<T = void>(path: string, options?: RequestOptions<T>): Promise<T>
+}
+
 export type RequestOptions<T> = {
   method?: HttpMethod
   body?: unknown
@@ -54,6 +59,18 @@ export class ApiClient {
     return decode(json)
   }
 
+  /** The current token, loaded first if there is none. For the logout form. */
+  getCsrfToken(): Promise<CsrfToken> {
+    if (this.csrfToken) return this.csrfToken
+    const pending = this.loadCsrfToken()
+    this.csrfToken = pending
+    // A failed load is not kept, so the next write tries again.
+    pending.catch(() => {
+      if (this.csrfToken === pending) this.csrfToken = null
+    })
+    return pending
+  }
+
   /** Loads a new token, for example after sign-in. */
   refreshCsrfToken(): Promise<CsrfToken> {
     this.csrfToken = null
@@ -63,17 +80,6 @@ export class ApiClient {
   /** Forgets the token, for example on sign-out. The next write loads a new one. */
   discardCsrfToken() {
     this.csrfToken = null
-  }
-
-  private getCsrfToken(): Promise<CsrfToken> {
-    if (this.csrfToken) return this.csrfToken
-    const pending = this.loadCsrfToken()
-    this.csrfToken = pending
-    // A failed load is not kept, so the next write tries again.
-    pending.catch(() => {
-      if (this.csrfToken === pending) this.csrfToken = null
-    })
-    return pending
   }
 
   private async loadCsrfToken(): Promise<CsrfToken> {

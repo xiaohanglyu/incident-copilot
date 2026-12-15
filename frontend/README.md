@@ -1,11 +1,12 @@
 # Incident Copilot frontend
 
 The React, TypeScript and Vite application. See the
-[frontend architecture](../docs/architecture.md#frontend) and
-[feature 004](../docs/specs/v1.0/004-frontend-foundation.md).
+[frontend architecture](../docs/architecture.md#frontend),
+[feature 004](../docs/specs/v1.0/004-frontend-foundation.md) and
+[feature 005](../docs/specs/v1.0/005-access-management-ui.md).
 
-It runs without signing in and without the backend. Sign-in, session state and
-permissions arrive in feature 005.
+Everything except the not-found page needs a signed-in session, so start the
+backend first. Without it, the app shows "We couldn't check your session".
 
 ## Prerequisites
 
@@ -21,7 +22,8 @@ npm run dev                     # development server on http://localhost:5173
 npm run typecheck               # type-check the app, tests and config
 npm test                        # Vitest: components, API client and queries
 npx playwright install chromium # once, before the first browser test run
-npm run test:e2e                # Playwright: routing and layouts on two phones and a desktop
+npm run test:e2e                # Playwright with a mocked backend, on two phones and a desktop
+npm run test:live               # Playwright against the real stack (see below)
 npm run build                   # type-check, then write static files to dist/
 ```
 
@@ -41,6 +43,24 @@ BACKEND_URL=http://localhost:9090 npm run dev
 With the [backend running](../README.md#run-it-locally),
 `curl -i http://localhost:5173/api/v1/me` returns the backend's `401`.
 
+## Tests against the real stack
+
+`npm run test:live` signs in through Keycloak as `alice` and `carol`. It covers
+sign-in, refresh, sign-out, the no-access page and a session that ends while a
+request is in flight. Before running it:
+
+1. Start Compose, the backend and, if you like, `npm run dev`. The suite reuses a
+   server on port 5173 or starts one.
+2. Make sure Keycloak has `carol` (see [Sign in](../README.md#sign-in)).
+3. Put the test users' password in your shell, without printing it:
+
+   ```bash
+   set -a; source ../.env; set +a
+   npm run test:live
+   ```
+
+Without `KEYCLOAK_TEST_USER_PASSWORD` the tests are skipped.
+
 ## Where things go
 
 Code is grouped by feature. Shared code never imports from a feature.
@@ -53,7 +73,8 @@ Code is grouped by feature. Shared code never imports from a feature.
 | `src/components/ui/` | Shared shadcn/ui components: button, input, select, table, dialog, sheet, badge, toasts |
 | `src/components/` | Shared pieces built on them: loading, empty and error states, status badges, pagination, form fields |
 | `src/fixtures/` | Development-only sample screens for components that have no real screen yet |
-| `e2e/` | Playwright tests and a small stand-in backend for the proxy test |
+| `e2e/` | Playwright tests. `mock-backend.ts` imitates the access APIs and their rules in the browser |
+| `e2e-live/` | Playwright tests against Keycloak and the real backend |
 
 ### Fixtures
 

@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest'
+import type { Access } from '@/features/access/use-access'
+import { hasPermission, type Grants } from '@/features/access/grants'
+import { adminGrants, ownerOf } from '@/test/test-backend'
+import { navigationSections } from './navigation'
+
+const PROJECT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+
+function ready(grants: Grants): Access {
+  return { status: 'ready', grants, can: (permission, projectId = null) => hasPermission(grants, permission, projectId) }
+}
+
+const labels = (access: Access | null, projectId: string | null) =>
+  navigationSections(access, projectId).map((section) => `${section.label}: ${section.items.map((item) => item.label).join(', ')}`)
+
+describe('navigationSections', () => {
+  it('shows only Home while access is unknown', () => {
+    expect(labels({ status: 'loading', can: () => false }, PROJECT)).toEqual(['Main: Home'])
+    expect(labels(null, null)).toEqual(['Main: Home'])
+  })
+
+  it('shows an owner the project pages and no administration', () => {
+    expect(labels(ready(ownerOf(PROJECT)), PROJECT)).toEqual(['Main: Home', 'Project: Overview, Members'])
+  })
+
+  it('shows nothing of a project the user has no grant in', () => {
+    expect(labels(ready(ownerOf(PROJECT)), 'another-project')).toEqual(['Main: Home'])
+  })
+
+  it('keeps administration in its own section', () => {
+    expect(labels(ready(adminGrants), null)).toEqual(['Main: Home', 'Administration: Users, Projects'])
+  })
+})

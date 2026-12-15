@@ -391,10 +391,10 @@ shared stack and browser integration.
 ### 7.2 Frontend and Model Integration
 
 | ID | Feature | Description | Status |
-|---|---|---|---|
-| 004 | [Frontend Foundation](004-frontend-foundation.md) | Set up React, TypeScript, and Vite with a responsive shell, routing, shared components, a shared API client, and browser tests. | Draft |
-| 005 | Access Management UI | Integrate sign-in, sign-out, session expiry, role-based navigation, project switching, and user and membership management with 002 and 003. | Draft |
-| 006 | Model Integration | Connect Spring AI to a configured provider and test streaming replies, errors, and usage in an admin-only test view. | Draft |
+|---|---|---|--------|
+| 004 | [Frontend Foundation](004-frontend-foundation.md) | Set up React, TypeScript, and Vite with a responsive shell, routing, shared components, a shared API client, and browser tests. | Done   |
+| 005 | Access Management UI | Integrate sign-in, sign-out, session expiry, role-based navigation, project switching, and user and membership management with 002 and 003. | Done  |
+| 006 | Model Integration | Connect Spring AI to a configured provider and test streaming replies, errors, and usage in an admin-only test view. | Draft  |
 
 ### 7.3 Incident Investigation
 

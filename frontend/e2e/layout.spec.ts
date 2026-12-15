@@ -23,6 +23,9 @@ test.describe('navigation', () => {
     await expect(trigger).toBeFocused()
 
     await press(trigger, testInfo)
+    await expect(drawer).toBeVisible()
+    // Radix ignores outside clicks until the opening animation ends.
+    await drawer.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)))
     await page.mouse.click(350, 400)
     await expect(drawer).toBeHidden()
   })

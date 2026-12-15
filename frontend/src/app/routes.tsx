@@ -1,8 +1,16 @@
 import type { RouteObject } from 'react-router'
 import { AppShell } from '@/app/shell/app-shell'
 import type { RouteHandle } from '@/app/shell/page-title'
+import { AdminProjectsPage } from '@/features/admin-projects/admin-projects-page'
 import { HomePage } from '@/features/home/home-page'
+import { MembersPage } from '@/features/members/members-page'
 import { NotFoundPage } from '@/features/not-found/not-found-page'
+import { ProjectLayout } from '@/features/projects/project-layout'
+import { ProjectOverviewPage } from '@/features/projects/project-overview-page'
+import { UserDetailPage } from '@/features/users/user-detail-page'
+import { UsersPage } from '@/features/users/users-page'
+
+const handle = (title: string, isPublic = false): RouteHandle => ({ title, isPublic })
 
 // Fixtures show components that have no real screen yet. Vite drops this branch, and the
 // fixture module with it, from production builds.
@@ -10,9 +18,7 @@ const fixtureRoutes: RouteObject[] = import.meta.env.DEV
   ? [
       {
         path: '__fixtures',
-        handle: {
-          title: 'Component fixtures for long page titles, wide tables, forms, dialogs and status messages',
-        } satisfies RouteHandle,
+        handle: handle('Component fixtures for long page titles, wide tables, forms, dialogs and status messages', true),
         lazy: async () => ({ Component: (await import('@/fixtures/fixtures-page')).FixturesPage }),
       },
     ]
@@ -22,9 +28,20 @@ export const routes: RouteObject[] = [
   {
     element: <AppShell />,
     children: [
-      { index: true, element: <HomePage />, handle: { title: 'Home' } satisfies RouteHandle },
+      { index: true, element: <HomePage />, handle: handle('Home') },
+      {
+        path: 'projects/:projectId',
+        element: <ProjectLayout />,
+        children: [
+          { index: true, element: <ProjectOverviewPage />, handle: handle('Project overview') },
+          { path: 'members', element: <MembersPage />, handle: handle('Members') },
+        ],
+      },
+      { path: 'admin/users', element: <UsersPage />, handle: handle('Users') },
+      { path: 'admin/users/:userId', element: <UserDetailPage />, handle: handle('User details') },
+      { path: 'admin/projects', element: <AdminProjectsPage />, handle: handle('Projects') },
       ...fixtureRoutes,
-      { path: '*', element: <NotFoundPage />, handle: { title: 'Page not found' } satisfies RouteHandle },
+      { path: '*', element: <NotFoundPage />, handle: handle('Page not found', true) },
     ],
   },
 ]

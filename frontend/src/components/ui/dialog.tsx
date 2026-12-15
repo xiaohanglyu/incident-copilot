@@ -14,9 +14,13 @@ function DialogContent({
   onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
-  /** For a dialog opened without a DialogTrigger, such as after a form submits: where focus goes on close. */
+  /** Where focus goes on close. By default, wherever it was when the dialog opened. */
   returnFocusTo?: React.RefObject<HTMLElement | null>
 }) {
+  // Read during the first render, before the dialog takes focus.
+  const [openedFrom] = React.useState(() =>
+    typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null),
+  )
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-slate-950/60" />
@@ -29,9 +33,12 @@ function DialogContent({
         )}
         onCloseAutoFocus={(event) => {
           onCloseAutoFocus?.(event)
-          if (event.defaultPrevented || !returnFocusTo?.current) return
+          if (event.defaultPrevented) return
+          // Dialogs opened from code have no trigger for Radix to return focus to.
+          const target = returnFocusTo?.current ?? openedFrom
+          if (!target?.isConnected || target === document.body) return
           event.preventDefault()
-          returnFocusTo.current.focus()
+          target.focus()
         }}
         {...props}
       >

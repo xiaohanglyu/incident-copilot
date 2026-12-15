@@ -26,7 +26,9 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: Object.fromEntries(
-      backendPaths.map((path) => [path, { target: backendUrl, changeOrigin: true }]),
+      // The Host header stays localhost:5173, so Spring Boot builds sign-in callback and
+      // logout URLs on the frontend's origin and the browser never leaves it.
+      backendPaths.map((path) => [path, { target: backendUrl, changeOrigin: false }]),
     ),
   },
   test: {

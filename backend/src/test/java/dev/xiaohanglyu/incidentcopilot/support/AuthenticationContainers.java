@@ -36,7 +36,9 @@ public final class AuthenticationContainers {
                 .withEnv("OIDC_CLIENT_SECRET", CLIENT_SECRET)
                 .withEnv("KEYCLOAK_TEST_USER_PASSWORD", TEST_PASSWORD)
                 .withEnv("APP_REDIRECT_URI", "http://localhost:*")
-                .withEnv("APP_POST_LOGOUT_REDIRECT_URI", "http://localhost:*");
+                .withEnv("APP_POST_LOGOUT_REDIRECT_URI", "http://localhost:*")
+                .withEnv("APP_FRONTEND_REDIRECT_URI", "http://localhost:*")
+                .withEnv("APP_FRONTEND_POST_LOGOUT_REDIRECT_URI", "http://localhost:*");
     }
 
     public static String issuerUri(KeycloakContainer keycloak) {

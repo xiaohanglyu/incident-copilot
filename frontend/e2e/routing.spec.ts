@@ -1,28 +1,20 @@
 import { expect, test } from '@playwright/test'
 import { TEST_BACKEND_APP } from '../playwright.config'
 
-const backendPath = /^\/(api|oauth2|login\/oauth2|logout)(\/|$)|^\/(sign-in-error|signed-out)\.html$/
-
-test('Home opens and refreshes with the backend stopped and no cookies', async ({ page, context }) => {
+test('with the backend stopped, Home offers a retry instead of redirecting', async ({ page, context }) => {
   await context.clearCookies()
-  const backendRequests: string[] = []
-  const failures: string[] = []
-  page.on('request', (request) => {
-    if (backendPath.test(new URL(request.url()).pathname)) backendRequests.push(request.url())
-  })
-  page.on('requestfailed', (request) => failures.push(request.url()))
-  page.on('response', (response) => {
-    if (response.status() >= 400) failures.push(`${response.status()} ${response.url()}`)
+  const pageLoads: string[] = []
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame()) pageLoads.push(new URL(frame.url()).pathname)
   })
 
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Welcome to Incident Copilot' })).toBeVisible()
+  await expect(page.getByText("We couldn't check your session")).toBeVisible()
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Welcome to Incident Copilot' })).toBeVisible()
+  await expect(page.getByText("We couldn't check your session")).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
 
-  expect(new URL(page.url()).pathname).toBe('/')
-  expect(backendRequests).toEqual([])
-  expect(failures).toEqual([])
+  expect(pageLoads.every((path) => path === '/')).toBe(true)
 })
 
 test('an unknown URL shows a working home link and history restores each view', async ({ page }) => {
@@ -34,7 +26,7 @@ test('an unknown URL shows a working home link and history restores each view', 
 
   await page.getByRole('link', { name: 'Go to Home' }).click()
   await expect(page).toHaveURL('/')
-  await expect(page.getByRole('heading', { name: 'Welcome to Incident Copilot' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
 
   await page.goBack()
   await expect(page).toHaveURL('/no/such/page')
@@ -42,7 +34,7 @@ test('an unknown URL shows a working home link and history restores each view', 
 
   await page.goForward()
   await expect(page).toHaveURL('/')
-  await expect(page.getByRole('heading', { name: 'Welcome to Incident Copilot' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
 })
 
 test.describe('behind the Vite proxy', () => {

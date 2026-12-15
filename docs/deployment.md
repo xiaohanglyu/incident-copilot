@@ -80,13 +80,13 @@ curl -i http://localhost:8080/api/v1/me
 1. Health should return `200`, status `UP` and an `X-Request-ID` header.
    It checks PostgreSQL. Redis and the identity provider require separate checks.
 2. The anonymous profile request should return `401 UNAUTHENTICATED`.
-3. Open [local sign-in](http://localhost:8080/oauth2/authorization/keycloak)
-   in a browser. Use `alice` or `bob` with `KEYCLOAK_TEST_USER_PASSWORD`.
-   The browser should reach `/api/v1/me` and display the local profile.
-   This exercises Keycloak, Redis and PostgreSQL together.
-4. Open http://localhost:5173 for the frontend's Home page. Then run
-   `curl -i http://localhost:5173/api/v1/me`: it should return the same `401`
+3. Run `curl -i http://localhost:5173/api/v1/me`. It should return the same `401`
    JSON as step 2, which shows the Vite proxy reaches Spring Boot.
+4. Open http://localhost:5173 and sign in as `alice` or `bob` with
+   `KEYCLOAK_TEST_USER_PASSWORD`. You should come back to the app's Home page with
+   your name on it. This exercises Keycloak, Redis and PostgreSQL together.
+   If Keycloak says `Invalid parameter: redirect_uri`, the container is older than
+   the realm file. Recreate it: `docker compose rm -sf keycloak && docker compose up -d keycloak`.
 
 The [example environment](../.env.example) selects Alice's subject for
 `BOOTSTRAP_ADMIN_SUBJECT`. On a fresh database, sign in as Alice before
