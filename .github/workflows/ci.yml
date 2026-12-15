@@ -19,12 +19,14 @@ jobs:
           distribution: temurin
           java-version: ${{ matrix.java }}
           cache: maven
+          cache-dependency-path: backend/pom.xml
       # verify runs the unit tests and the Testcontainers integration tests; the runner
       # provides the Docker daemon they need.
       - name: Build and test
+        working-directory: backend
         run: mvn -B verify
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: jacoco-report
-          path: target/site/jacoco
+          path: backend/target/site/jacoco

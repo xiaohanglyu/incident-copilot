@@ -374,71 +374,98 @@ The AI agent may recommend status changes. The final resolution decision belongs
 
 ## 7. Features
 
-Each feature is documented in a separate specification containing its functional requirements, constraints, and acceptance criteria.
+The table gives the delivery order. Each feature specification defines
+its requirements, constraints, and acceptance criteria. From 004 onward,
+include the relevant UI, backend changes, and tests in the same feature.
+The [frontend architecture](../../architecture.md#frontend) describes the
+shared stack and browser integration.
 
 ### 7.1 Platform and Access Management
 
 | ID | Feature | Description | Status |
-|---|---|---|--------|
-| 001 | [Backend Foundation](001-backend-foundation.md) | Spring Boot setup, database migrations, API errors, health checks, and testing. | Done   |
-| 002 | [Authentication](002-authentication.md) | Keycloak sign-in, just-in-time user provisioning, shared login sessions, and sign-out. | Done  |
-| 003 | [Access Management](003-access-management.md) | Users, projects, membership, role assignments, and authorization. | Done  |
+|---|---|---|---|
+| 001 | [Backend Foundation](001-backend-foundation.md) | [Repository layout](001-001-monorepo-restructure.md), Spring Boot setup, database migrations, API errors, health checks, and testing. | Done |
+| 002 | [Authentication](002-authentication.md) | OIDC sign-in, just-in-time user provisioning, shared login sessions, and sign-out. | Done |
+| 003 | [Access Management](003-access-management.md) | Users, projects, membership, role assignments, and authorization. | Done |
 
-### 7.2 Incident Management
+### 7.2 Frontend and Model Integration
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 004 | Incident Management | Incident creation, listing, filtering, details, and lifecycle management. | Draft |
-| 005 | Ticket Integration | Retrieve incident context using a ticket ID. | Draft |
-| 006 | Investigation Workspace | Conversational interface for AI-assisted investigation. | Draft |
-| 007 | Investigation History | Persist and restore conversations, findings, and investigation context. | Draft |
-| 008 | Incident Timeline | Record and display significant incident events and decisions. | Draft |
+| 004 | Frontend Foundation | Set up React, TypeScript, and Vite with a responsive shell, routing, shared components, session-aware API calls, and browser tests. | Draft |
+| 005 | Access Management UI | Connect sign-in, sign-out, project switching, user administration, and project membership screens to 002 and 003. | Draft |
+| 006 | Model Integration | Connect Spring AI to a configured provider and test streaming replies, errors, and usage in an admin-only test view. | Draft |
 
-### 7.3 Knowledge and AI Capabilities
+### 7.3 Incident Investigation
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 009 | Document Management | Manage project documentation and operational knowledge. | Draft |
-| 010 | Skill Management | Manage reusable investigation instructions and workflows. | Draft |
+| 007 | Incident Management | Incident creation, listing, filtering, details, and lifecycle management. | Draft |
+| 008 | Investigation Workspace | Start an incident-scoped conversation, stream replies, and show investigation activity alongside incident context. | Draft |
+| 009 | Tool and MCP Integration | Access authorized external capabilities and data sources. | Draft |
+| 010 | Fault Lab | Simulate incidents, execute remediation, and verify recovery. | Draft |
 | 011 | AI Investigation | Model-driven investigation, reasoning, and context management. | Draft |
-| 012 | Tool and MCP Integration | Access authorized external capabilities and data sources. | Draft |
-| 013 | Evidence Management | Collect, persist, reference, and inspect investigation evidence. | Draft |
-| 014 | Impact Assessment | Identify affected services, users, and business impact where evidence permits. | Draft |
-| 015 | Root Cause Analysis | Identify and evaluate potential root causes using collected evidence. | Draft |
 
-### 7.4 Remediation
+### 7.4 Investigation Records and Analysis
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 016 | Action Approval | Review, approve, and reject proposed state-changing actions. | Draft |
-| 017 | Action Execution | Execute approved actions within the Fault Lab. | Draft |
-| 018 | Recovery Verification | Verify service recovery using observable evidence. | Draft |
+| 012 | Investigation History | Persist and restore conversations, findings, and investigation context. | Draft |
+| 013 | Incident Timeline | Record and display significant incident events and decisions. | Draft |
+| 014 | Evidence Management | Collect, persist, reference, and inspect investigation evidence. | Draft |
+| 015 | Impact Assessment | Identify affected services, users, and business impact where evidence permits. | Draft |
+| 016 | Root Cause Analysis | Identify and evaluate potential root causes using collected evidence. | Draft |
 
-### 7.5 Reporting and Visibility
-
-| ID | Feature | Description | Status |
-|---|---|---|---|
-| 019 | Investigation Report | Generate structured investigation findings with evidence references. | Draft |
-| 020 | Stakeholder View | Provide read-only access to authorized incident summaries and reports. | Draft |
-| 021 | Postmortem Generation | Generate, edit, review, and publish postmortems. | Draft |
-
-### 7.6 Administration and Evaluation
+### 7.5 Knowledge and Ticket Integration
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 022 | System Configuration | Configure model providers, integrations, and operational limits. | Draft |
-| 023 | Audit Logging | Record sensitive operations, approvals, and administrative changes. | Draft |
-| 024 | Fault Lab | Simulate incidents, execute remediation, and verify recovery. | Draft |
+| 017 | Document Management | Manage project documentation and operational knowledge. | Draft |
+| 018 | Skill Management | Manage reusable investigation instructions and workflows. | Draft |
+| 019 | Ticket Integration | Retrieve incident context using a ticket ID. | Draft |
+
+### 7.6 Remediation
+
+| ID | Feature | Description | Status |
+|---|---|---|---|
+| 020 | Action Approval | Review, approve, and reject proposed state-changing actions. | Draft |
+| 021 | Action Execution | Execute approved actions within the Fault Lab. | Draft |
+| 022 | Recovery Verification | Verify service recovery using observable evidence. | Draft |
+
+### 7.7 Reporting and Visibility
+
+| ID | Feature | Description | Status |
+|---|---|---|---|
+| 023 | Investigation Report | Generate structured investigation findings with evidence references. | Draft |
+| 024 | Stakeholder View | Provide read-only access to authorized incident summaries and reports. | Draft |
+| 025 | Postmortem Generation | Generate, edit, review, and publish postmortems. | Draft |
+
+### 7.8 Administration
+
+| ID | Feature | Description | Status |
+|---|---|---|---|
+| 026 | System Configuration | Configure model providers, integrations, and operational limits. | Draft |
+| 027 | Audit Logging | Record sensitive operations, approvals, and administrative changes. | Draft |
 
 ## 8. Frontend Views
 
-The frontend provides a shared application with role-specific navigation and functionality.
+The web app uses a dark navigation sidebar, a light workspace, and indigo
+accents for active controls. Show severity and status with text as well as
+color. The project switcher sets the current context. Refresh navigation
+and visible data when the project changes. Keep admin controls separate
+from project actions.
+
+The first browser workflow uses the existing authentication and access
+APIs. Users without roles can sign in, see that they have no project access,
+and sign out. Admins can manage users and projects. Project owners can
+manage members only in projects they own.
 
 ### 8.1 Common Views
 
 | View | Purpose |
 |---|---|
-| Sign In | Sign in through Keycloak using OpenID Connect (OIDC). |
+| Sign In | Start the backend OIDC flow with the configured identity provider. |
+| Project Switcher | Select an accessible project and show actions allowed in that project. |
 | Dashboard | Display relevant incidents, statuses, and available actions. |
 | Incident List | Browse and filter authorized incidents. |
 | Incident Details | Display incident information, impact, status, and timeline. |
@@ -456,6 +483,11 @@ The frontend provides a shared application with role-specific navigation and fun
 | Postmortem Editor | Review, edit, and publish generated postmortems. |
 
 The investigation workspace is the primary interface of the MVP.
+Keep the incident number, title, severity, status, and investigator visible
+above the conversation. Show tool activity inline and link findings to
+their evidence. On desktop, place impact metrics, evidence, and the timeline
+beside the conversation. On narrow screens, stack these sections and keep
+the conversation readable without horizontal scrolling.
 
 It should provide access to:
 
@@ -485,6 +517,7 @@ It should provide access to:
 |---|---|
 | User Management | Manage users and role assignments. |
 | Project Management | Manage projects, ownership, and members. |
+| Model Test | Send a test prompt and inspect streamed output, usage, and failures without creating an incident or invoking tools. |
 | Model Configuration | Configure available models and providers. |
 | Integration Management | Configure tools, MCP servers, and ticket sources. |
 | Audit Logs | Review administrative and sensitive operations. |
@@ -908,38 +941,22 @@ The MVP is considered complete when the following criteria are satisfied.
 - [ ] Which information must be redacted before model submission?
 - [ ] How should sensitive evidence be excluded from published reports?
 
----
+## 17. Delivery Milestones
 
-## 我对这版 MVP 的几点建议
-
-上面这版我按照你的完整产品设想写了，其中有几个暂定的设计决策需要你注意。
-
-| 设计决策 | 当前建议 |
+| Features | Demonstrable outcome |
 |---|---|
-| 身份认证 | Keycloak OIDC 登录，BFF 通过 Spring Session 和 Redis 管理会话 |
-| 调查负责人 | 创建 Incident 的工程师 |
-| Project Owner | 可以管理所属项目、成员和 Incident，但不能接管其他人的调查 |
-| Admin | 拥有全局管理权限，但不能绕过操作审批 |
-| AI Agent | 单 Agent + Skills + Tools + MCP |
-| 执行操作 | 仅限 Fault Lab 环境 |
-| Stakeholder | 仅查看授权且对外发布的内容 |
-| Fault Lab | 首版三个故障场景 |
-| Investigation Report | 调查过程中生成 |
-| Postmortem | 故障解决后生成，人工审核发布 |
+| 001–003 | The backend authenticates users and enforces project access. |
+| 004–005 | Sign in locally through Keycloak, switch projects, and verify role-specific screens with different accounts. |
+| 006 | Send a test prompt through the backend and observe a streamed response or a clear failure in the browser. |
+| 007–011 | Create an incident and guide an investigation using read-only tools against a reproducible Fault Lab failure. |
+| 012–019 | Resume investigations, inspect evidence and impact, and use project knowledge and ticket context. |
+| 020–022 | Approve an action, execute it in the Fault Lab, and verify recovery. |
+| 023–027 | Publish authorized reports and postmortems, manage operational settings, and review audit records. |
 
-这些是我根据你的描述补充的建议，尚未全部由你确认。
+### Browser verification
 
-另外，虽然列出了 24 个 Feature，但**我不建议现在就写完 24 份 Spec**。你一个人开发，可以按照以下顺序逐步推进。
-
-| 阶段 | 开发内容 | 阶段目标 |
-|---|---|---|
-| Phase 1 | Fault Lab、基础前后端、Incident、简单 Agent | 能模拟一个故障并完成一次 AI 调查 |
-| Phase 2 | Skills、Tools、MCP、Evidence、History | 能够有依据地进行多轮调查 |
-| Phase 3 | Action Approval、Execution、Verification | 实现修复和验证闭环 |
-| Phase 4 | Authentication、Access Management、四种角色界面 | 完成权限管理和多角色体验 |
-| Phase 5 | Documents、Ticket、Reports、Postmortem | 完成产品业务闭环 |
-| Phase 6 | Evaluation、异常处理、审计、完善测试 | 验证系统可靠性和 AI 调查效果 |
-
-前期在隔离的本地环境使用模拟身份，同时预留权限边界，接入真实服务前完成认证授权。
-
-**我最建议你优先验证的是 Phase 1。** 这个项目最有技术不确定性的部分，是 AI 能否利用有限的工具和真实的故障信号，一步一步找到有证据支持的原因。越早验证这一点，后面的架构设计就越有依据。
+Use Vitest for component states and API handling. Use Playwright to check
+the sign-in round trip, project isolation, access denials, and session expiry.
+Exercise successful and interrupted streams with a controlled test response
+so browser tests can run without live model credentials. Verify the configured
+provider separately through the model test view.

@@ -1,8 +1,0 @@
--- Baseline migration.
---
--- The backend foundation owns no tables; each feature adds its own migration as it
--- lands. This version exists so a fresh database gets a migration history from the
--- first startup, which is what later versions are validated against.
---
--- Never edit an applied migration: Flyway compares checksums on startup and a changed
--- file stops the application. Add a new V<n>__ file instead.

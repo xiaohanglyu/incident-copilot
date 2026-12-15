@@ -11,17 +11,23 @@ what it does and [docs/specs/v1.0/overview.md](docs/specs/v1.0/overview.md) for 
 
 ## Run it locally
 
-Compose runs PostgreSQL, Redis (login sessions), and Keycloak (sign-in). The backend
-runs on your machine with Maven, so a code change needs no image rebuild.
+Run Compose from the repository root. It starts PostgreSQL, Redis (login sessions),
+and Keycloak (sign-in). Run the Spring Boot application from [backend/](backend/)
+with Maven. The local profile shares the root `.env` with Compose.
 
 ```bash
-cp .env.example .env          # then fill in every password and secret placeholder
+cp -n .env.example .env       # preserve an existing .env
+# Fill in the secrets in .env, including REDIS_PASSWORD, before starting Compose.
 docker compose up -d          # PostgreSQL :5432, Redis :6379, Keycloak :8180
 
-SPRING_PROFILES_ACTIVE=local mvn spring-boot:run   # reads .env on its own
+cd backend
+SPRING_PROFILES_ACTIVE=local mvn spring-boot:run
 ```
 
-Check that it is up:
+For IntelliJ IDEA, load `backend/pom.xml` as a Maven project, set the run
+configuration's working directory to `backend/`, and activate the `local` profile.
+
+In a second terminal at the repository root, check that the backend is up:
 
 ```bash
 curl -i http://localhost:8080/actuator/health
@@ -110,9 +116,10 @@ migration history is still there next time.
 
 ## Configuration
 
-Shared settings live in `src/main/resources/application.yml`; the `local` profile adds
-`application-local.yml` on top. The app reads `.env` from the working directory, so a
-run from the IDE needs no extra setup, and a real environment variable still wins.
+Shared settings live in `backend/src/main/resources/application.yml`. The `local`
+profile adds `application-local.yml` and reads `../.env` from the backend working
+directory. Keep a single `.env` at the repository root. Environment variables
+take precedence.
 `.env.example` lists the values you normally set:
 
 - `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` — database connection.
@@ -244,7 +251,7 @@ takes `id`, `displayName`, `email`, `role`, `status`, and
 
 ## Database migrations
 
-Migrations are SQL files in `src/main/resources/db/migration`, named `V<n>__<name>.sql`.
+Migrations are SQL files in `backend/src/main/resources/db/migration`, named `V<n>__<name>.sql`.
 Startup validates the history and applies anything pending; if validation or a migration
 fails, the application does not start.
 
@@ -274,7 +281,11 @@ response.
 
 ## Tests
 
+From the repository root, run `mvn -f backend/pom.xml verify`. Alternatively,
+run Maven inside the backend module:
+
 ```bash
+cd backend
 mvn verify
 ```
 
@@ -284,7 +295,7 @@ not Compose — `mvn verify` passes with `docker compose down`. The sign-in test
 same realm file as Compose. `ConfigurableOidcProviderIT` signs in through a small fake
 provider instead (`FakeOidcProvider`), with other endpoint paths and the registration ID
 `enterprise`, to show a provider change needs settings only. Coverage lands in
-`target/site/jacoco`.
+`backend/target/site/jacoco`.
 
 Endpoints used only to exercise validation and error handling live in the test sources
 (`TestSupportController`) and are never packaged.
