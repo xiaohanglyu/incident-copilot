@@ -392,8 +392,8 @@ shared stack and browser integration.
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 004 | [Frontend Foundation](004-frontend-foundation.md) | Set up React, TypeScript, and Vite with a responsive shell, routing, shared components, session-aware API calls, and browser tests. | Draft |
-| 005 | Access Management UI | Connect sign-in, sign-out, project switching, user administration, and project membership screens to 002 and 003. | Draft |
+| 004 | [Frontend Foundation](004-frontend-foundation.md) | Set up React, TypeScript, and Vite with a responsive shell, routing, shared components, a shared API client, and browser tests. | Draft |
+| 005 | Access Management UI | Integrate sign-in, sign-out, session expiry, role-based navigation, project switching, and user and membership management with 002 and 003. | Draft |
 | 006 | Model Integration | Connect Spring AI to a configured provider and test streaming replies, errors, and usage in an admin-only test view. | Draft |
 
 ### 7.3 Incident Investigation
@@ -455,10 +455,23 @@ color. The project switcher sets the current context. Refresh navigation
 and visible data when the project changes. Keep admin controls separate
 from project actions.
 
-The first browser workflow uses the existing authentication and access
-APIs. Users without roles can sign in, see that they have no project access,
-and sign out. Admins can manage users and projects. Project owners can
-manage members only in projects they own.
+Feature 004 provides a shell that runs without signing in. Feature 005
+connects it to [authentication](002-authentication.md) and
+[access management](003-access-management.md).
+
+- Load `/api/v1/me` and all pages of `/api/v1/me/roles` and
+  `/api/v1/me/permissions`. Display the name, falling back to email and
+  then user ID. If grant loading fails, keep protected actions hidden
+  and offer retry. Users without grants see a no-access message and can
+  sign out.
+- Apply global grants and grants for the selected project only. Admins
+  can manage users and projects. Project owners can manage members only
+  in projects they own.
+- Refresh CSRF after sign-in and submit the protected logout form from
+  002. On logout or session expiry, cancel pending requests, clear user
+  data and CSRF state, and ignore late responses from the old session.
+  Distinguish initial sign-out from expiry. A 403 shows a denial and
+  preserves the session.
 
 ### 8.1 Common Views
 
@@ -946,7 +959,8 @@ The MVP is considered complete when the following criteria are satisfied.
 | Features | Demonstrable outcome |
 |---|---|
 | 001–003 | The backend authenticates users and enforces project access. |
-| 004–005 | Sign in locally through Keycloak, switch projects, and verify role-specific screens with different accounts. |
+| 004 | Open and navigate the responsive shell on phones and desktops without signing in or running the backend. |
+| 005 | Sign in locally through Keycloak, switch projects, and verify role-specific screens with different accounts. |
 | 006 | Send a test prompt through the backend and observe a streamed response or a clear failure in the browser. |
 | 007–011 | Create an incident and guide an investigation using read-only tools against a reproducible Fault Lab failure. |
 | 012–019 | Resume investigations, inspect evidence and impact, and use project knowledge and ticket context. |
@@ -955,8 +969,10 @@ The MVP is considered complete when the following criteria are satisfied.
 
 ### Browser verification
 
-Use Vitest for component states and API handling. Use Playwright to check
-the sign-in round trip, project isolation, access denials, and session expiry.
+Use Vitest for component states and API handling. In 004, use Playwright
+to verify routing and responsive layouts. In 005, verify the Keycloak
+round trip, project isolation, access denials, and session expiry with
+a pending request. Test grants beyond the first page and failed grant loads.
 Exercise successful and interrupted streams with a controlled test response
 so browser tests can run without live model credentials. Verify the configured
 provider separately through the model test view.

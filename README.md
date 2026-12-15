@@ -8,6 +8,7 @@ what it does and [docs/specs/v1.0/overview.md](docs/specs/v1.0/overview.md) for 
 - JDK 25
 - Maven 3.9 or newer
 - Docker, for PostgreSQL, Redis, Keycloak, and the integration tests
+- Node.js 22.22 or newer, with npm, for the frontend
 
 ## Run it locally
 
@@ -26,6 +27,17 @@ SPRING_PROFILES_ACTIVE=local mvn spring-boot:run
 
 For IntelliJ IDEA, load `backend/pom.xml` as a Maven project, set the run
 configuration's working directory to `backend/`, and activate the `local` profile.
+
+Start the frontend in another terminal. It runs on its own, but it forwards `/api`
+and the sign-in paths to the backend on port 8080:
+
+```bash
+cd frontend
+npm ci                        # first time, and after package-lock.json changes
+npm run dev                   # http://localhost:5173
+```
+
+See the [frontend README](frontend/README.md) for tests and builds.
 
 In a second terminal at the repository root, check that the backend is up:
 

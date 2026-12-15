@@ -3,22 +3,18 @@
 ## 1. Goal
 
 Give engineers a shared application shell that works on phones and desktops.
-A user with an existing session can open the app, refresh the page, and see
-their account in the workspace. A signed-out user sees a clear signed-out
-state. Later features can add screens without implementing session handling,
-navigation, or responsive layouts again.
+Users can open and navigate the shell without signing in or starting the
+backend. Later features can reuse its layout, components, and API client.
 
 ## 2. Scope
 
 Build the application in `frontend/` using the
-[frontend architecture](../../architecture.md#frontend). Reuse the existing
-[authentication](002-authentication.md) and [access management](003-access-management.md)
-contracts. Keep the backend runnable on its own.
+[frontend architecture](../../architecture.md#frontend).
 
-- **004** delivers the shell, routing, shared components, session and API
-  handling, local development setup, and automated tests.
-- **005** adds sign-in and sign-out controls, the Keycloak round trip,
-  project switching, role-specific navigation, and administration screens.
+- **004** delivers the responsive shell, routing, shared components, API
+  client, local development setup, and automated tests.
+- **005** owns authentication flows, session state, permissions, and access
+  management screens. See the [first browser workflow](overview.md#8-frontend-views).
 - **006** adds the model test view and streaming responses.
 
 ## 3. Requirements
@@ -38,7 +34,7 @@ until their routes exist.
 ### 3.2 Phone and desktop layouts
 
 Use a dark navigation area, a light workspace, and indigo accents for
-active controls. Keep the current page and account identifiable on both
+active controls. Keep the current page identifiable on both
 screen sizes. Pair status colors with text.
 
 - On desktop, show the sidebar alongside the workspace.
@@ -61,49 +57,28 @@ accessible names. Keep form errors next to their fields.
 Use test fixtures for states and controls that have no production screen
 yet. Keep sample data and demo screens out of the production build.
 
-### 3.4 Session and access
+### 3.4 API client
 
-1. On initial load, request `GET /api/v1/me` using the same-origin session
-   cookie. Show a loading state until the session is known.
-2. For an authenticated user, show the display name, falling back to
-   email and then user ID when fields are missing. Load
-   `/api/v1/me/roles` and `/api/v1/me/permissions`. Read all pages before
-   treating the grant set as complete. A user with no grants remains
-   signed in and sees a no-access state.
-3. Preserve each grant's scope and project ID. Apply global grants and
-   grants for the current project only. The backend enforces authorization.
-4. On logout or session expiry, cancel pending user requests and clear
-   profile, grants, CSRF token, and user-scoped query data. Ignore late
-   responses from the previous session.
+Use Fetch for same-origin requests with session cookies and TanStack Query
+for server data. The shell makes no startup requests for identity or access.
+Spring Boot owns OIDC, credentials, and authorization.
 
-Spring Boot owns OIDC and provider credentials. Never expose OIDC tokens
-or provider secrets to browser code.
-
-### 3.5 API requests
-
-Use Fetch for same-origin requests and TanStack Query for server data.
-Include user identity and, where applicable, project ID, filters, and page
-in query keys. Refresh affected queries after successful writes.
-
-- Use zero-based pagination with a default size of 10 and a maximum of 100.
-- Fetch a fresh token from `GET /api/v1/csrf` after sign-in. Use the returned
-  header name and token for API writes. Support the `_csrf` form parameter
-  for the browser logout redirect described in 002.
+- Load the CSRF token on demand from `GET /api/v1/csrf` and use the returned
+  header name and token for writes as defined in [002](002-authentication.md).
+  Allow callers to refresh or discard the token when the session changes.
 - Return successful payloads directly. Handle `204 No Content` without
-  parsing JSON. Read `ApiError` on failure and retain the request ID for
-  troubleshooting.
+  parsing JSON. Preserve the status, request ID, and `ApiError` when available.
+- Support [003 pagination](003-access-management.md#61-lists) with zero-based
+  pages, default size 10, and maximum size 100. Include caller-supplied scope,
+  filters, and page parameters in query keys. Support invalidation after writes.
 
 ## 4. Failure Handling
 
-- **401** — Show the signed-out state on first load. If a known session
-  expires, clear its data and explain that the user must sign in again.
-- **403** — Show the denial, hide affected protected content, and preserve
-  the session. Never replay a rejected write automatically.
-- **Network failure, 5xx, or invalid response** — Show a recoverable error.
-  Offer retry for reads. Do not interpret a failed grant lookup as an empty
-  grant set or expose protected controls while access is unknown.
-- **CSRF token unavailable** — Block the write and let the user retry
-  token retrieval.
+- **401 and 403** — Return distinct errors to the caller. Leave redirects,
+  access messages, and session cleanup to 005.
+- **Network failure, 5xx, or invalid response** — Surface the failure and
+  allow callers to retry reads. Never replay writes automatically.
+- **CSRF token unavailable** — Block the write and report the failure.
 
 ## 5. Acceptance Criteria
 
@@ -111,8 +86,10 @@ in query keys. Refresh affected queries after successful writes.
 
 - [ ] The documented commands start the frontend, type-check it, run the
       tests, and produce a production build.
-- [ ] With the local backend running, a same-origin request to `/api/v1/me`
-      reaches Spring Boot. An anonymous request returns the backend's 401.
+- [ ] With the backend stopped and no cookies, Playwright opens and
+      refreshes Home without a login redirect or a failed API request.
+- [ ] A test backend behind the Vite proxy receives an API request and
+      its response reaches the browser unchanged by the SPA fallback.
 - [ ] Opening or refreshing an unknown application URL shows a working
       home link. Back and Forward restore the expected views.
 
@@ -123,7 +100,7 @@ and at 1280 × 800 with a keyboard and pointer.
 
 - [ ] On both phone sizes, users can open the drawer, select Home, and
       dismiss the drawer. On desktop the sidebar stays visible.
-- [ ] With a long account name, a wide table, and a long error message,
+- [ ] With a long page title, a wide table, and a long error message,
       the document fits the viewport width. All table columns and page
       controls remain reachable.
 - [ ] Users can complete a form, read a validation error, correct it,
@@ -131,18 +108,15 @@ and at 1280 × 800 with a keyboard and pointer.
 - [ ] Keyboard users can navigate controls, dismiss overlays with Escape,
       and return to the trigger. Status remains clear without color.
 
-### Session and API behavior
+### Components and API client
 
-- [ ] Playwright covers an authenticated refresh, an account with no grants,
-      a 403 denial, and a session expiring while a request is pending.
-      Controlled responses may supply these states until 005.
-- [ ] A grant on page two is available in its project only. A failed page
-      fetch shows a retry option without granting access.
-- [ ] After logout or expiry, a delayed response cannot restore the old
-      account's data, even after another user signs in.
-- [ ] Vitest covers missing profile fields, loading, empty, success, and
-      error states, pagination
-      boundaries, query isolation, and cache refresh after writes.
-- [ ] Request tests verify CSRF handling, blocked writes without a token,
-      204 responses, API errors, and recovery from failed reads. Failed
-      writes are never submitted twice automatically.
+Use Vitest with controlled responses. No Keycloak account is required.
+
+- [ ] Component tests cover loading, empty, success, and error states.
+- [ ] Query tests cover pagination boundaries, separate cache entries for
+      different scopes and filters, and invalidation after successful writes.
+- [ ] Writes use the returned CSRF header and token. A discarded token is
+      never reused. Failed token retrieval prevents the write.
+- [ ] Request tests cover JSON success, 204, distinct 401 and 403 errors,
+      request IDs, malformed responses, and recovery from failed reads.
+      Failed writes are never submitted twice automatically.
