@@ -45,21 +45,27 @@ With the [backend running](../README.md#run-it-locally),
 
 ## Tests against the real stack
 
-`npm run test:live` signs in through Keycloak as `alice` and `carol`. It covers
-sign-in, refresh, sign-out, the no-access page and a session that ends while a
-request is in flight. Before running it:
+`npm run test:live` checks sign-in, access and membership against real services. It
+starts its own copies of everything, so your Compose data is never touched:
 
-1. Start Compose, the backend and, if you like, `npm run dev`. The suite reuses a
-   server on port 5173 or starts one.
-2. Make sure Keycloak has `carol` (see [Sign in](../README.md#sign-in)).
-3. Put the test users' password in your shell, without printing it:
+1. builds the backend jar,
+2. starts PostgreSQL, Redis and Keycloak from `../compose.live.yaml` under a new Compose
+   project, on random ports, with fresh random passwords,
+3. starts the backend with the `local` profile and Vite on port 5173,
+4. runs `e2e-live/` on two phones and a desktop, as `alice`, `bob`, `carol` and `dave`,
+5. removes the containers, whether the run passed or not.
 
-   ```bash
-   set -a; source ../.env; set +a
-   npm run test:live
-   ```
+You need Docker, Java 25 and Maven. Stop your own `npm run dev` first: sign-in returns
+to port 5173, so the suite needs it. Your backend and Compose can keep running.
 
-Without `KEYCLOAK_TEST_USER_PASSWORD` the tests are skipped.
+The run fails if a test fails or is skipped. Arguments go to Playwright:
+
+```bash
+npm run test:live -- --project=desktop-1280 --headed
+```
+
+When a run fails locally, the backend log stays in a temporary folder whose path the
+runner prints. Traces under `test-results/` can hold passwords and cookies of that run.
 
 ## Where things go
 
@@ -74,7 +80,7 @@ Code is grouped by feature. Shared code never imports from a feature.
 | `src/components/` | Shared pieces built on them: loading, empty and error states, status badges, pagination, form fields |
 | `src/fixtures/` | Development-only sample screens for components that have no real screen yet |
 | `e2e/` | Playwright tests. `mock-backend.ts` imitates the access APIs and their rules in the browser |
-| `e2e-live/` | Playwright tests against Keycloak and the real backend |
+| `e2e-live/` | Playwright tests against real services, and `run.mjs`, which starts and removes them |
 
 ### Fixtures
 

@@ -374,9 +374,15 @@ The AI agent may recommend status changes. The final resolution decision belongs
 
 ## 7. Features
 
-The table gives the delivery order. Each feature specification defines
-its requirements, constraints, and acceptance criteria. From 004 onward,
-include the relevant UI, backend changes, and tests in the same feature.
+Features 001–005 are complete. The next eight phases cover 006–040.
+Give each independent capability a main specification. Extend completed
+features in numbered sub-specifications such as 003-001, preserving the
+original specification. Keep each change small enough for one reviewable
+pull request, including relevant UI, backend, database changes, and tests.
+
+Record audit events when each sensitive operation ships. Feature 040
+brings those records together for review.
+
 The [frontend architecture](../../architecture.md#frontend) describes the
 shared stack and browser integration.
 
@@ -387,65 +393,83 @@ shared stack and browser integration.
 | 001 | [Backend Foundation](001-backend-foundation.md) | [Repository layout](001-001-monorepo-restructure.md), [Java packages](001-002-backend-package-structure.md), Spring Boot setup, database migrations, API errors, health checks, and testing. | Done |
 | 002 | [Authentication](002-authentication.md) | OIDC sign-in, just-in-time user provisioning, shared login sessions, and sign-out. | Done |
 | 003 | [Access Management](003-access-management.md) | Users, projects, membership, role assignments, and authorization. | Done |
+| 004 | [Frontend Foundation](004-frontend-foundation.md) | Set up React, TypeScript, and Vite with a responsive shell, routing, shared components, a shared API client, and browser tests. | Done |
+| 005 | [Access Management UI](005-access-management-ui.md) | Integrate sign-in, sign-out, session expiry, role-based navigation, project switching, and user and membership management with 002 and 003. | Done |
 
-### 7.2 Frontend and Model Integration
-
-| ID | Feature | Description | Status |
-|---|---|---|--------|
-| 004 | [Frontend Foundation](004-frontend-foundation.md) | Set up React, TypeScript, and Vite with a responsive shell, routing, shared components, a shared API client, and browser tests. | Done   |
-| 005 | Access Management UI | Integrate sign-in, sign-out, session expiry, role-based navigation, project switching, and user and membership management with 002 and 003. | Done  |
-| 006 | Model Integration | Connect Spring AI to a configured provider and test streaming replies, errors, and usage in an admin-only test view. | Draft  |
-
-### 7.3 Incident Investigation
+### 7.2 Phase 1 — Model Foundation
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 007 | Incident Management | Incident creation, listing, filtering, details, and lifecycle management. | Draft |
-| 008 | Investigation Workspace | Start an incident-scoped conversation, stream replies, and show investigation activity alongside incident context. | Draft |
-| 009 | Tool and MCP Integration | Access authorized external capabilities and data sources. | Draft |
-| 010 | Fault Lab | Simulate incidents, execute remediation, and verify recovery. | Draft |
-| 011 | AI Investigation | Model-driven investigation, reasoning, and context management. | Draft |
+| 006 | Model Registry | Register providers and models. List their availability, context windows, output limits, and tokenizers. | Draft |
+| 007 | Model Invocation | Use Spring AI for one stateless request to a selected model. Support standard and streamed replies, cancellation, timeouts, and an admin connection test. | Draft |
+| 008 | Model Observability | Record per-call status, latency, token usage, and errors. Link calls to OpenTelemetry traces for admin review. | Draft |
+| 009 | Token Budget | Count input tokens with the selected tokenizer, reserve output and safety margins, and reject oversized requests before contacting the provider. | Draft |
 
-### 7.4 Investigation Records and Analysis
-
-| ID | Feature | Description | Status |
-|---|---|---|---|
-| 012 | Investigation History | Persist and restore conversations, findings, and investigation context. | Draft |
-| 013 | Incident Timeline | Record and display significant incident events and decisions. | Draft |
-| 014 | Evidence Management | Collect, persist, reference, and inspect investigation evidence. | Draft |
-| 015 | Impact Assessment | Identify affected services, users, and business impact where evidence permits. | Draft |
-| 016 | Root Cause Analysis | Identify and evaluate potential root causes using collected evidence. | Draft |
-
-### 7.5 Knowledge and Ticket Integration
+### 7.3 Phase 2 — Incident & Conversation
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 017 | Document Management | Manage project documentation and operational knowledge. | Draft |
-| 018 | Skill Management | Manage reusable investigation instructions and workflows. | Draft |
-| 019 | Ticket Integration | Retrieve incident context using a ticket ID. | Draft |
+| 010 | Incident Management | Create, list, filter, inspect, and update incidents through their lifecycle. | Draft |
+| 011 | Investigation Session | Start or resume an incident-scoped investigation and select its model. | Draft |
+| 012 | Investigation Chat | Persist messages, stream replies, and restore multi-turn conversations. | Draft |
+| 013 | Context Management | Assemble instructions, incident context, and recent messages within the budget from 009. Trim history as needed. | Draft |
+| 014 | Context Compaction | Summarize older turns while preserving key facts, decisions, and references in the working context. | Draft |
 
-### 7.6 Remediation
-
-| ID | Feature | Description | Status |
-|---|---|---|---|
-| 020 | Action Approval | Review, approve, and reject proposed state-changing actions. | Draft |
-| 021 | Action Execution | Execute approved actions within the Fault Lab. | Draft |
-| 022 | Recovery Verification | Verify service recovery using observable evidence. | Draft |
-
-### 7.7 Reporting and Visibility
+### 7.4 Phase 3 — Tool & Fault Lab
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 023 | Investigation Report | Generate structured investigation findings with evidence references. | Draft |
-| 024 | Stakeholder View | Provide read-only access to authorized incident summaries and reports. | Draft |
-| 025 | Postmortem Generation | Generate, edit, review, and publish postmortems. | Draft |
+| 015 | Fault Lab Foundation | Run isolated simulated services and dependencies and reset the environment. | Draft |
+| 016 | Failure Scenarios | Inject reproducible failures and define independent recovery criteria for each scenario. | Draft |
+| 017 | Tool Registry | Describe tools, input schemas, required permissions, and risk levels. | Draft |
+| 018 | Tool Execution | Authorize and run read-only tools with timeouts and structured results. State changes require 032 and 033. | Draft |
+| 019 | MCP Integration | Connect to MCP servers and discover tools subject to the same registry and execution rules. | Draft |
+| 020 | Observability Tools | Query logs, metrics, and traces from the Fault Lab through authorized tools. | Draft |
 
-### 7.8 Administration
+### 7.5 Phase 4 — AI Investigation
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 026 | System Configuration | Configure model providers, integrations, and operational limits. | Draft |
-| 027 | Audit Logging | Record sensitive operations, approvals, and administrative changes. | Draft |
+| 021 | Agent Loop | Let the model choose read-only tools, evaluate results, and stop on completion, user interruption, or configured limits. | Draft |
+| 022 | Evidence Management | Persist and inspect evidence and reference it from investigation findings. | Draft |
+| 023 | Large Content Processing | Split, filter, and summarize oversized tool results such as logs while retaining source references. | Draft |
+| 024 | Investigation Timeline | Show incident events, investigation activity, and decisions in chronological order. | Draft |
+| 025 | Impact Assessment | Identify affected services, users, and business impact where evidence permits. | Draft |
+| 026 | Root Cause Analysis | Generate competing hypotheses, test them against evidence, and flag unresolved uncertainty. | Draft |
+
+### 7.6 Phase 5 — Knowledge Integration
+
+| ID | Feature | Description | Status |
+|---|---|---|---|
+| 027 | Document Management | Manage project documents and operational knowledge. | Draft |
+| 028 | Knowledge Retrieval | Find relevant project documents and include authorized excerpts in the investigation context. | Draft |
+| 029 | Skill Management | Manage and apply reusable investigation instructions and workflows. | Draft |
+| 030 | Ticket Integration | Retrieve incident context by ticket ID to start an investigation. | Draft |
+
+### 7.7 Phase 6 — Remediation
+
+| ID | Feature | Description | Status |
+|---|---|---|---|
+| 031 | Remediation Proposal | Propose actions with supporting evidence, risks, and a rollback plan. | Draft |
+| 032 | Action Approval | Let engineers review, approve, or reject proposed state changes. | Draft |
+| 033 | Action Execution | Execute approved actions within the Fault Lab and record their outcomes. | Draft |
+| 034 | Recovery Verification | Collect fresh evidence and check it against recovery criteria. | Draft |
+
+### 7.8 Phase 7 — Reporting
+
+| ID | Feature | Description | Status |
+|---|---|---|---|
+| 035 | Investigation Report | Generate structured findings with evidence references. | Draft |
+| 036 | Stakeholder View | Show authorized incident updates and reports in a read-only view. | Draft |
+| 037 | Postmortem | Generate, edit, review, and publish postmortems from investigation history. | Draft |
+
+### 7.9 Phase 8 — Administration
+
+| ID | Feature | Description | Status |
+|---|---|---|---|
+| 038 | System Configuration | Manage providers, models, integrations, and operational limits through the admin UI. | Draft |
+| 039 | Usage & Cost | Aggregate model usage and estimated costs and manage quotas. | Draft |
+| 040 | Audit Logging | Provide centralized review and search of sensitive operations, approvals, and administrative changes. | Draft |
 
 ## 8. Frontend Views
 
@@ -530,8 +554,11 @@ It should provide access to:
 |---|---|
 | User Management | Manage users and role assignments. |
 | Project Management | Manage projects, ownership, and members. |
-| Model Test | Send a test prompt and inspect streamed output, usage, and failures without creating an incident or invoking tools. |
-| Model Configuration | Configure available models and providers. |
+| Model Registry | Inspect providers, models, availability, and token limits (006). |
+| Test Connection | Send a fixed test prompt to a selected model and inspect the streamed reply or failure without creating an incident or invoking tools (007). |
+| Model Calls | Review individual requests, latency, token usage, and failures (008). |
+| Model Configuration | Configure models and providers (038). |
+| Usage & Cost | Review aggregate usage, estimated costs, and quotas (039). |
 | Integration Management | Configure tools, MCP servers, and ticket sources. |
 | Audit Logs | Review administrative and sensitive operations. |
 | Fault Lab | Start, inspect, and reset simulated incident scenarios. |
@@ -961,11 +988,14 @@ The MVP is considered complete when the following criteria are satisfied.
 | 001–003 | The backend authenticates users and enforces project access. |
 | 004 | Open and navigate the responsive shell on phones and desktops without signing in or running the backend. |
 | 005 | Sign in locally through Keycloak, switch projects, and verify role-specific screens with different accounts. |
-| 006 | Send a test prompt through the backend and observe a streamed response or a clear failure in the browser. |
-| 007–011 | Create an incident and guide an investigation using read-only tools against a reproducible Fault Lab failure. |
-| 012–019 | Resume investigations, inspect evidence and impact, and use project knowledge and ticket context. |
-| 020–022 | Approve an action, execute it in the Fault Lab, and verify recovery. |
-| 023–027 | Publish authorized reports and postmortems, manage operational settings, and review audit records. |
+| 006–009 | Test different models, inspect streamed replies and usage, and verify that oversized requests never reach the provider. |
+| 010–014 | Create an incident, resume a conversation after a restart, and continue when older turns need summarizing. |
+| 015–020 | Reproduce a Fault Lab failure, inspect it through read-only tools, and reset the environment. |
+| 021–026 | Guide an agent through a failure and inspect its timeline, evidence, impact assessment, and root cause hypotheses. |
+| 027–030 | Start from a ticket and use project documents and skills during an investigation. |
+| 031–034 | Review a proposed fix, approve it, execute it in the Fault Lab, and verify recovery. |
+| 035–037 | Generate a report, share authorized updates, and publish a postmortem. |
+| 038–040 | Configure integrations and models, review usage and costs, manage quotas, and inspect audit records. |
 
 ### Browser verification
 
@@ -975,4 +1005,4 @@ round trip, project isolation, access denials, and session expiry with
 a pending request. Test grants beyond the first page and failed grant loads.
 Exercise successful and interrupted streams with a controlled test response
 so browser tests can run without live model credentials. Verify the configured
-provider separately through the model test view.
+provider separately through Test Connection (007).

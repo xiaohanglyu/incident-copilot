@@ -57,24 +57,9 @@
 
 ## Testing
 
-- Unit test all business logic branches, including success, failure,
-  edge cases, and boundary values.
-- Add or update regression tests for bug fixes.
-- Test observable behavior using Arrange-Act-Assert and descriptive
-  test names. Do not test private methods directly.
+- Read and follow the [testing guide](docs/testing.md) before changing behavior or tests.
+- Add or update tests for behavior changes, including regression tests for bug fixes.
 - Run relevant tests after changes. Never modify tests solely to make them pass.
-
-### Backend
-
-- Use integration tests for database and external interactions.
-- For API changes, update the shared Postman collection with main
-  success and failure cases. Assert status codes and relevant headers or body.
-
-### Frontend
-
-- Use Vitest for unit and component tests.
-- Use Playwright for end-to-end tests.
-- Cover user interactions, loading, empty, success, and error states.
 
 ## Safety and Permissions
 

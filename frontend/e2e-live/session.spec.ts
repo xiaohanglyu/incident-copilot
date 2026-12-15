@@ -1,23 +1,18 @@
-import { expect, test } from '@playwright/test'
-import { inNavigation, press } from '../e2e/viewport'
-import { ACCOUNTS, requirePassword, signIn } from './sign-in'
-
-requirePassword()
+import { expect, inNavigation, signIn, test } from './fixtures'
 
 test('sign in, refresh and sign out against Keycloak', async ({ page }, testInfo) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Sign in to Incident Copilot' })).toBeVisible()
 
   await signIn(page, 'alice')
-  await expect(page.getByRole('heading', { name: `Welcome, ${ACCOUNTS.alice.name}` })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Manage users' })).toBeVisible()
   await page.reload()
-  await expect(page.getByRole('heading', { name: `Welcome, ${ACCOUNTS.alice.name}` })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Welcome, Alice Chen' })).toBeVisible()
 
   await page.getByRole('main').getByRole('link', { name: 'Manage users' }).click()
   await expect(page.getByRole('table', { name: 'Users' })).toBeVisible()
   await page.goto('/')
-  await inNavigation(page, testInfo, (navigation) => press(navigation.getByRole('button', { name: 'Sign out' }), testInfo))
+  await inNavigation(page, testInfo, (navigation) => navigation.getByRole('button', { name: 'Sign out' }).click())
   await expect(page).toHaveURL('http://localhost:5173/signed-out.html')
 
   await page.goto('/')
@@ -39,7 +34,6 @@ test('an account without grants sees no access and signs out', async ({ page }) 
 
 test('a session that ends while a request is in flight shows the expired state and no data', async ({ page }) => {
   await signIn(page, 'alice')
-  await expect(page.getByRole('heading', { name: `Welcome, ${ACCOUNTS.alice.name}` })).toBeVisible()
 
   let releaseUsers!: () => void
   const usersHeld = new Promise<void>((resolve) => (releaseUsers = resolve))

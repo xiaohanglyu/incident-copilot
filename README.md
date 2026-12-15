@@ -51,13 +51,13 @@ You should get `200` with `"status":"UP"`, and an `X-Request-ID` header. Stop Po
 ### Sign in
 
 Keycloak imports the `incident-copilot` realm from `keycloak/incident-copilot-realm.json`
-on first start. It holds a confidential client `incident-copilot` and three test users:
-`alice` (the first admin), `bob`, and `carol`, who has no roles. Their password is
+on first start. It holds a confidential client `incident-copilot` and four test users:
+`alice` (the first admin), `bob`, `carol`, who has no roles, and `dave`. Their password is
 `KEYCLOAK_TEST_USER_PASSWORD` from `.env`. The realm file has placeholders only; Compose
 fills them in from `.env`.
 
 Keycloak reads the realm file only when it creates the realm. If your Keycloak container
-is older than `carol`, recreate it once:
+is older than `dave`, recreate it once:
 
 ```bash
 docker compose rm -sf keycloak && docker compose up -d keycloak
