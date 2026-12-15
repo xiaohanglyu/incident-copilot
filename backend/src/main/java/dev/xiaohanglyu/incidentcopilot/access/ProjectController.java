@@ -1,0 +1,95 @@
+package dev.xiaohanglyu.incidentcopilot.access;
+
+import java.util.Map;
+import java.util.UUID;
+
+import dev.xiaohanglyu.incidentcopilot.access.AccessViews.CreateProjectRequest;
+import dev.xiaohanglyu.incidentcopilot.access.AccessViews.MemberView;
+import dev.xiaohanglyu.incidentcopilot.access.AccessViews.ProjectView;
+import dev.xiaohanglyu.incidentcopilot.access.AccessViews.RolesRequest;
+import dev.xiaohanglyu.incidentcopilot.access.AccessViews.StatusRequest;
+import dev.xiaohanglyu.incidentcopilot.authentication.AuthenticatedUser;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+import tools.jackson.databind.JsonNode;
+
+/** Projects and their members. */
+@RestController
+class ProjectController {
+
+    private final ProjectAdministration projectAdministration;
+
+    ProjectController(ProjectAdministration projectAdministration) {
+        this.projectAdministration = projectAdministration;
+    }
+
+    @PostMapping("/api/v1/projects")
+    @PreAuthorize("@accessGuard.hasPermission(authentication, 'MANAGE_PROJECTS')")
+    ResponseEntity<ProjectView> createProject(@AuthenticationPrincipal AuthenticatedUser actor,
+            @RequestBody CreateProjectRequest request) {
+        ProjectView project = projectAdministration.create(actor.userId(), request);
+        return ResponseEntity.created(ServletUriComponentsBuilder.fromCurrentRequest()
+                .path("/{projectId}").buildAndExpand(project.id()).toUri()).body(project);
+    }
+
+    @GetMapping("/api/v1/projects")
+    @PreAuthorize("isAuthenticated()")
+    PageResponse<ProjectView> listProjects(@AuthenticationPrincipal AuthenticatedUser actor,
+            @RequestParam Map<String, String> parameters) {
+        return projectAdministration.list(actor.userId(), parameters);
+    }
+
+    @GetMapping("/api/v1/projects/{projectId}")
+    @PreAuthorize("@accessGuard.hasProjectPermission(authentication, #projectId, 'VIEW_PROJECT')")
+    ProjectView getProject(@PathVariable UUID projectId) {
+        return projectAdministration.find(projectId);
+    }
+
+    @PatchMapping("/api/v1/projects/{projectId}")
+    @PreAuthorize("@accessGuard.hasProjectPermission(authentication, #projectId, 'MANAGE_PROJECT_METADATA')")
+    ProjectView updateProject(@AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID projectId,
+            @RequestBody JsonNode body) {
+        return projectAdministration.updateMetadata(actor.userId(), projectId, body);
+    }
+
+    @PatchMapping("/api/v1/projects/{projectId}/status")
+    @PreAuthorize("@accessGuard.hasPermission(authentication, 'MANAGE_PROJECTS')")
+    ResponseEntity<Void> changeStatus(@AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID projectId,
+            @RequestBody StatusRequest request) {
+        projectAdministration.changeStatus(actor.userId(), projectId, request.status());
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/api/v1/projects/{projectId}/members")
+    @PreAuthorize("@accessGuard.hasProjectPermission(authentication, #projectId, 'MANAGE_PROJECT_MEMBERS')")
+    PageResponse<MemberView> listMembers(@PathVariable UUID projectId, @RequestParam Map<String, String> parameters) {
+        return projectAdministration.listMembers(projectId, parameters);
+    }
+
+    @PutMapping("/api/v1/projects/{projectId}/members/{userId}/roles")
+    @PreAuthorize("@accessGuard.hasProjectPermission(authentication, #projectId, 'MANAGE_PROJECT_MEMBERS')")
+    ResponseEntity<Void> replaceMemberRoles(@AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID projectId, @PathVariable UUID userId, @RequestBody RolesRequest request) {
+        projectAdministration.replaceMemberRoles(actor.userId(), projectId, userId, request.roles());
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/api/v1/projects/{projectId}/members/{userId}")
+    @PreAuthorize("@accessGuard.hasProjectPermission(authentication, #projectId, 'MANAGE_PROJECT_MEMBERS')")
+    ResponseEntity<Void> removeMember(@AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID projectId,
+            @PathVariable UUID userId) {
+        projectAdministration.removeMember(actor.userId(), projectId, userId);
+        return ResponseEntity.noContent().build();
+    }
+}

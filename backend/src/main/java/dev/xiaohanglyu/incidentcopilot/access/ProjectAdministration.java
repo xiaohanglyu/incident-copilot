@@ -1,0 +1,219 @@
+package dev.xiaohanglyu.incidentcopilot.access;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import dev.xiaohanglyu.incidentcopilot.access.AccessViews.CreateProjectRequest;
+import dev.xiaohanglyu.incidentcopilot.access.AccessViews.MemberView;
+import dev.xiaohanglyu.incidentcopilot.access.AccessViews.ProjectView;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * Projects and their membership. Admins create projects and change their status; admins
+ * and the project's owners edit metadata and manage members.
+ *
+ * <p>Writes take {@link AccessLock} and recheck the actor inside the transaction, as
+ * {@link UserAdministration} does. A project is created with its owners atomically, so a
+ * failed owner check leaves no project behind.
+ */
+@Service
+class ProjectAdministration {
+
+    private static final Set<String> METADATA_FIELDS = Set.of("name", "description");
+
+    private final ProjectRepository projectRepository;
+    private final AccountRepository accountRepository;
+    private final AccessLock accessLock;
+    private final AccessGuard accessGuard;
+
+    ProjectAdministration(ProjectRepository projectRepository, AccountRepository accountRepository,
+            AccessLock accessLock, AccessGuard accessGuard) {
+        this.projectRepository = projectRepository;
+        this.accountRepository = accountRepository;
+        this.accessLock = accessLock;
+        this.accessGuard = accessGuard;
+    }
+
+    @Transactional
+    public ProjectView create(UUID actorId, CreateProjectRequest request) {
+        String name = RequestValues.projectName(request.name());
+        String description = RequestValues.description(request.description());
+        List<UUID> ownerIds = distinctOwnerIds(request.ownerIds());
+        accessLock.acquire();
+        accessGuard.require(actorId, Permission.MANAGE_PROJECTS, null);
+        if (ownerIds.contains(actorId)) {
+            throw AccessErrors.selfModification();
+        }
+        for (UUID ownerId : ownerIds) {
+            AccountStatus status = accountRepository.findStatus(ownerId).orElseThrow(AccessErrors::userNotFound);
+            if (status == AccountStatus.DISABLED) {
+                throw AccessErrors.userDisabledConflict();
+            }
+        }
+        if (projectRepository.isNameTaken(name)) {
+            throw AccessErrors.projectNameExists();
+        }
+        ProjectView project;
+        try {
+            project = projectRepository.create(name, description, actorId);
+        } catch (DuplicateKeyException exception) {
+            throw AccessErrors.projectNameExists();
+        }
+        for (UUID ownerId : ownerIds) {
+            projectRepository.replaceMemberRoles(project.id(), ownerId, Set.of(Role.PROJECT_OWNER));
+        }
+        return project;
+    }
+
+    /** Admins see every project; anyone else sees the active projects they hold a role in. */
+    PageResponse<ProjectView> list(UUID actorId, Map<String, String> parameters) {
+        PageQuery page = PageQuery.from(parameters, Set.of());
+        if (AccessPolicy.isAllowedEverywhere(accessGuard.grantsOf(actorId), Permission.VIEW_PROJECT)) {
+            return projectRepository.listAll(page);
+        }
+        return projectRepository.listActiveMemberships(actorId, page);
+    }
+
+    ProjectView find(UUID projectId) {
+        return projectRepository.find(projectId).orElseThrow(AccessErrors::projectNotFound);
+    }
+
+    @Transactional
+    public ProjectView updateMetadata(UUID actorId, UUID projectId, JsonNode body) {
+        MetadataChange change = MetadataChange.from(body);
+        accessLock.acquire();
+        ProjectView project = find(projectId);
+        accessGuard.require(actorId, Permission.MANAGE_PROJECT_METADATA, projectId);
+        String name = change.name() == null ? project.name() : change.name();
+        String description = change.hasDescription() ? change.description() : project.description();
+        if (projectRepository.isNameTakenByAnother(name, projectId)) {
+            throw AccessErrors.projectNameExists();
+        }
+        try {
+            projectRepository.updateMetadata(projectId, name, description);
+        } catch (DuplicateKeyException exception) {
+            throw AccessErrors.projectNameExists();
+        }
+        return find(projectId);
+    }
+
+    @Transactional
+    public void changeStatus(UUID actorId, UUID projectId, String statusValue) {
+        AccountStatus status = RequestValues.status(statusValue);
+        accessLock.acquire();
+        ProjectView project = find(projectId);
+        accessGuard.require(actorId, Permission.MANAGE_PROJECTS, null);
+        if (status == project.status()) {
+            return;
+        }
+        if (status == AccountStatus.ACTIVE && !projectRepository.hasActiveOwner(projectId)) {
+            throw AccessErrors.lastActiveProjectOwner();
+        }
+        projectRepository.updateStatus(projectId, status);
+    }
+
+    PageResponse<MemberView> listMembers(UUID projectId, Map<String, String> parameters) {
+        PageQuery page = PageQuery.from(parameters, Set.of());
+        find(projectId);
+        return projectRepository.listMembers(projectId, page);
+    }
+
+    @Transactional
+    public void replaceMemberRoles(UUID actorId, UUID projectId, UUID userId, List<String> roleCodes) {
+        Set<Role> roles = RequestValues.roles(roleCodes, RoleScope.PROJECT, false);
+        accessLock.acquire();
+        ProjectView project = find(projectId);
+        accessGuard.require(actorId, Permission.MANAGE_PROJECT_MEMBERS, projectId);
+        AccountStatus userStatus = accountRepository.findStatus(userId).orElseThrow(AccessErrors::userNotFound);
+        if (actorId.equals(userId)) {
+            throw AccessErrors.selfModification();
+        }
+        Set<Role> currentRoles = projectRepository.findMemberRoles(projectId, userId);
+        if (currentRoles.isEmpty() && userStatus == AccountStatus.DISABLED) {
+            throw AccessErrors.userDisabledConflict();
+        }
+        if (!roles.contains(Role.PROJECT_OWNER)) {
+            requireAnotherActiveOwner(project, userId, userStatus, currentRoles);
+        }
+        projectRepository.replaceMemberRoles(projectId, userId, roles);
+    }
+
+    @Transactional
+    public void removeMember(UUID actorId, UUID projectId, UUID userId) {
+        accessLock.acquire();
+        ProjectView project = find(projectId);
+        accessGuard.require(actorId, Permission.MANAGE_PROJECT_MEMBERS, projectId);
+        AccountStatus userStatus = accountRepository.findStatus(userId).orElseThrow(AccessErrors::userNotFound);
+        if (actorId.equals(userId)) {
+            throw AccessErrors.selfModification();
+        }
+        Set<Role> currentRoles = projectRepository.findMemberRoles(projectId, userId);
+        if (currentRoles.isEmpty()) {
+            // Not a member of this project: the IDs do not belong together.
+            throw AccessErrors.userNotFound();
+        }
+        requireAnotherActiveOwner(project, userId, userStatus, currentRoles);
+        projectRepository.removeMember(projectId, userId);
+    }
+
+    /** An active project must keep an active owner when this user stops being one. */
+    private void requireAnotherActiveOwner(ProjectView project, UUID userId, AccountStatus userStatus,
+            Set<Role> currentRoles) {
+        boolean isActiveOwner = userStatus == AccountStatus.ACTIVE && currentRoles.contains(Role.PROJECT_OWNER);
+        if (isActiveOwner && project.status() == AccountStatus.ACTIVE
+                && !projectRepository.hasActiveOwnerOtherThan(project.id(), userId)) {
+            throw AccessErrors.lastActiveProjectOwner();
+        }
+    }
+
+    private static List<UUID> distinctOwnerIds(List<UUID> ownerIds) {
+        if (ownerIds == null || ownerIds.isEmpty()) {
+            throw AccessErrors.invalidRequest("ownerIds must name at least one owner.");
+        }
+        Set<UUID> seen = new HashSet<>();
+        for (UUID ownerId : ownerIds) {
+            if (ownerId == null || !seen.add(ownerId)) {
+                throw AccessErrors.invalidRequest("ownerIds must be distinct user IDs.");
+            }
+        }
+        return List.copyOf(ownerIds);
+    }
+
+    /** A metadata PATCH: name and description, each optional, at least one present. */
+    private record MetadataChange(String name, boolean hasDescription, String description) {
+
+        static MetadataChange from(JsonNode body) {
+            if (body == null || !body.isObject()) {
+                throw AccessErrors.invalidRequest("The body must be a JSON object.");
+            }
+            for (String field : body.propertyNames()) {
+                if (!METADATA_FIELDS.contains(field)) {
+                    throw AccessErrors.invalidRequest("Unknown field: " + field + ".");
+                }
+            }
+            if (!body.has("name") && !body.has("description")) {
+                throw AccessErrors.invalidRequest("Send name, description, or both.");
+            }
+            String name = null;
+            if (body.has("name")) {
+                JsonNode value = body.get("name");
+                name = RequestValues.projectName(value.isString() ? value.stringValue() : null);
+            }
+            String description = null;
+            if (body.has("description")) {
+                JsonNode value = body.get("description");
+                if (!value.isNull() && !value.isString()) {
+                    throw AccessErrors.invalidRequest("description must be a string or null.");
+                }
+                description = value.isNull() ? null : RequestValues.description(value.stringValue());
+            }
+            return new MetadataChange(name, body.has("description"), description);
+        }
+    }
+}
