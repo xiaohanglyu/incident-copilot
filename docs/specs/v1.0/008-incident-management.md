@@ -2,15 +2,18 @@
 
 ## Background
 
-Engineers need to report an incident before they know its cause or which services it affects.
+Engineers often report an incident before they know its cause or which services it affects.
+A single investigation can involve several attempts to restore service and verify recovery.
 
 ## Goal
 
-Let project teams track an incident from the first report through closure.
+Let project teams manage incidents from initial report through closure without requiring an AI model.
 
 ## Non-Goals
 
-- Investigation sessions, AI chat, and evidence timelines.
+- Investigation sessions (009) and AI conversations (010).
+- Progress indicators and a combined investigation timeline (024).
+- Remediation approvals, execution, and recovery checks (031–034).
 - Ticket import, stakeholder publishing, and postmortem review.
 - Project transfers, reassignment, and multiple investigators.
 - Cross-project correlation and incident deletion.
@@ -26,9 +29,10 @@ Let project teams track an incident from the first report through closure.
 - Filter by status, severity, and investigator.
 - Show the project, incident number, title, severity, status, investigator, and reported details.
 - Let authorized users correct details without changing the status.
-- Show only valid next statuses.
-- Require an authorized person to confirm resolution.
-- Show each status change in order with the old status, new status, actor, and server time.
+- Offer lifecycle actions in the incident header based on status and permissions.
+- Require an authorized user to confirm recovery, even when service recovers without intervention.
+- Preserve the original incident and its history when a user reopens it.
+- Show who changed the status, when, and which transition occurred.
 
 ### Non-Functional Requirements
 
@@ -41,47 +45,93 @@ Let project teams track an incident from the first report through closure.
 
 ## Constraints
 
-- An incident cannot move to another project.
+**Lifecycle**
+
+Creation sets the status to `OPEN`. The server accepts only the following transitions.
+
+```mermaid
+stateDiagram-v2
+    [*] --> OPEN : Create
+    OPEN --> INVESTIGATING : Start Investigation
+    INVESTIGATING --> RESOLVED : Confirm Resolution
+    RESOLVED --> INVESTIGATING : Reopen
+    RESOLVED --> CLOSED : Close
+    CLOSED --> [*]
+```
+
+| Current status | Header action | Next status | Condition |
+|---|---|---|---|
+| `OPEN` | Start Investigation | `INVESTIGATING` | No model or session required |
+| `INVESTIGATING` | Confirm Resolution | `RESOLVED` | A user confirms recovery |
+| `RESOLVED` | Reopen | `INVESTIGATING` | A user supplies a nonblank reason |
+| `RESOLVED` | Close | `CLOSED` | Postmortem review is complete for the current resolution |
+
+- `INVESTIGATING` covers diagnosis, mitigation, and recovery checks in any order.
+- Chat messages, model responses, and remediation results never change status automatically.
+- Reopening invalidates any prior review for closure.
+- `CLOSED` is terminal.
+
+**Access**
+
+- Each incident stays in its original project, even if the cause lies elsewhere.
 - The creator remains the sole investigator.
-- Finding the cause in another project does not change access rights.
 - Disabled projects are read-only for admins and inaccessible to everyone else.
-- Permission to change status grants no investigation or approval rights.
 
 | Action | Admin | Project owner | On-call engineer | Stakeholder |
 |---|---|---|---|---|
 | Create (`CREATE_INCIDENT`) | All projects | Their projects | Their projects | No |
 | View (`VIEW_INCIDENT`) | All incidents | Project incidents | Project incidents | Explicitly shared summaries only |
-| Change status (`MANAGE_INCIDENT_STATUS`) | All incidents | Project incidents | Assigned incidents only | No |
+| Edit details or change status (`MANAGE_INCIDENT_STATUS`) | All incidents | Project incidents | Assigned incidents only | No |
 
-Stakeholder summaries exclude internal events and free-text reports. Without an explicit grant, a stakeholder sees no incidents.
-
-The server rejects any transition outside this table, including a change to the current status.
-
-| Current status | Allowed next statuses |
-|---|---|
-| `OPEN` | `INVESTIGATING` |
-| `INVESTIGATING` | `MITIGATING`, `RESOLVED` |
-| `MITIGATING` | `MONITORING`, `INVESTIGATING` |
-| `MONITORING` | `RESOLVED`, `INVESTIGATING` |
-| `RESOLVED` | `INVESTIGATING`, `CLOSED` after postmortem review |
-| `CLOSED` | None |
+- Allow detail edits only in `OPEN` and `INVESTIGATING`.
+- Start Investigation changes the incident status only. It grants no session or approval rights.
+- Only the assigned investigator may direct a session under `START_INVESTIGATION` or `CONTINUE_INVESTIGATION`.
+- Stakeholder summaries exclude internal events, free-text reports, conversations, and evidence.
 
 ## Proposed Design
 
+**Incident workspace**
+
+Open the incident details page after creation. Support direct links to the same page.
+
+| Area | Behavior |
+|---|---|
+| Incident list | Show search, filters, paginated results, and New Incident for authorized users. |
+| Header | Show the incident number, severity, status, and title. Place Edit and permitted lifecycle actions on the right. |
+| Left column | Reserve the investigation workspace for model selection and conversation. Keep manual controls usable when the workspace is unavailable. |
+| Right column | Show reported details and the investigator above the incident timeline. |
+| Phone | Keep actions in the header and stack the workspace, details, and timeline vertically. |
+
+- In `OPEN`, show that the investigation has not started.
+- In `INVESTIGATING`, 009 and 010 provide session and chat controls for the investigator.
+- In `RESOLVED` and `CLOSED`, show existing conversations read-only to authorized readers.
+- Reopen makes the existing session available again without creating a second one.
+- In `RESOLVED`, show Review Postmortem when available (037). Explain why Close is unavailable until review is confirmed.
+- Keep incident events separate from conversation history and evidence.
+- Show loading, empty, no-match, access-denied, and retryable error states.
+- Keep form input after validation errors.
+- Use the shared API client and scope TanStack Query keys to the project.
+- Refresh the list, details, and timeline after each successful change.
+
 **Storage**
 
-- Add both tables in a new Flyway migration after the PostgreSQL 18 upgrade.
+- Add both tables in a new Flyway migration.
 - Generate UUID v7 keys in PostgreSQL. Keep existing UUID v4 user and project references valid.
 - Use the full incident UUID in URLs and foreign keys.
 
 | Table | Fields |
 |---|---|
-| `incidents` | `id`, `incident_number`, `project_id`, `title`, `description`, `severity`, `status`, `affected_services`, `symptoms`, `occurred_at`, `additional_context`, `created_by`, `investigator_id`, `created_at`, `updated_at`, `version` |
-| `incident_events` | `id`, `incident_id`, `version`, `event_type`, `actor_id`, `previous_status`, `new_status`, `created_at` |
+| `incident` | `id`, `incident_number`, `project_id`, `title`, `description`, `severity`, `status`, `affected_services`, `symptoms`, `occurred_at`, `additional_context`, `created_by`, `investigator_id`, `created_at`, `updated_at`, `version` |
+| `incident_event` | `id`, `incident_id`, `version`, `event_type`, `actor_id`, `previous_status`, `new_status`, `reason`, `created_at` |
 
 - Append one immutable event per version. Enforce uniqueness on `(incident_id, version)`.
-- Order events by version. Creation has no previous status.
-- Record the actor and time of detail edits without recording a status change.
+- Order events by version and use server timestamps.
+
+| Event type | Recorded change |
+|---|---|
+| `CREATED` | No previous status, new status `OPEN` |
+| `DETAILS_UPDATED` | Actor and time with no status transition |
+| `STATUS_CHANGED` | Previous status, new status, and reason when supplied |
 
 **Incident number**
 
@@ -108,24 +158,16 @@ Use the existing session, CSRF, request ID, and JSON conventions. Return success
 | Create | Require nonblank `title`, `description`, and `severity`. |
 | Optional details | Accept `affectedServices` (string array), `symptoms`, `occurredAt` (UTC), and `additionalContext`. |
 | Edit details | Accept only create fields and the expected `version`. Leave omitted fields unchanged. |
-| Change status | Require the target `status` and expected `version`. |
+| Change status | Require the target `status` and expected `version`. Accept `reason` and require it for Reopen. |
 
 - Derive the project, creator, investigator, incident number, and initial status on the server.
 - Return `id`, `incidentNumber`, and `version` with the incident.
-- Apply status management permissions to detail edits, pending confirmation.
 - Check the current version and status atomically on update.
 - Match `query` against the exact incident number or a case-insensitive title substring.
 - Combine `query`, `status`, `severity`, and `investigatorId` with AND.
 - Sort incidents by `createdAt` descending, then `id`.
 - Paginate incidents and events with zero-based pages, default size 10, and maximum size 100.
-
-**User interface**
-
-- Provide an incident list, a creation form, and a linkable details page.
-- Use the shared API client and scope TanStack Query keys to the project.
-- Show loading, empty, no-match, access-denied, and retryable error states.
-- Keep form input after validation errors. Open the incident after creation.
-- Refresh the list, details, and timeline after each successful change.
+- Return the event type, actor, server time, version, and applicable status and reason fields in the timeline.
 
 ## Failure Handling
 
@@ -133,11 +175,11 @@ Check access before revealing incident details. Return `ApiError` with the reque
 
 | Scenario | Expected Behavior |
 | -------- | ----------------- |
-| Invalid input, filters, pagination, or protected fields | 400 with safe validation details |
+| Invalid input, missing reopen reason, filters, pagination, or protected fields | 400 with safe validation details |
 | Missing or expired session | 401 |
 | Missing permission, invalid CSRF token, or write to a disabled project | 403 with no changes |
 | Incident absent from the authorized project | 404 without disclosing other projects |
-| Invalid transition or missing postmortem review for closure | 409 with no changes |
+| Disallowed transition, edit after resolution or closure, or missing review for closure | 409 with no changes |
 | Stale version | 409 and offer to reload |
 | Event write fails or number retries run out | Roll back the change and return a safe server error |
 
@@ -150,19 +192,26 @@ Check access before revealing incident details. Return `ApiError` with the reque
 - [ ] A stakeholder without an incident grant sees no incidents.
 - [ ] An on-call engineer can view a teammate's incident but cannot change its status.
 - [ ] A project owner can change status without taking over the investigation.
-- [ ] Detail edits preserve incident identity and assignment.
+- [ ] Detail edits preserve incident identity, assignment, and status.
+- [ ] Resolved and closed incidents reject detail edits.
+- [ ] A user can start investigation and confirm resolution without a chat session or remediation action.
+- [ ] Reopening without a reason fails without appending an event.
+- [ ] Reopening with a reason preserves earlier events and records the reason.
+- [ ] A review from an earlier resolution cannot authorize closure after reopening.
+- [ ] A reviewed, resolved incident can be closed.
+- [ ] The API rejects every unlisted transition, including a change to the current status.
 - [ ] A stale edit or failed event write leaves the incident and history unchanged.
-- [ ] Every allowed transition succeeds when its conditions are met. All others fail.
 - [ ] Two concurrent updates to the same version produce one change and one event.
+- [ ] The header offers only authorized actions and explains any pending review requirement.
 - [ ] Phone and desktop users can create, find, inspect, and update incidents without a model.
-- [ ] The timeline still shows status changes after reload.
+- [ ] Reloading shows the ordered timeline with actors, timestamps, and status changes.
 
 **Verification**
 
 - Unit test validation and status transitions.
 - Integration test migrations, number collisions, transactions, access, and pagination.
 - Add shared Postman checks for the API.
-- Use Vitest and controlled Playwright for form and list states.
+- Use Vitest and controlled Playwright for forms, lists, responsive layouts, and header actions.
 - Use separate users in live Playwright to verify creation, status updates, and cross-project denials.
 
 ## Open Questions
@@ -170,10 +219,7 @@ Check access before revealing incident details. Return `ApiError` with the reque
 - [ ] Should the incident number use the proposed UUID-derived format?
 - [ ] Should severity range from `SEV1` to `SEV4`? What does each level mean?
 - [ ] Should users enter affected services as free text?
-- [ ] Should editing details require the same permission as changing status?
-- [ ] Which fields remain editable after resolution or closure?
 - [ ] How should users confirm postmortem review before review tooling is available?
-- [ ] Should users be able to reopen a closed incident?
 
 ## References
 
