@@ -14,6 +14,7 @@ import dev.xiaohanglyu.incidentcopilot.access.repository.AccessLock;
 import dev.xiaohanglyu.incidentcopilot.access.service.AccountSignIn.AccountDisabledException;
 import dev.xiaohanglyu.incidentcopilot.authentication.config.AuthenticationProperties;
 import org.junit.jupiter.api.BeforeEach;
+import dev.xiaohanglyu.incidentcopilot.support.PostgresImages;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -41,7 +42,7 @@ class BootstrapAdminIT {
 
     @Container
     @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17.2");
+    static final PostgreSQLContainer postgres = PostgresImages.current();
 
     @Autowired
     private AccountSignIn accountSignIn;

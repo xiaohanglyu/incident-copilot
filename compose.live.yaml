@@ -4,7 +4,7 @@
 # everything. The runner passes fresh credentials in the environment for every run.
 services:
   postgres:
-    image: postgres:17.2
+    image: postgres:18.7
     environment:
       POSTGRES_DB: incident_copilot
       POSTGRES_USER: incident_copilot
@@ -12,7 +12,7 @@ services:
     ports:
       - "127.0.0.1::5432"
     tmpfs:
-      - /var/lib/postgresql/data
+      - /var/lib/postgresql
     healthcheck:
       test: pg_isready -U incident_copilot -d incident_copilot
       interval: 2s

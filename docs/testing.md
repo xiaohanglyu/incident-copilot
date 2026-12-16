@@ -17,6 +17,8 @@ and acceptance criteria in the [feature specs](specs/v1.0/overview.md).
 - Use unit tests (`*Test`) for business rules and integration tests (`*IT`)
   for database and external interactions. Testcontainers starts PostgreSQL,
   Redis, and Keycloak for the backend suite.
+- Start PostgreSQL with `PostgresImages.current()`, the 18.7 that Compose runs.
+  Only the upgrade test, `PostgresUpgradeIT`, also starts 17.2 as its source.
 - For API changes, update the [shared Postman collection](../postman/collections/Incident%20Copilot)
   with the main success and failure cases. Assert status codes and relevant
   headers or response bodies. Follow the [Postman setup](../README.md#test-with-postman)

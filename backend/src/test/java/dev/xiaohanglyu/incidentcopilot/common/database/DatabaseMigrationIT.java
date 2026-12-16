@@ -2,9 +2,11 @@ package dev.xiaohanglyu.incidentcopilot.common.database;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
+import dev.xiaohanglyu.incidentcopilot.support.PostgresImages;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -25,7 +27,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Covers what startup does to the schema: an empty database is migrated, an already
  * migrated one is left alone, and a migration that fails or no longer matches its
- * recorded checksum stops the application rather than being applied over.
+ * recorded checksum stops the application rather than being applied over. Upgrading a
+ * PostgreSQL 17.2 database is covered by {@link PostgresUpgradeIT}.
  *
  * <p>The container belongs to this test, so it runs with Docker Compose stopped.
  */
@@ -36,7 +39,7 @@ class DatabaseMigrationIT {
 
     @Container
     @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17.2");
+    static final PostgreSQLContainer postgres = PostgresImages.current();
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -52,6 +55,37 @@ class DatabaseMigrationIT {
         assertThat(history).isNotEmpty();
         assertThat(history).allSatisfy(entry -> assertThat(entry.get("success")).isEqualTo(true));
         assertThat(history.getFirst().get("version")).isEqualTo("1");
+    }
+
+    @Test
+    void appliesEveryMigrationToAFreshDatabase() {
+        List<String> versions = jdbcTemplate.queryForList(
+                "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class);
+
+        assertThat(versions).containsExactly("1", "2", "3", "4");
+        assertThat(jdbcTemplate.queryForObject("SHOW server_version", String.class)).startsWith("18.7");
+    }
+
+    @Test
+    void generatesUuidV7KeysForNewUsersAndProjects() {
+        UUID userId = jdbcTemplate.queryForObject("""
+                INSERT INTO users (issuer, subject, created_at, updated_at, last_login_at)
+                VALUES ('https://idp.example.com', ?, now(), now(), now())
+                RETURNING id
+                """, UUID.class, "uuid-v7-" + UUID.randomUUID());
+        UUID projectId = jdbcTemplate.queryForObject("""
+                INSERT INTO projects (name, status, created_by, created_at, updated_at)
+                VALUES (?, 'ACTIVE', ?, now(), now())
+                RETURNING id
+                """, UUID.class, "UUID v7 " + UUID.randomUUID(), userId);
+
+        assertThat(userId.version()).isEqualTo(7);
+        assertThat(projectId.version()).isEqualTo(7);
+        assertThat(jdbcTemplate.queryForObject("SELECT uuid_extract_version(?)", Integer.class, projectId)).isEqualTo(7);
+        assertThat(jdbcTemplate.queryForList("""
+                SELECT column_default FROM information_schema.columns
+                WHERE table_name IN ('users', 'projects') AND column_name = 'id'
+                """, String.class)).containsExactly("uuidv7()", "uuidv7()");
     }
 
     @Test

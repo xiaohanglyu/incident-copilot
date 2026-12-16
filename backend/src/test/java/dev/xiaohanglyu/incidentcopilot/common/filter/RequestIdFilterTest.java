@@ -2,6 +2,7 @@ package dev.xiaohanglyu.incidentcopilot.common.filter;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,16 @@ class RequestIdFilterTest {
         filter.doFilter(new MockHttpServletRequest(), response, new MockFilterChain());
 
         assertThat(response.getHeader(RequestId.HEADER)).isNotBlank();
+    }
+
+    @Test
+    void generatesUuidV4RequestIdsWhileDatabaseKeysAreUuidV7() throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(new MockHttpServletRequest(), response, new MockFilterChain());
+
+        // Random, so an ID reveals nothing about when the request came.
+        assertThat(UUID.fromString(response.getHeader(RequestId.HEADER)).version()).isEqualTo(4);
     }
 
     @Test

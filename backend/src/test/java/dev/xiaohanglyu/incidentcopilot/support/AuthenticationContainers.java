@@ -23,7 +23,7 @@ public final class AuthenticationContainers {
     }
 
     public static PostgreSQLContainer postgres() {
-        return new PostgreSQLContainer("postgres:17.2");
+        return PostgresImages.current();
     }
 
     public static GenericContainer<?> redis() {

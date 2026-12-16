@@ -12,6 +12,7 @@ import java.util.concurrent.Future;
 
 import dev.xiaohanglyu.incidentcopilot.access.domain.VerifiedProfile;
 import dev.xiaohanglyu.incidentcopilot.access.dto.UserProfile;
+import dev.xiaohanglyu.incidentcopilot.support.PostgresImages;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -37,7 +38,7 @@ class UserRepositoryIT {
 
     @Container
     @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17.2");
+    static final PostgreSQLContainer postgres = PostgresImages.current();
 
     @Autowired
     private UserRepository userRepository;

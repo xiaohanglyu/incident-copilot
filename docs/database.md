@@ -2,8 +2,18 @@
 
 ## Storage
 
-PostgreSQL stores application records. Redis stores pending sign-ins and sessions.
+PostgreSQL 18.7 stores application records. Redis stores pending sign-ins and sessions.
 The [Flyway migrations](../backend/src/main/resources/db/migration/) define the current schema.
+
+Locally, Compose keeps the data in the named volume `postgres-data-18`, mounted at
+`/var/lib/postgresql`. The 18.7 image writes its files under `/var/lib/postgresql/18/docker`,
+so a later major version gets its own folder in the same place. Data survives
+`docker compose down` and a recreated container. Only `docker compose down --volumes`
+deletes it.
+
+A fresh database needs nothing extra: `docker compose up -d`, then start the backend,
+and Flyway applies every migration. The live Playwright suite keeps its database in
+`tmpfs`, and integration tests use their own containers, so neither touches this volume.
 
 ## Design Conventions
 
@@ -23,10 +33,12 @@ The [Flyway migrations](../backend/src/main/resources/db/migration/) define the 
 - Use a composite key when the combination of columns identifies an assignment.
 - Give business identifiers their own uniqueness constraint at the required scope.
 
-| Schema | Default for generated UUID keys |
-|---|---|
-| Current (V3) | `gen_random_uuid()` generates UUID v4. |
-| Planned [PostgreSQL 18 upgrade](specs/v1.0/001-003-postgresql-18-and-uuid-v7.md) | `uuidv7()` generates UUID v7 for new rows. Existing IDs remain unchanged. |
+- Give a database-generated UUID key the default `uuidv7()`. PostgreSQL 18 has it built
+  in, so no extension is needed. V4 sets it on `users.id` and `projects.id`.
+- Never rewrite existing keys. Rows created before V4 keep their UUID v4 keys, so a
+  table holds both versions. Code must accept any UUID, and never read time or order
+  from one: sort by `created_at`, and use `id` only as the tie-breaker.
+- HTTP request IDs are not database keys. They stay random UUID v4.
 
 ### Foreign Keys
 
@@ -107,6 +119,115 @@ from `(role_code, role_scope)` to `role(code, scope)`.
 
 The primary key of `project_user_role` supports lookups by project.
 The separate index on `user_id` supports finding all projects for one user.
+
+## Upgrade from PostgreSQL 17.2
+
+Do this once, if your local data was created before the move to 18.7. Your old data is
+in the volume `incident-copilot_postgres-data`. The new Compose file uses a new, empty
+volume, so the backend must not start until the data has been restored there. If it
+does, it creates an empty schema: see [Recovery](#recovery).
+
+Keep the backup outside the repository, readable only by you. The commands read the
+database settings from `.env` without printing them. Run them from the repository root.
+
+```bash
+set -a; . ./.env; set +a
+DB_NAME=${DB_NAME:-incident_copilot}; DB_USERNAME=${DB_USERNAME:-incident_copilot}
+mkdir -m 700 -p ~/incident-copilot-upgrade
+```
+
+1. **Pause writes.** Stop the backend. Then start 17.2 on the old volume, under a
+   different name, on a private network, without a published port, and record what it
+   holds:
+
+   ```bash
+   docker compose stop postgres
+   docker network create incident-copilot-upgrade
+   docker run -d --name incident-copilot-postgres-17 --network incident-copilot-upgrade \
+     -v incident-copilot_postgres-data:/var/lib/postgresql/data postgres:17.2
+   docker exec -i incident-copilot-postgres-17 psql -At -U "$DB_USERNAME" -d "$DB_NAME" \
+     < scripts/postgres-upgrade-check.sql > ~/incident-copilot-upgrade/source.txt
+   ```
+
+   `source.txt` holds row counts and fingerprints of every ID, reference and Flyway
+   checksum. Its last line must show three migrations: the source is at V3.
+
+2. **Export** with 18.7's `pg_dump`, into a file only you can read:
+
+   ```bash
+   PGPASSWORD="$DB_PASSWORD" docker run --rm -e PGPASSWORD --network incident-copilot-upgrade \
+     -v ~/incident-copilot-upgrade:/backup postgres:18.7 sh -c \
+     'umask 077 && pg_dump -Fc -h incident-copilot-postgres-17 -U "$0" -d "$1" -f /backup/incident_copilot.dump' \
+     "$DB_USERNAME" "$DB_NAME"
+   ```
+
+3. **Create the 18.7 cluster.** Compose starts it on the new volume, with the database
+   and owner from `.env`. It never touches the 17.2 volume. Check that it is empty:
+
+   ```bash
+   docker compose up -d postgres
+   docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dt"'
+   ```
+
+   You should see `Did not find any tables.`
+
+4. **Restore**, stopping at the first error. The backend is still off:
+
+   ```bash
+   docker compose cp ~/incident-copilot-upgrade/incident_copilot.dump postgres:/tmp/incident_copilot.dump
+   docker compose exec postgres sh -c \
+     'pg_restore --exit-on-error -U "$POSTGRES_USER" -d "$POSTGRES_DB" /tmp/incident_copilot.dump; status=$?; rm /tmp/incident_copilot.dump; exit $status'
+   ```
+
+5. **Compare** the target with the source. `diff` must print nothing:
+
+   ```bash
+   docker compose exec -T postgres sh -c 'psql -At -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+     < scripts/postgres-upgrade-check.sql > ~/incident-copilot-upgrade/target.txt
+   diff ~/incident-copilot-upgrade/source.txt ~/incident-copilot-upgrade/target.txt && echo "match"
+   ```
+
+6. **Start the backend** only after they match. Flyway applies V4 and nothing else.
+
+7. **Verify** before you write anything:
+
+   ```bash
+   curl -s http://localhost:8080/actuator/health     # "status":"UP"
+   docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+     -c "SELECT version, success FROM flyway_schema_history ORDER BY installed_rank"'
+   ```
+
+   Versions 1 to 4 should all be `t`. Sign in and open a project you had before. A
+   project you create now gets a UUID v7 key, starting with a timestamp; old keys stay
+   as they were. Then resume work.
+
+When everything works, remove the 17.2 container and network. Keep the old volume and
+the backup until you are sure you will not need to go back:
+
+```bash
+docker rm -f incident-copilot-postgres-17 && docker network rm incident-copilot-upgrade
+# Later, once you are sure:
+# docker volume rm incident-copilot_postgres-data && rm -r ~/incident-copilot-upgrade
+```
+
+`PostgresUpgradeIT` runs the same steps against containers on every `mvn verify`.
+
+### Recovery
+
+- **Export, restore or compare fails.** The 17.2 volume is untouched. Fix the cause,
+  then empty the target and start again from step 3:
+  `docker compose rm -sf postgres && docker volume rm incident-copilot_postgres-data-18`.
+  This deletes only the new volume.
+- **The target is unexpectedly empty, or the backend started before the restore.**
+  Stop the backend. Check that `docker compose config` mounts `postgres-data-18`, empty
+  the target as above, and restore from the backup before starting the backend again.
+- **Verification fails before you resume writes.** Go back to 17.2: stop the backend,
+  `docker compose down`, `docker rm -f incident-copilot-postgres-17` (two servers must
+  never use one volume), check out the previous version of the application and
+  `compose.yaml`, and run `docker compose up -d`. It uses the untouched 17.2 volume.
+- **The 18.7 database has accepted new writes.** Going back would lose them. Stop the
+  backend, find the rows created since the switch (by `created_at`), and copy them to
+  17.2 before switching back. Their UUID v7 keys are valid there too.
 
 ## Schema Changes
 

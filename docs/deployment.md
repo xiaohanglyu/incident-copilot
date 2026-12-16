@@ -33,7 +33,7 @@ docker compose ps
 
 | Component | Default host port | Configuration and storage |
 |---|---|---|
-| PostgreSQL 17.2 | 5432 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`. The named volume `postgres-data` holds application data. |
+| PostgreSQL 18.7 | 5432 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`. The named volume `postgres-data-18`, mounted at `/var/lib/postgresql`, holds application data. Coming from 17.2, follow the [upgrade](database.md#upgrade-from-postgresql-172) before starting the backend. |
 | Redis 8.4.4 | 6379 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`. Published on loopback. Session persistence across container replacement is not guaranteed. |
 | Keycloak 26.8.2 | 8180 | `KEYCLOAK_PORT`. Development mode imports the [realm](../keycloak/incident-copilot-realm.json) when first created. |
 | Spring Boot | 8080 | `SERVER_PORT`. Runs on the host and applies [Flyway migrations](database.md#schema-changes) at startup. |

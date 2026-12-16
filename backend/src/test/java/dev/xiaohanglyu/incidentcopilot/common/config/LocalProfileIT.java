@@ -7,6 +7,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 
 import dev.xiaohanglyu.incidentcopilot.authentication.config.AuthenticationProperties;
+import dev.xiaohanglyu.incidentcopilot.support.PostgresImages;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,7 +41,7 @@ class LocalProfileIT {
 
     @Container
     @ServiceConnection
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17.2");
+    static final PostgreSQLContainer postgres = PostgresImages.current();
 
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))

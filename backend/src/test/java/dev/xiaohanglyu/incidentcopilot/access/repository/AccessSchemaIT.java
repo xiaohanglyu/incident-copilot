@@ -7,6 +7,7 @@ import java.util.UUID;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
+import dev.xiaohanglyu.incidentcopilot.support.PostgresImages;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
@@ -30,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class AccessSchemaIT {
 
     @Container
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17.2");
+    static final PostgreSQLContainer postgres = PostgresImages.current();
 
     private static JdbcClient jdbc;
 

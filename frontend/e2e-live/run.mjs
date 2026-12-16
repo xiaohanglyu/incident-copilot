@@ -24,6 +24,8 @@ const FRONTEND_PORT = 5173
 // alice's subject in keycloak/incident-copilot-realm.json: she becomes the first admin.
 const ALICE_SUBJECT = '3f9a8e2c-1b4d-4c6e-9a7f-0d2e5b8c1a01'
 const isCi = process.env.CI === 'true'
+// compose.yaml's project name, from the repository folder: its volumes hold the developer's data.
+const DEVELOPER_PROJECT = 'incident-copilot'
 
 class SetupError extends Error {}
 
@@ -67,6 +69,43 @@ function compose(args, options = {}) {
   })
 }
 
+/**
+ * The volumes of the developer's own Compose project, by name and creation time. The
+ * live stack keeps its data in tmpfs, so a run must leave these exactly as it found them.
+ */
+function developerVolumes() {
+  const result = spawnSync(
+    'docker',
+    ['volume', 'ls', '--filter', `label=com.docker.compose.project=${DEVELOPER_PROJECT}`, '--format', '{{.Name}}'],
+    { encoding: 'utf8' },
+  )
+  if (result.status !== 0) return null
+  return result.stdout
+    .split('\n')
+    .filter(Boolean)
+    .sort()
+    .map((name) => {
+      const created = spawnSync('docker', ['volume', 'inspect', '--format', '{{.CreatedAt}}', name], { encoding: 'utf8' })
+      return `${name} ${created.stdout.trim()}`
+    })
+}
+
+function liveVolumes() {
+  const result = spawnSync('docker', ['volume', 'ls', '-q', '--filter', `label=com.docker.compose.project=${project}`], {
+    encoding: 'utf8',
+  })
+  return result.status === 0 ? result.stdout.split('\n').filter(Boolean) : []
+}
+
+function checkVolumes(before) {
+  const after = developerVolumes()
+  if (before !== null && after !== null && JSON.stringify(before) !== JSON.stringify(after)) {
+    throw new SetupError(`The run changed the developer volumes: before ${before.join(', ')}; after ${after.join(', ')}.`)
+  }
+  const left = liveVolumes()
+  if (left.length > 0) throw new SetupError(`The run left volumes behind: ${left.join(', ')}.`)
+}
+
 function requireTools() {
   for (const [command, args] of [
     ['docker', ['compose', 'version']],
@@ -89,11 +128,19 @@ function freePort() {
   })
 }
 
-function isPortFree(port) {
+/** Free on both loopback addresses: Vite may listen on ::1 only, as "localhost" resolves there first. */
+async function isPortFree(port) {
+  for (const host of ['127.0.0.1', '::1']) {
+    if (!(await isPortFreeOn(port, host))) return false
+  }
+  return true
+}
+
+function isPortFreeOn(port, host) {
   return new Promise((resolveFree) => {
     const server = createServer()
-    server.once('error', () => resolveFree(false))
-    server.listen(port, '127.0.0.1', () => server.close(() => resolveFree(true)))
+    server.once('error', (error) => resolveFree(error.code === 'EADDRNOTAVAIL'))
+    server.listen(port, host, () => server.close(() => resolveFree(true)))
   })
 }
 
@@ -319,6 +366,7 @@ async function main() {
 }
 
 let hasFailed = false
+const volumesBefore = developerVolumes()
 try {
   await main()
 } catch (error) {
@@ -326,5 +374,11 @@ try {
   log(error instanceof SetupError ? error.message : `Unexpected error: ${error?.message ?? error}`)
 } finally {
   await cleanUp(hasFailed)
+}
+try {
+  checkVolumes(volumesBefore)
+} catch (error) {
+  hasFailed = true
+  log(error.message)
 }
 process.exit(hasFailed ? 1 : 0)

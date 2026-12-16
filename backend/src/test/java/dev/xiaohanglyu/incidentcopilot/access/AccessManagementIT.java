@@ -2,6 +2,7 @@ package dev.xiaohanglyu.incidentcopilot.access;
 
 import java.lang.reflect.Method;
 import java.net.http.HttpResponse;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -817,6 +818,69 @@ class AccessManagementIT {
                 .statusCode()).isEqualTo(204);
     }
 
+    // Mixed UUID versions: rows from before V4 keep their UUID v4 keys, new rows get UUID v7
+
+    @Test
+    void servesUuidV4AndUuidV7UsersAndProjectsAlike() {
+        Actor admin = admin("Admin");
+        Actor legacyOwner = signInWithUuidV4("Legacy owner");
+        Actor newMember = signIn("New member");
+        Actor outsider = signInWithUuidV4("Outsider");
+        UUID legacyProject = insertUuidV4Project("Legacy", admin.id(), legacyOwner.id(), Instant.now());
+        UUID newProject = createProject(admin, "New", legacyOwner.id());
+
+        assertThat(List.of(legacyOwner.id(), outsider.id(), legacyProject)).allSatisfy(id -> assertThat(id.version()).isEqualTo(4));
+        assertThat(List.of(admin.id(), newMember.id(), newProject)).allSatisfy(id -> assertThat(id.version()).isEqualTo(7));
+        assertThat(ids(legacyOwner.get("/api/v1/projects"), "id")).containsExactlyInAnyOrder(legacyProject, newProject);
+        assertThat(legacyOwner.send("POST", membersPath(legacyProject), addByUserId(newMember.id(), "STAKEHOLDER"))
+                .statusCode()).isEqualTo(201);
+        assertThat(legacyOwner.send("POST", membersPath(newProject), addByUserId(outsider.id(), "STAKEHOLDER"))
+                .statusCode()).isEqualTo(201);
+        assertThat(newMember.get("/api/v1/projects/" + legacyProject).statusCode()).isEqualTo(200);
+        assertThat(outsider.get("/api/v1/projects/" + newProject).statusCode()).isEqualTo(200);
+        assertError(outsider.get(membersPath(legacyProject)), 403, "FORBIDDEN");
+        assertError(newMember.get(membersPath(newProject)), 403, "FORBIDDEN");
+        assertThat(json(admin.get("/api/v1/users/" + legacyOwner.id())).get("id").asString())
+                .isEqualTo(legacyOwner.id().toString());
+    }
+
+    @Test
+    void pagesAndSortsUsersWithMixedUuidVersionsById() {
+        Actor admin = admin("Admin");
+        List<UUID> users = List.of(signInWithUuidV4("Mixed").id(), signIn("Mixed").id(), signInWithUuidV4("Mixed").id(),
+                signIn("Mixed").id());
+        String sameName = "Mixed " + UUID.randomUUID();
+        // The same name and creation time, so only the ID orders them.
+        jdbcClient.sql("UPDATE users SET display_name = :name, created_at = :at WHERE id IN (:ids)")
+                .param("name", sameName).param("at", java.sql.Timestamp.from(Instant.now())).param("ids", users).update();
+        List<UUID> byId = users.stream().sorted((a, b) -> a.toString().compareTo(b.toString())).toList();
+        String filter = "/api/v1/users?displayName=" + encode(sameName);
+
+        assertThat(ids(admin.get(filter + "&size=100"))).containsExactlyElementsOf(byId);
+        assertThat(ids(admin.get(filter + "&sort=displayName,asc"))).containsExactlyElementsOf(byId);
+        assertThat(pagesOfOne(admin, filter)).containsExactlyElementsOf(byId);
+    }
+
+    @Test
+    void pagesProjectsWithMixedUuidVersionsNewestFirstThenById() {
+        Actor admin = admin("Admin");
+        Actor owner = signInWithUuidV4("Mixed owner");
+        Instant tied = Instant.now();
+        List<UUID> projects = new ArrayList<>(List.of(
+                insertUuidV4Project("Mixed", admin.id(), owner.id(), tied),
+                createProject(admin, "Mixed", owner.id()),
+                insertUuidV4Project("Mixed", admin.id(), owner.id(), tied),
+                createProject(admin, "Mixed", owner.id())));
+        UUID older = insertUuidV4Project("Older", admin.id(), owner.id(), tied.minusSeconds(60));
+        jdbcClient.sql("UPDATE projects SET created_at = :at WHERE id IN (:ids)")
+                .param("at", java.sql.Timestamp.from(tied)).param("ids", projects).update();
+        projects.sort((a, b) -> a.toString().compareTo(b.toString()));
+        projects.add(older);
+
+        assertThat(ids(owner.get("/api/v1/projects?size=100"), "id")).containsExactlyElementsOf(projects);
+        assertThat(pagesOfOne(owner, "/api/v1/projects?")).containsExactlyElementsOf(projects);
+    }
+
     // Helpers
 
     /** A signed-in user with their CSRF token. */
@@ -840,6 +904,53 @@ class AccessManagementIT {
         JsonNode csrf = json(browser.get("/api/v1/csrf"));
         return new Actor(UUID.fromString(profile.get("id").asString()), identity.displayName(), identity.email(), browser,
                 csrf.get("headerName").asString(), csrf.get("token").asString());
+    }
+
+    /** A user whose row predates V4, so its key is a UUID v4, signed in through the provider. */
+    private Actor signInWithUuidV4(String namePrefix) {
+        String suffix = UUID.randomUUID().toString();
+        Identity identity = new Identity("subject-" + suffix, namePrefix + " " + suffix, "user-" + suffix + "@example.com");
+        UUID id = jdbcClient.sql("""
+                INSERT INTO users (id, issuer, subject, display_name, email, created_at, updated_at, last_login_at)
+                VALUES (gen_random_uuid(), :issuer, :subject, :name, :email, now(), now(), now())
+                RETURNING id
+                """).param("issuer", provider.issuer()).param("subject", identity.subject())
+                .param("name", identity.displayName()).param("email", identity.email()).query(UUID.class).single();
+        TestBrowser browser = signInAs(identity);
+        assertThat(location(browser.signInWithoutForm())).doesNotContain("sign-in-error");
+        JsonNode profile = json(browser.get("/api/v1/me"));
+        JsonNode csrf = json(browser.get("/api/v1/csrf"));
+        assertThat(profile.get("id").asString()).as("signing in keeps the existing key").isEqualTo(id.toString());
+        return new Actor(id, identity.displayName(), identity.email(), browser, csrf.get("headerName").asString(),
+                csrf.get("token").asString());
+    }
+
+    /** A project whose row predates V4, with a UUID v4 key and one owner. */
+    private UUID insertUuidV4Project(String namePrefix, UUID createdBy, UUID ownerId, Instant createdAt) {
+        UUID projectId = jdbcClient.sql("""
+                INSERT INTO projects (id, name, status, created_by, created_at, updated_at)
+                VALUES (gen_random_uuid(), :name, 'ACTIVE', :createdBy, :at, :at)
+                RETURNING id
+                """).param("name", unique(namePrefix)).param("createdBy", createdBy)
+                .param("at", java.sql.Timestamp.from(createdAt)).query(UUID.class).single();
+        jdbcClient.sql("INSERT INTO project_user_roles (project_id, user_id, role_code) VALUES (:p, :u, 'PROJECT_OWNER')")
+                .param("p", projectId).param("u", ownerId).update();
+        return projectId;
+    }
+
+    /** Every ID of a list, read one page of size 1 at a time. */
+    private static List<UUID> pagesOfOne(Actor actor, String path) {
+        String separator = path.endsWith("?") ? "" : "&";
+        List<UUID> collected = new ArrayList<>();
+        int page = 0;
+        long total;
+        do {
+            JsonNode body = json(actor.get(path + separator + "size=1&page=" + page));
+            total = body.get("totalElements").asLong();
+            body.get("content").forEach(item -> collected.add(UUID.fromString(item.get("id").asString())));
+            page++;
+        } while (page < total);
+        return collected;
     }
 
     private TestBrowser signInAs(Identity identity) {

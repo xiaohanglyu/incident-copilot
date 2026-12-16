@@ -25,6 +25,11 @@ cd backend
 SPRING_PROFILES_ACTIVE=local mvn spring-boot:run
 ```
 
+PostgreSQL is 18.7. If you ran this project on 17.2 before, your data is in the old
+volume `incident-copilot_postgres-data`: follow the
+[upgrade](docs/database.md#upgrade-from-postgresql-172) before you start the backend,
+or it creates an empty database.
+
 For IntelliJ IDEA, load `backend/pom.xml` as a Maven project, set the run
 configuration's working directory to `backend/`, and activate the `local` profile.
 
