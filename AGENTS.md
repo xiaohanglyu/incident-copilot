@@ -5,7 +5,7 @@
 - Read `docs/architecture.md` before changing service boundaries.
 - Read `docs/database.md` before changing table schemas.
 - Read `docs/deployment.md` when preparing a deployment.
-- Read [docs/specs/spec.md](docs/specs/spec.md) before writing specs.
+- Read `docs/specs/spec.md` before writing specs.
 - If a guide is missing, flag it and check relevant specs, migrations, or deployment config.
 
 ## Coding Conventions

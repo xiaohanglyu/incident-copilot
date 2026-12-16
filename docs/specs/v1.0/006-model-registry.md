@@ -165,4 +165,4 @@ None recorded.
 
 ## References
 
-- **Draft** · [Phase 1 — Model Foundation](overview.md#7-features)
+[Phase 1 — Model Foundation](overview.md#features)

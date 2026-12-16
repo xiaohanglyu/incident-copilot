@@ -23,3 +23,8 @@
 - **Model Availability** — Whether a model can be used according to its
   configuration: it and its provider are enabled and no required key is
   missing. It says nothing about whether the provider answers.
+- **Project Chat** — A page in an active project where a member sends one
+  prompt to an available model and reads the reply. The model sees only that
+  prompt: no project data and no earlier messages. Nothing is saved.
+- **Model Invocation** — One call to one model: a single request to its
+  provider, without retries or fallback, ended by a deadline or by the user.

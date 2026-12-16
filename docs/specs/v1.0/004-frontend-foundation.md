@@ -14,7 +14,7 @@ Build the application in `frontend/` using the
 - **004** delivers the responsive shell, routing, shared components, API
   client, local development setup, and automated tests.
 - **005** owns authentication flows, session state, permissions, and access
-  management screens. See the [first browser workflow](overview.md#8-frontend-views).
+  management screens. See the [first browser workflow](005-access-management-ui.md#session-and-navigation).
 - **006** adds the model test view and streaming responses.
 
 ## 3. Requirements

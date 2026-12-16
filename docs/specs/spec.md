@@ -1,7 +1,20 @@
 # Writing Specs
 
-Strictly follow the applicable template when creating or updating a spec.
+## Templates
 
 - [Version overview](templates/overview.md)
-- [Simple feature](templates/simple.md)
-- [Complex feature](templates/complex.md)
+- [Simple feature](templates/simple.md) for straightforward changes.
+- [Complex feature](templates/complex.md) for changes requiring design details, failure handling, or open questions.
+
+Follow the template exactly. Remove placeholder comments and use "None" for empty sections.
+
+## Writing Rules
+
+- Use short, direct sentences and one rule per bullet.
+- Use consistent terminology from the [glossary](../glossary.md).
+- Use tables for permissions, state transitions, and API contracts.
+- Keep the goal to one sentence.
+- Keep each spec self-contained and focused on its scope.
+- Keep each acceptance criterion independently verifiable.
+- Do not repeat rules
+- Do not add unnecessary cross-references.
