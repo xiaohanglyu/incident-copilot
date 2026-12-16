@@ -62,12 +62,12 @@ class DatabaseMigrationIT {
         List<String> versions = jdbcTemplate.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class);
 
-        assertThat(versions).containsExactly("1", "2", "3", "4", "5");
+        assertThat(versions).containsExactly("1", "2", "3", "4", "5", "6", "7");
         assertThat(jdbcTemplate.queryForObject("SHOW server_version", String.class)).startsWith("18.7");
     }
 
     @Test
-    void namesTheSixApplicationTablesAndTheirConstraintsAndIndexesInTheSingular() {
+    void namesEveryApplicationTableAndItsConstraintsAndIndexesInTheSingular() {
         List<String> tables = jdbcTemplate.queryForList("""
                 SELECT table_name FROM information_schema.tables
                 WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
@@ -80,13 +80,14 @@ class DatabaseMigrationIT {
                 SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename <> 'flyway_schema_history'
                 """, String.class);
 
-        assertThat(tables).containsExactly("app_user", "project", "project_user_role", "role", "system_initialization",
-                "user_role");
+        assertThat(tables).containsExactly("app_user", "incident", "incident_event", "project", "project_user_role", "role",
+                "system_initialization", "user_role");
         assertThat(constraintsAndIndexes).isNotEmpty().allSatisfy(name -> assertThat(tables)
                 .anySatisfy(table -> assertThat(name).startsWith(table + "_")));
         assertThat(constraintsAndIndexes).contains("app_user_pkey", "app_user_issuer_subject_key",
                 "project_user_role_role_code_role_scope_fkey", "user_role_role_scope_check",
-                "system_initialization_pkey", "project_user_role_user_id_idx");
+                "system_initialization_pkey", "project_user_role_user_id_idx", "incident_incident_number_key",
+                "incident_event_incident_id_version_key", "incident_project_id_created_at_idx");
     }
 
     @Test
@@ -110,7 +111,7 @@ class DatabaseMigrationIT {
     }
 
     @Test
-    void generatesUuidV7KeysForNewUsersAndProjects() {
+    void generatesUuidV7KeysForEveryEntityTable() {
         UUID userId = jdbcTemplate.queryForObject("""
                 INSERT INTO app_user (issuer, subject, created_at, updated_at, last_login_at)
                 VALUES ('https://idp.example.com', ?, now(), now(), now())
@@ -127,8 +128,8 @@ class DatabaseMigrationIT {
         assertThat(jdbcTemplate.queryForObject("SELECT uuid_extract_version(?)", Integer.class, projectId)).isEqualTo(7);
         assertThat(jdbcTemplate.queryForList("""
                 SELECT column_default FROM information_schema.columns
-                WHERE table_name IN ('app_user', 'project') AND column_name = 'id'
-                """, String.class)).containsExactly("uuidv7()", "uuidv7()");
+                WHERE table_name IN ('app_user', 'project', 'incident', 'incident_event') AND column_name = 'id'
+                """, String.class)).containsExactly("uuidv7()", "uuidv7()", "uuidv7()", "uuidv7()");
     }
 
     @Test

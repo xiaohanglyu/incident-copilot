@@ -11,7 +11,7 @@ Let project teams manage incidents from initial report through closure without r
 
 ## Non-Goals
 
-- Investigation sessions (009) and AI conversations (010).
+- Investigation sessions and model selection (009) and AI conversations (010).
 - Progress indicators and a combined investigation timeline (024).
 - Remediation approvals, execution, and recovery checks (031–034).
 - Ticket import, stakeholder publishing, and postmortem review.
@@ -56,20 +56,34 @@ stateDiagram-v2
     INVESTIGATING --> RESOLVED : Confirm Resolution
     RESOLVED --> INVESTIGATING : Reopen
     RESOLVED --> CLOSED : Close
+    OPEN --> CANCELLED : Cancel
+    INVESTIGATING --> CANCELLED : Cancel
     CLOSED --> [*]
+    CANCELLED --> [*]
 ```
 
 | Current status | Header action | Next status | Condition |
 |---|---|---|---|
-| `OPEN` | Start Investigation | `INVESTIGATING` | No model or session required |
+| `OPEN` | Start Investigation | `INVESTIGATING` | No model required |
 | `INVESTIGATING` | Confirm Resolution | `RESOLVED` | A user confirms recovery |
 | `RESOLVED` | Reopen | `INVESTIGATING` | A user supplies a nonblank reason |
 | `RESOLVED` | Close | `CLOSED` | Postmortem review is complete for the current resolution |
+| `OPEN` | Cancel | `CANCELLED` | Confirm cancellation with a reason |
+| `INVESTIGATING` | Cancel | `CANCELLED` | Confirm with a reason before any remediation action starts execution |
 
 - `INVESTIGATING` covers diagnosis, mitigation, and recovery checks in any order.
 - Chat messages, model responses, and remediation results never change status automatically.
 - Reopening invalidates any prior review for closure.
-- `CLOSED` is terminal.
+- `CLOSED` and `CANCELLED` are terminal.
+
+**Cancellation**
+
+- Use Cancel for false alarms, duplicate reports, or incidents created by mistake.
+- Use Confirm Resolution when a real incident recovers on its own.
+- Cancellation preserves the incident history without requiring a postmortem.
+- In 008, proposals and approvals alone do not block cancellation.
+- Once any remediation action starts execution, reject cancellation regardless of its outcome.
+- Phase 6 of the MVP extends this rule to allow cancellation after remediation review.
 
 **Access**
 
@@ -84,8 +98,8 @@ stateDiagram-v2
 | Edit details or change status (`MANAGE_INCIDENT_STATUS`) | All incidents | Project incidents | Assigned incidents only | No |
 
 - Allow detail edits only in `OPEN` and `INVESTIGATING`.
-- Start Investigation changes the incident status only. It grants no session or approval rights.
-- Only the assigned investigator may direct a session under `START_INVESTIGATION` or `CONTINUE_INVESTIGATION`.
+- Start Investigation changes only the incident status. It creates no AI session and grants no investigation or approval rights.
+- Only the assigned investigator may direct the investigation under `START_INVESTIGATION` or `CONTINUE_INVESTIGATION`.
 - Stakeholder summaries exclude internal events, free-text reports, conversations, and evidence.
 
 ## Proposed Design
@@ -98,15 +112,16 @@ Open the incident details page after creation. Support direct links to the same 
 |---|---|
 | Incident list | Show search, filters, paginated results, and New Incident for authorized users. |
 | Header | Show the incident number, severity, status, and title. Place Edit and permitted lifecycle actions on the right. |
-| Left column | Reserve the investigation workspace for model selection and conversation. Keep manual controls usable when the workspace is unavailable. |
+| Left column | Reserve the workspace for New Chat, session selection, and the current conversation. Keep manual controls usable when the workspace is unavailable. |
 | Right column | Show reported details and the investigator above the incident timeline. |
 | Phone | Keep actions in the header and stack the workspace, details, and timeline vertically. |
 
 - In `OPEN`, show that the investigation has not started.
-- In `INVESTIGATING`, 009 and 010 provide session and chat controls for the investigator.
-- In `RESOLVED` and `CLOSED`, show existing conversations read-only to authorized readers.
-- Reopen makes the existing session available again without creating a second one.
+- In `INVESTIGATING`, the investigator can start a new chat or resume any existing session.
+- In `RESOLVED`, `CLOSED`, and `CANCELLED`, show existing conversations read-only to authorized readers.
+- Reopen preserves all sessions and their individual model selections.
 - In `RESOLVED`, show Review Postmortem when available (037). Explain why Close is unavailable until review is confirmed.
+- Ask for a reason when confirming Cancel.
 - Keep incident events separate from conversation history and evidence.
 - Show loading, empty, no-match, access-denied, and retryable error states.
 - Keep form input after validation errors.
@@ -158,7 +173,7 @@ Use the existing session, CSRF, request ID, and JSON conventions. Return success
 | Create | Require nonblank `title`, `description`, and `severity`. |
 | Optional details | Accept `affectedServices` (string array), `symptoms`, `occurredAt` (UTC), and `additionalContext`. |
 | Edit details | Accept only create fields and the expected `version`. Leave omitted fields unchanged. |
-| Change status | Require the target `status` and expected `version`. Accept `reason` and require it for Reopen. |
+| Change status | Require the target `status` and expected `version`. Require a nonblank `reason` for Cancel and Reopen. Otherwise it is optional. |
 
 - Derive the project, creator, investigator, incident number, and initial status on the server.
 - Return `id`, `incidentNumber`, and `version` with the incident.
@@ -175,11 +190,12 @@ Check access before revealing incident details. Return `ApiError` with the reque
 
 | Scenario | Expected Behavior |
 | -------- | ----------------- |
-| Invalid input, missing reopen reason, filters, pagination, or protected fields | 400 with safe validation details |
+| Invalid input, missing required reason, filters, pagination, or protected fields | 400 with safe validation details |
 | Missing or expired session | 401 |
 | Missing permission, invalid CSRF token, or write to a disabled project | 403 with no changes |
 | Incident absent from the authorized project | 404 without disclosing other projects |
-| Disallowed transition, edit after resolution or closure, or missing review for closure | 409 with no changes |
+| Disallowed transition, edit outside `OPEN` or `INVESTIGATING`, or missing review for closure | 409 with no changes |
+| Cancellation requested after remediation execution started | 409 with no changes |
 | Stale version | 409 and offer to reload |
 | Event write fails or number retries run out | Roll back the change and return a safe server error |
 
@@ -193,8 +209,14 @@ Check access before revealing incident details. Return `ApiError` with the reque
 - [ ] An on-call engineer can view a teammate's incident but cannot change its status.
 - [ ] A project owner can change status without taking over the investigation.
 - [ ] Detail edits preserve incident identity, assignment, and status.
-- [ ] Resolved and closed incidents reject detail edits.
-- [ ] A user can start investigation and confirm resolution without a chat session or remediation action.
+- [ ] Resolved, closed, and cancelled incidents reject detail edits.
+- [ ] Cancelling an open false alarm records the reason and ends the incident without a postmortem.
+- [ ] Cancelling without a reason fails without adding an event.
+- [ ] An approved action that has never started does not prevent cancellation.
+- [ ] Cancellation returns 409 if any action is executing, has succeeded, or has failed.
+- [ ] Cancelling preserves prior sessions and incident events.
+- [ ] An approved action cannot start if cancellation commits first.
+- [ ] A user can start investigation and confirm resolution without using AI or executing a remediation action.
 - [ ] Reopening without a reason fails without appending an event.
 - [ ] Reopening with a reason preserves earlier events and records the reason.
 - [ ] A review from an earlier resolution cannot authorize closure after reopening.
@@ -210,6 +232,7 @@ Check access before revealing incident details. Return `ApiError` with the reque
 
 - Unit test validation and status transitions.
 - Integration test migrations, number collisions, transactions, access, and pagination.
+- With 033, test concurrent cancellation and execution against the same incident.
 - Add shared Postman checks for the API.
 - Use Vitest and controlled Playwright for forms, lists, responsive layouts, and header actions.
 - Use separate users in live Playwright to verify creation, status updates, and cross-project denials.

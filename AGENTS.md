@@ -27,8 +27,8 @@
 - Use PascalCase for types, camelCase for methods and variables,
   and UPPER_SNAKE_CASE for constants.
 - Use descriptive, consistent terminology across layers. Prefer `docs/glossary.md`.
-- Avoid unnecessary abbreviations, generic names, and vague verbs.
 - Use nouns for classes and plural nouns for collections.
+- Avoid unnecessary abbreviations, generic names, and vague verbs.
 - Prefer consistent verb-object method names. Omit obvious objects.
 - Prefix boolean methods with `is`, `has`, `can`, or `should`.
 
@@ -40,6 +40,15 @@
 - Prefer guard clauses and early returns. Avoid deep nesting and
   unnecessary `else` blocks after `return` or `throw`.
 
+#### Logging
+
+- Log the start and completion of key service operations at DEBUG level.
+- Log important business decisions and state transitions.
+- Log external service calls, outcomes, and durations.
+- Include relevant identifiers for troubleshooting.
+- Avoid duplicate exception logging.
+- Never log credentials, tokens, or sensitive data.
+
 ### Frontend
 
 - Organize by feature. Keep shared components feature-independent.
@@ -47,6 +56,14 @@
 - Use strict TypeScript and avoid `any`.
 - Use TanStack Query for server state and the shared API client for requests.
 - Support mobile and desktop layouts.
+
+#### Logging
+
+- Log key user actions and API request lifecycles at DEBUG level.
+- Log important state transitions and unexpected errors.
+- Include request IDs when available.
+- Avoid logging component renders and frequent UI events.
+- Never log credentials, tokens, or sensitive data.
 
 ## API Conventions
 

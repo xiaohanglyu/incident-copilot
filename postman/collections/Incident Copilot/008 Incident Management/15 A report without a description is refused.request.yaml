@@ -1,0 +1,27 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects/{{incidentProjectId}}/incidents'
+order: 15000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+body:
+  type: json
+  content: |-
+    {
+      "title": "Checkout returns 502",
+      "severity": "SEV2"
+    }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('A missing description returns 400 INVALID_REQUEST', () => {
+        pm.response.to.have.status(400);
+        pm.expect(pm.response.json().code).to.equal('INVALID_REQUEST');
+      });

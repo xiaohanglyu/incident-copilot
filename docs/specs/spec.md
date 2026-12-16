@@ -2,9 +2,9 @@
 
 ## Templates
 
-- [Version overview](templates/overview.md)
-- [Simple feature](templates/simple.md) for straightforward changes.
-- [Complex feature](templates/complex.md) for changes requiring design details, failure handling, or open questions.
+- [Version overview](templates/overview.md) for release planning.
+- [Simple feature](templates/simple.md) by default.
+- [Complex feature](templates/complex.md) only when interacting rules or failure recovery need a separate design section.
 
 Follow the template exactly. Remove placeholder comments and use "None" for empty sections.
 

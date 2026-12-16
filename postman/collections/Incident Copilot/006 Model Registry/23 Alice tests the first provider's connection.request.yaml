@@ -1,0 +1,59 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/model-providers/{{firstProviderId}}/connection-tests'
+order: 23000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+  - key: '{{adminCsrfHeader}}'
+    value: '{{adminCsrfToken}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      // Case 13 found no provider, or case 21 put in a placeholder: nothing to test.
+      if (['', 'unknown'].includes(pm.variables.get('firstProviderId') || '')) {
+        pm.execution.skipRequest();
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      // The model server may be off: any outcome passes, but the answer must be well formed.
+      // A disabled provider or one without its key is refused before any request.
+      const body = pm.response.json();
+
+      if (pm.response.code === 409) {
+        pm.test('An untestable provider returns 409 with its reason', () => {
+          pm.expect(['MODEL_PROVIDER_UNAVAILABLE', 'CONNECTION_TEST_NOT_SUPPORTED']).to.include(body.code);
+        });
+        return;
+      }
+
+      pm.test('The test returns 200 with exactly the documented fields', () => {
+        pm.response.to.have.status(200);
+        pm.expect(Object.keys(body).sort()).to.eql(['checkedAt', 'durationMs', 'models', 'outcome', 'providerId']);
+        pm.expect(body.providerId).to.equal(pm.variables.get('firstProviderId'));
+        pm.expect(['CONNECTED', 'TIMEOUT', 'UNREACHABLE', 'AUTHENTICATION_FAILED', 'PROVIDER_ERROR']).to.include(body.outcome);
+        pm.expect(body.durationMs).to.be.at.least(0);
+      });
+
+      pm.test('Each model is listed only when the provider answered', () => {
+        body.models.forEach((model) => {
+          pm.expect(Object.keys(model).sort()).to.eql(['listed', 'modelId']);
+          if (body.outcome === 'CONNECTED') {
+            pm.expect(model.listed).to.be.a('boolean');
+          } else {
+            pm.expect(model.listed).to.equal(null);
+          }
+        });
+      });
+
+      pm.test('The response holds no key or endpoint', () => {
+        const text = pm.response.text();
+        ['apiKey', 'api-key', 'baseUrl', 'base-url', 'http://', 'https://'].forEach((word) => {
+          pm.expect(text.includes(word), word).to.equal(false);
+        });
+      });

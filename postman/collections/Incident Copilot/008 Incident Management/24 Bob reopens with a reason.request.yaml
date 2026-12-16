@@ -1,0 +1,26 @@
+$kind: http-request
+method: PATCH
+url: '{{baseUrl}}/api/v1/projects/{{incidentProjectId}}/incidents/{{incidentId}}/status'
+order: 24000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+body:
+  type: json
+  content: |-
+    { "status": "INVESTIGATING", "version": 3, "reason": "Errors are back" }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Reopen returns 200 with INVESTIGATING at version 4', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.json().status).to.equal('INVESTIGATING');
+        pm.expect(pm.response.json().version).to.equal(4);
+        pm.expect(pm.response.json().incidentNumber).to.equal(pm.variables.get('incidentNumber'));
+      });

@@ -105,11 +105,20 @@ incident-copilot:
       # The deadline for one model call, streamed or not, from the request to the last
       # word. Past it the call is cancelled and the user sees MODEL_TIMEOUT.
       timeout: ${MODEL_INVOCATION_TIMEOUT:120s}
+    connection-test:
+      # The deadline for an admin's provider connection test, from connecting to reading
+      # the model list. Past it the test reports TIMEOUT.
+      timeout: ${MODEL_CONNECTION_TEST_TIMEOUT:10s}
 
   access:
     # The OIDC subject, under OIDC_ISSUER_URI, that becomes the first admin when it signs
     # in. Empty means no bootstrap. It happens at most once, ever.
     bootstrap-admin-subject: ${BOOTSTRAP_ADMIN_SUBJECT:}
+
+  incident:
+    # Whether Close waits for a postmortem review of the current resolution. Review
+    # tooling comes with feature 037; until then a resolved incident closes directly.
+    postmortem-review-required: ${INCIDENT_POSTMORTEM_REVIEW_REQUIRED:false}
 
 logging:
   level:

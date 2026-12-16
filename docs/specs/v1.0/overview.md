@@ -2,12 +2,20 @@
 
 ## Goal
 
-Help on-call engineers investigate incidents with AI, verify recovery in the Fault Lab, and publish evidence-based postmortems.
+Help on-call engineers manage incidents with or without AI, verify recovery in the Fault Lab, and publish evidence-based postmortems.
 
 ## Features
 
 Each main ID covers one capability. Use a numbered sub-spec for changes to a completed feature.
 Keep each change small enough to review with its tests in one pull request.
+
+**Lifecycle ownership**
+
+| Scope | Spec | Lifecycle |
+|---|---|---|
+| Incident | [008](008-incident-management.md#constraints) | `OPEN` → `INVESTIGATING` → `RESOLVED` → `CLOSED`. Reopen returns a resolved incident to `INVESTIGATING`. Cancel moves `OPEN` or `INVESTIGATING` to `CANCELLED`. |
+| Investigation session | 009 | An incident can have zero or more sessions. Session access follows incident permissions and status without a separate state machine. |
+| Remediation action | 031 | Each proposed action starts as `PENDING`. It moves to `REJECTED` or `APPROVED`. An approved action enters `EXECUTING` and ends as `SUCCEEDED` or `FAILED`. |
 
 **Platform and Access Management**
 
@@ -32,19 +40,20 @@ Keep each change small enough to review with its tests in one pull request.
 | ID | Feature | Status |
 | -- | ------- | ------ |
 | 006 | [Model Registry](006-model-registry.md) — Inspect configured providers, model availability, token limits, and tokenizers. | Draft |
+| 006-001 | [Provider Connection Test](006-001-provider-connection-test.md) | Draft |
 | 007 | [Model Invocation + Project Chat](007-model-invocation-and-project-chat.md) — Send one prompt to a selected model without history or project data. | Draft |
 
 **Phase 2 — Incident & Conversation**
 
 | ID | Feature | Status |
 | -- | ------- | ------ |
-| 008 | [Incident Management](008-incident-management.md) — Create, filter, inspect, and update incidents throughout their lifecycle. | Draft |
-| 009 | Investigation Session — Start or resume an investigation and select its model. | Draft |
-| 010 | Investigation Chat — Stream replies and persist multi-turn conversations. | Draft |
+| 008 | [Incident Management](008-incident-management.md) — Report and find incidents, manage status from the workspace header, and review the event history. | Draft |
+| 009 | Investigation Session — Create and resume independent chats within an incident and select a model per session. | Draft |
+| 010 | Investigation Chat — Stream replies and save each message in its investigation session. | Draft |
 | 011 | Model Observability — Trace each call with its status, latency, token usage, and errors. | Draft |
 | 012 | Token Budget — Count input with the selected tokenizer and reserve space for output and safety margins. | Draft |
-| 013 | Context Management — Fit instructions, incident details, and recent messages into the token budget. | Draft |
-| 014 | Context Compaction — Summarize older turns while preserving facts, decisions, and references. | Draft |
+| 013 | Context Management — Fit instructions, incident details, and recent messages from the current session into the token budget. | Draft |
+| 014 | Context Compaction — Summarize older turns within each session while preserving facts, decisions, and references. | Draft |
 
 **Phase 3 — Tool & Fault Lab**
 
@@ -64,7 +73,7 @@ Keep each change small enough to review with its tests in one pull request.
 | 021 | Agent Loop — Choose tools, evaluate results, and stop on completion, interruption, or limits. | Draft |
 | 022 | Evidence Management — Keep evidence and link findings to their sources. | Draft |
 | 023 | Large Content Processing — Split, filter, and summarize large tool results without losing source references. | Draft |
-| 024 | Investigation Timeline — Show incident events, investigation steps, and decisions in order. | Draft |
+| 024 | Investigation Timeline — Show progress from incident events, investigation steps, and decisions in chronological order. | Draft |
 | 025 | Impact Assessment — Identify affected services, users, and business functions from evidence. | Draft |
 | 026 | Root Cause Analysis — Test competing hypotheses against evidence and report uncertainty. | Draft |
 
@@ -81,10 +90,18 @@ Keep each change small enough to review with its tests in one pull request.
 
 | ID | Feature | Status |
 | -- | ------- | ------ |
-| 031 | Remediation Proposal — Describe the action, rationale, evidence, risks, expected result, rollback, and verification steps. | Draft |
-| 032 | Action Approval — Only the assigned investigator can approve or reject a proposed change. | Draft |
-| 033 | Action Execution — Run approved changes in the Fault Lab and record the outcome. | Draft |
+| 031 | Remediation Proposal — Define the action lifecycle and capture the rationale, evidence, risks, expected result, rollback, and verification steps. | Draft |
+| 032 | Action Approval — Let only the assigned investigator approve or reject each pending action. | Draft |
+| 033 | Action Execution — Execute approved actions in the Fault Lab and record each outcome independently. | Draft |
 | 034 | Recovery Verification — Compare fresh evidence with the scenario's recovery criteria. | Draft |
+
+**Cancellation after execution (late MVP)**
+
+Phase 6 extends the initial cancellation rule in 008 once action execution and recovery verification are available.
+
+- Block cancellation while an action is running or its effects are unknown.
+- For each change, including partial changes after a failure, verify rollback or record the assigned investigator’s decision to keep it.
+- Allow cancellation when all changes are accounted for, including when execution made no changes.
 
 **Phase 7 — Reporting**
 
@@ -92,7 +109,7 @@ Keep each change small enough to review with its tests in one pull request.
 | -- | ------- | ------ |
 | 035 | Investigation Report — Generate findings with supporting evidence. | Draft |
 | 036 | Stakeholder View — Show shared incident summaries, published updates, and authorized reports. | Draft |
-| 037 | Postmortem — Draft, edit, review, and publish a postmortem from investigation history. | Draft |
+| 037 | Postmortem — Draft a postmortem on resolution and support editing, review, and publication. | Draft |
 
 **Phase 8 — Administration**
 
@@ -105,7 +122,8 @@ Keep each change small enough to review with its tests in one pull request.
 ## Out of Scope
 
 - Executing remediation actions outside the Fault Lab.
-- Automatically approving changes or declaring an incident resolved.
+- Automatically approving remediation actions.
+- Changing incident status automatically in response to chat, execution results, or recovery checks.
 - Transferring incidents between projects or reassigning investigators.
 - Allowing multiple investigators to direct the same investigation.
 
@@ -134,21 +152,38 @@ Keep each change small enough to review with its tests in one pull request.
 - [ ] The backend rejects oversized requests before contacting the provider.
 - [ ] An investigator can continue a long conversation after older turns are summarized.
 
-**Incident investigation**
+**Incident management**
 
 - [ ] An engineer can create an incident from a manual description.
 - [ ] An engineer can start from a ticket and correct the imported details.
 - [ ] A failed ticket lookup explains the failure and offers manual entry.
 - [ ] The incident creator remains the sole investigator throughout the incident.
+- [ ] An authorized user can manage the incident from the header without using AI.
+- [ ] The timeline identifies who changed each incident status and when.
+- [ ] Reopening a resolved incident requires a reason and preserves its history.
+- [ ] Closure requires a postmortem review for the current resolution.
+- [ ] Before remediation starts, an authorized user can cancel a false alarm with a reason and no postmortem.
+- [ ] Closed and cancelled incidents cannot change status.
+
+**Investigation sessions and progress**
+
 - [ ] Only the assigned investigator can direct an investigation.
-- [ ] The investigator can resume the conversation after a restart.
+- [ ] Only the assigned investigator can create sessions, switch models, or send messages while the incident is `INVESTIGATING`.
+- [ ] New Chat starts a separate conversation under the same incident.
+- [ ] A model request excludes messages and summaries from other sessions.
+- [ ] Switching models preserves the current session’s messages.
+- [ ] Changing one session’s model leaves other sessions’ selections unchanged.
+- [ ] Earlier model calls retain the model IDs used at the time of each call.
+- [ ] After a restart, the investigator can resume each session with its saved model selection.
+- [ ] Authorized readers have read-only access to existing conversations after resolution, closure, or cancellation.
+- [ ] Reopening lets the investigator resume any previous session.
+- [ ] The timeline can show repeated remediation attempts while the incident remains `INVESTIGATING`.
 - [ ] The investigator can redirect the agent or stop its current activity.
 - [ ] The agent uses relevant project documents and skills within the caller's permissions.
 - [ ] The agent correlates evidence from multiple sources to assess impact.
 - [ ] The workspace distinguishes observations, hypotheses, and confirmed findings.
 - [ ] The agent identifies missing evidence and suggests the next check when the cause is uncertain.
 - [ ] The investigator can confirm or reject a proposed cause.
-- [ ] The timeline identifies who changed each incident status and when.
 
 **Fault Lab and recovery**
 
@@ -156,8 +191,12 @@ Keep each change small enough to review with its tests in one pull request.
 - [ ] The agent stops when it reaches a configured execution limit.
 - [ ] An admin cannot approve a change on another investigator's behalf.
 - [ ] Rejected or unapproved changes never execute.
+- [ ] Cancellation fails while an action is running or its effects are unknown.
+- [ ] Each applied change requires verified rollback or explicit acceptance by the assigned investigator before cancellation.
+- [ ] No remediation action can start after cancellation.
 - [ ] The workspace distinguishes proposed actions, execution results, and recovery checks.
 - [ ] A successful action with failing recovery checks leaves the incident unresolved.
+- [ ] Passing recovery checks leaves the incident in `INVESTIGATING` until a user confirms resolution.
 - [ ] An authorized person can confirm resolution without executing a proposed fix.
 
 **Reporting and administration**
@@ -178,7 +217,6 @@ Keep each change small enough to review with its tests in one pull request.
 
 - [ ] Should project owners be able to publish postmortems created by other engineers?
 - [ ] Should investigation reports require explicit publication before stakeholder access?
-- [ ] Can a closed incident be reopened?
 - [ ] How should incident severity be classified?
 
 **AI Investigation**

@@ -4,7 +4,8 @@
 // It answers "Echo: <prompt>", streamed word by word when asked to stream. A prompt that
 // contains [slow] streams one word every 150 ms for a long time, so a test can act in the
 // middle of a reply. GET /requests lists what it received, and whether each answer
-// finished or the caller hung up first.
+// finished or the caller hung up first. GET /v1/models lists the one model it serves, for
+// an admin's connection test.
 
 import { createServer } from 'node:http'
 
@@ -17,6 +18,10 @@ export function startTestModelProvider() {
     if (request.method === 'GET' && request.url === '/requests') {
       response.writeHead(200, { 'Content-Type': 'application/json' })
       return response.end(JSON.stringify(requests))
+    }
+    if (request.method === 'GET' && request.url === '/v1/models') {
+      response.writeHead(200, { 'Content-Type': 'application/json' })
+      return response.end(JSON.stringify({ object: 'list', data: [{ id: 'live-test-model', object: 'model' }] }))
     }
     if (request.method !== 'POST' || request.url !== '/v1/chat/completions') {
       response.writeHead(404, { 'Content-Type': 'application/json' })

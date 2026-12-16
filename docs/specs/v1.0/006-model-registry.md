@@ -16,7 +16,7 @@ limits on phones and desktops.
 - Provide no editing or credential controls.
 - No hot reload.
 - 007 invokes a selected model from Project Chat. 009 stores the
-  model ID on the investigation session. 011 records the stable IDs and a
+  current model ID on each investigation session. 011 records the stable IDs and a
   snapshot of the provider, model name, limits, tokenizer, and actual usage
   for each call. 012 uses the selected model's limits and tokenizer for
   budgeting.

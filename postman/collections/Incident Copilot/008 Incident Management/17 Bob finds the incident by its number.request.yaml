@@ -1,0 +1,21 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/projects/{{incidentProjectId}}/incidents?query={{incidentNumber}}&severity=SEV2'
+order: 17000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Search returns 200 with exactly this incident', () => {
+        pm.response.to.have.status(200);
+        const page = pm.response.json();
+        pm.expect(page.totalElements).to.equal(1);
+        pm.expect(page.content[0].id).to.equal(pm.variables.get('incidentId'));
+        pm.expect(page.size).to.equal(10);
+      });

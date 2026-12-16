@@ -3,6 +3,9 @@ import { AppShell } from '@/app/shell/app-shell'
 import type { RouteHandle } from '@/app/shell/page-title'
 import { AdminProjectsPage } from '@/features/admin-projects/admin-projects-page'
 import { HomePage } from '@/features/home/home-page'
+import { IncidentPage } from '@/features/incidents/incident-page'
+import { IncidentsPage } from '@/features/incidents/incidents-page'
+import { NewIncidentPage } from '@/features/incidents/new-incident-page'
 import { ModelDetailPage } from '@/features/model-registry/model-detail-page'
 import { ModelsPage } from '@/features/model-registry/models-page'
 import { ProviderDetailPage } from '@/features/model-registry/provider-detail-page'
@@ -39,6 +42,9 @@ export const routes: RouteObject[] = [
         element: <ProjectLayout />,
         children: [
           { index: true, element: <ProjectOverviewPage />, handle: handle('Project overview') },
+          { path: 'incidents', element: <IncidentsPage />, handle: handle('Incidents') },
+          { path: 'incidents/new', element: <NewIncidentPage />, handle: handle('New Incident') },
+          { path: 'incidents/:incidentId', element: <IncidentPage />, handle: handle('Incident') },
           { path: 'chat', element: <ProjectChatPage />, handle: handle('Project Chat') },
           { path: 'members', element: <MembersPage />, handle: handle('Members') },
         ],

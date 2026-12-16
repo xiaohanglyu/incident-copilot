@@ -1,0 +1,27 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/model-providers/{{firstProviderId}}/connection-tests'
+order: 21000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      // With no provider configured, any ID shows the refusal just as well.
+      if (!pm.variables.get('firstProviderId')) {
+        pm.variables.set('firstProviderId', 'unknown');
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('A connection test without MANAGE_MODEL_CONFIGURATION returns 403 FORBIDDEN', () => {
+        pm.response.to.have.status(403);
+        pm.expect(pm.response.json().code).to.equal('FORBIDDEN');
+      });

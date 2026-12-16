@@ -1,4 +1,14 @@
-import { Cpu, FolderKanban, House, LayoutDashboard, MessagesSquare, Users, UsersRound, type LucideIcon } from 'lucide-react'
+import {
+  Cpu,
+  FolderKanban,
+  House,
+  LayoutDashboard,
+  MessagesSquare,
+  Siren,
+  Users,
+  UsersRound,
+  type LucideIcon,
+} from 'lucide-react'
 import type { Access } from '@/features/access/use-access'
 
 export type NavigationItem = { to: string; label: string; icon: LucideIcon }
@@ -19,6 +29,9 @@ export function navigationSections(
 
   if (projectId && access.can('VIEW_PROJECT', projectId)) {
     const items: NavigationItem[] = [{ to: `/projects/${projectId}`, label: 'Overview', icon: LayoutDashboard }]
+    if (access.can('VIEW_INCIDENT', projectId)) {
+      items.push({ to: `/projects/${projectId}/incidents`, label: 'Incidents', icon: Siren })
+    }
     if (isProjectActive) items.push({ to: `/projects/${projectId}/chat`, label: 'Project Chat', icon: MessagesSquare })
     if (access.can('MANAGE_PROJECT_MEMBERS', projectId)) {
       items.push({ to: `/projects/${projectId}/members`, label: 'Members', icon: UsersRound })

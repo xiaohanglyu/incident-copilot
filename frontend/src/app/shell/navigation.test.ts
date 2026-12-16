@@ -29,6 +29,17 @@ describe('navigationSections', () => {
     expect(labels(ready(adminGrants), PROJECT, false)).toContainEqual('Project: Overview, Members')
   })
 
+  it('adds Incidents for anyone who may view incidents in the project, active or not', () => {
+    const incidentReader: Grants = {
+      roles: [{ role: 'ON_CALL_ENGINEER', projectId: PROJECT }],
+      permissions: ['VIEW_PROJECT', 'VIEW_INCIDENT'].map((permission) => ({ permission, scope: 'PROJECT', projectId: PROJECT })),
+    }
+
+    expect(labels(ready(incidentReader), PROJECT, true)).toEqual(['Main: Home', 'Project: Overview, Incidents, Project Chat'])
+    expect(labels(ready(incidentReader), PROJECT, false)).toEqual(['Main: Home', 'Project: Overview, Incidents'])
+    expect(labels(ready(incidentReader), 'another-project', true)).toEqual(['Main: Home'])
+  })
+
   it('shows nothing of a project the user has no grant in', () => {
     expect(labels(ready(ownerOf(PROJECT)), 'another-project', true)).toEqual(['Main: Home'])
   })

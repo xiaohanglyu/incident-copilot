@@ -32,6 +32,15 @@ export function AvailabilityBadge({ isAvailable }: { isAvailable: boolean }) {
   )
 }
 
+/** Next to an Available badge: it comes from the configuration, not from contacting the provider. */
+export function AvailabilityNote() {
+  return (
+    <p className="text-sm text-muted-foreground">
+      Based on configuration only. Test the connection to check that it can be reached.
+    </p>
+  )
+}
+
 export function ReadOnlyNote() {
   return (
     <p className="text-sm text-muted-foreground">

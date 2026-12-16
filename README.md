@@ -122,14 +122,20 @@ pushed to Postman Cloud.
      be the admin (see [Access management](#access-management)). Each run creates a
      project named `Postman <timestamp>` owned by Bob, in which Bob adds Alice by
      email (cases 23-28), and disables it at the end.
-   - `006 Model Registry`: 18 cases. Cases 02-09 sign in Alice and Bob. Bob is refused,
-     Alice reads providers and models. The checks pass for any `models.yml`, even an
-     empty one.
+   - `006 Model Registry`: 23 cases. Cases 02-09 sign in Alice and Bob. Bob is refused,
+     Alice reads providers and models, and case 23 tests the first provider's connection.
+     The checks pass for any `models.yml`, even an empty one, and whether or not the
+     model server is running.
    - `007 Project Chat`: 20 cases. Cases 02-09 sign in Alice and Bob. Alice creates a
      project owned by Bob, Bob lists its models and chats, and Alice disables it at the
      end. Cases 16 and 17 send a real prompt to the first model listed, so start that
      model first (for `local-llama`, the `llama-server`). With no model available they
      are skipped.
+   - `008 Incident Management`: 32 cases. Cases 02-09 sign in Alice and Bob. Alice
+     creates a project owned by Bob. Bob reports an incident, finds it by its number,
+     takes it through investigation, resolution and a reopen, and cancels it as a
+     duplicate, with the refused changes in between. Alice disables the project at the
+     end. No model is needed.
 
 The folders sign in on their own, the way a browser does: they start sign-in at the
 backend, read Keycloak's login form, post the user name and password, and follow the
@@ -304,7 +310,18 @@ takes `id`, `displayName`, `email`, `role`, `status`, and
 Model providers and their models are defined in `backend/src/main/resources/models.yml`.
 Admins see them under **Model Registry**, or through `GET /api/v1/model-providers`,
 `/api/v1/model-providers/{providerId}`, `/api/v1/models` (optionally `?providerId=`) and
-`/api/v1/models/{modelId}`. Reading the registry never contacts a provider.
+`/api/v1/models/{modelId}`. Reading the registry never contacts a provider, so
+**Available** only means the configuration is complete.
+
+To check that the backend can actually reach a provider, open the provider or one of its
+models and choose **Test connection**, or send
+`POST /api/v1/model-providers/{providerId}/connection-tests` with the CSRF token. The
+backend asks the provider for its model list (`GET {base-url}/models`), sends no prompt,
+and answers `200` with one outcome: `CONNECTED`, `TIMEOUT`, `UNREACHABLE`,
+`AUTHENTICATION_FAILED` or `PROVIDER_ERROR`. It also says which configured models the
+provider lists. The result is not saved. A disabled provider or one missing its key is
+refused with `409` before any request. The test gives up after
+`MODEL_CONNECTION_TEST_TIMEOUT` (10 seconds by default).
 
 The packaged file has one provider, `local-llama`: a llama.cpp `llama-server` serving
 Gemma 4 26B on a machine in your network. Put its address in `.env`, so no network

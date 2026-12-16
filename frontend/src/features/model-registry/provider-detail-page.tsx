@@ -1,12 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
+import { MAX_PAGE_SIZE } from '@/api/pagination'
 import { toRequestError } from '@/api/request-error'
 import { ErrorState, LoadingState } from '@/components/states'
 import { AccessDenied, RequirePermission } from '@/features/access/access-denied'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
 import { providerUnavailableReasons } from './availability'
-import { fetchProvider, modelRegistryKeys } from './model-registry-api'
-import { AvailabilityBadge, CredentialBadge, Field } from './registry-parts'
+import { ConnectionTest } from './connection-test'
+import { fetchModels, fetchProvider, modelRegistryKeys } from './model-registry-api'
+import { AvailabilityBadge, AvailabilityNote, CredentialBadge, Field } from './registry-parts'
 
 export function ProviderDetailPage() {
   return (
@@ -22,6 +24,10 @@ function ProviderDetail({ providerId }: { providerId: string }) {
   const provider = useQuery({
     queryKey: modelRegistryKeys.provider(me.id, providerId),
     queryFn: ({ signal }) => fetchProvider(session, providerId, signal),
+  })
+  const models = useQuery({
+    queryKey: modelRegistryKeys.models(me.id, providerId, 0, MAX_PAGE_SIZE),
+    queryFn: ({ signal }) => fetchModels(session, providerId, 0, MAX_PAGE_SIZE, signal),
   })
 
   if (provider.status === 'pending') return <LoadingState label="Loading provider…" />
@@ -44,6 +50,7 @@ function ProviderDetail({ providerId }: { providerId: string }) {
           <h2 className="min-w-0 text-xl font-semibold [overflow-wrap:anywhere]">{detail.name}</h2>
           <AvailabilityBadge isAvailable={detail.available} />
         </div>
+        {detail.available && <AvailabilityNote />}
         {reasons.length > 0 && (
           <ul aria-label="Why it is unavailable" className="list-disc pl-5 text-sm">
             {reasons.map((reason) => (
@@ -70,6 +77,13 @@ function ProviderDetail({ providerId }: { providerId: string }) {
           View its models
         </Link>
       </section>
+      <ConnectionTest
+        key={detail.id}
+        providerId={detail.id}
+        providerName={detail.name}
+        isAvailable={detail.available}
+        models={models.data?.content}
+      />
     </div>
   )
 }

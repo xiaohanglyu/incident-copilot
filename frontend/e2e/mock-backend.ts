@@ -23,8 +23,24 @@ export type MockProject = {
   updatedAt: string
 }
 
-const OWNER_PERMISSIONS = ['VIEW_PROJECT', 'MANAGE_PROJECT_METADATA', 'MANAGE_PROJECT_MEMBERS']
+const OWNER_PERMISSIONS = ['VIEW_PROJECT', 'MANAGE_PROJECT_METADATA', 'MANAGE_PROJECT_MEMBERS', 'VIEW_INCIDENT', 'CREATE_INCIDENT']
 const ADMIN_PERMISSIONS = ['MANAGE_USERS_AND_ROLES', 'MANAGE_PROJECTS', 'MANAGE_MODEL_CONFIGURATION', ...OWNER_PERMISSIONS]
+/** Permissions by project role, with their scope, as /me/permissions lists them. */
+const ROLE_PERMISSIONS: Record<string, [string, string][]> = {
+  PROJECT_OWNER: OWNER_PERMISSIONS.map((permission) => [permission, 'PROJECT']),
+  ON_CALL_ENGINEER: [['VIEW_PROJECT', 'PROJECT'], ['VIEW_INCIDENT', 'PROJECT'], ['CREATE_INCIDENT', 'PROJECT']],
+  STAKEHOLDER: [['VIEW_PROJECT', 'PROJECT'], ['VIEW_INCIDENT', 'SHARED']],
+}
+const INCIDENT_STATUSES = ['OPEN', 'INVESTIGATING', 'RESOLVED', 'CLOSED', 'CANCELLED']
+const SEVERITIES = ['SEV1', 'SEV2', 'SEV3', 'SEV4']
+const TRANSITIONS = [
+  { name: 'START_INVESTIGATION', from: 'OPEN', to: 'INVESTIGATING', isReasonRequired: false },
+  { name: 'CONFIRM_RESOLUTION', from: 'INVESTIGATING', to: 'RESOLVED', isReasonRequired: false },
+  { name: 'REOPEN', from: 'RESOLVED', to: 'INVESTIGATING', isReasonRequired: true },
+  { name: 'CLOSE', from: 'RESOLVED', to: 'CLOSED', isReasonRequired: false },
+  { name: 'CANCEL', from: 'OPEN', to: 'CANCELLED', isReasonRequired: true },
+  { name: 'CANCEL', from: 'INVESTIGATING', to: 'CANCELLED', isReasonRequired: true },
+]
 const PROJECT_ROLES = ['PROJECT_OWNER', 'ON_CALL_ENGINEER', 'STAKEHOLDER']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -59,6 +75,26 @@ export function project(name: string, createdBy: string, overrides: Partial<Mock
     updatedAt: '2026-11-02T09:00:00Z',
     ...overrides,
   }
+}
+
+export type MockIncident = {
+  id: string
+  incidentNumber: string
+  projectId: string
+  title: string
+  description: string
+  severity: string
+  status: string
+  affectedServices: string[]
+  symptoms: string | null
+  occurredAt: string | null
+  additionalContext: string | null
+  createdBy: string
+  investigatorId: string
+  createdAt: string
+  updatedAt: string
+  version: number
+  events: { id: string; version: number; eventType: string; actorId: string; previousStatus: string | null; newStatus: string | null; reason: string | null; createdAt: string }[]
 }
 
 export type MockModelProvider = {
@@ -96,9 +132,16 @@ export class MockBackend {
   readonly members = new Map<string, Map<string, string[]>>()
   /** The model registry, as models.yml would configure it. Read-only. */
   readonly modelProviders: MockModelProvider[] = []
+  /** What the next provider connection test reports; null makes the request fail with 500. */
+  connectionOutcome: 'CONNECTED' | 'TIMEOUT' | 'UNREACHABLE' | 'AUTHENTICATION_FAILED' | 'PROVIDER_ERROR' | null =
+    'CONNECTED'
+  /** Model names the providers list when a connection test connects. */
+  readonly listedModelNames = new Set<string>()
+  connectionTestCount = 0
   readonly models: MockModel[] = []
   chatAnswer: MockChatAnswer = { text: 'Requests are back to their usual speed.', ending: 'done' }
   readonly chatRequests: MockChatRequest[] = []
+  readonly incidents: MockIncident[] = []
   currentUserId: string | null = null
   readonly logoutTokens: string[] = []
   private readonly held = new Map<string, Promise<void>>()
@@ -196,11 +239,10 @@ export class MockBackend {
     for (const value of this.projects.filter((candidate) => candidate.status === 'ACTIVE')) {
       for (const role of this.rolesOf(value.id, account.id)) {
         roles.push({ role, projectId: value.id })
-        const granted = role === 'PROJECT_OWNER' ? OWNER_PERMISSIONS : ['VIEW_PROJECT']
-        for (const permission of granted) {
-          if (!permissions.some((grant) => grant.permission === permission && grant.projectId === value.id)) {
-            permissions.push({ permission, scope: 'PROJECT', projectId: value.id })
-          }
+        for (const [permission, scope] of ROLE_PERMISSIONS[role] ?? []) {
+          const existing = permissions.find((grant) => grant.permission === permission && grant.projectId === value.id)
+          if (!existing) permissions.push({ permission, scope, projectId: value.id })
+          else if (scope === 'PROJECT') existing.scope = 'PROJECT'
         }
       }
     }
@@ -361,6 +403,11 @@ export class MockBackend {
     }
 
     if (path.startsWith('/api/v1/model') && method === 'GET') return this.answerRegistry(me, path, search)
+    const testMatch = path.match(/^\/api\/v1\/model-providers\/([^/]+)\/connection-tests$/)
+    if (testMatch && method === 'POST') return this.answerConnectionTest(me, decodeURIComponent(testMatch[1]!))
+
+    const incidentMatch = path.match(/^\/api\/v1\/projects\/([^/]+)\/incidents(?:\/([^/]+)(\/status|\/timeline)?)?$/)
+    if (incidentMatch) return this.answerIncidents(me, incidentMatch[1]!, incidentMatch[2], incidentMatch[3], method, search, input)
 
     const chatMatch = path.match(/^\/api\/v1\/projects\/([^/]+)\/(models|chat\/messages)$/)
     if (chatMatch) return this.answerChat(me, chatMatch[1]!, chatMatch[2]!, method, search, input, headers)
@@ -390,6 +437,170 @@ export class MockBackend {
       }
     }
     return error(404, 'NOT_FOUND', `${method} ${path} is not mocked`)
+  }
+
+  /** What one user may do with a project's incidents, by spec 008's rules. */
+  private incidentAccess(me: MockUser, projectId: string) {
+    const target = this.projects.find((candidate) => candidate.id === projectId)
+    const roles = target?.status === 'ACTIVE' ? this.rolesOf(projectId, me.id) : []
+    const isAdmin = this.isAdmin(me)
+    const readsAll = isAdmin || roles.includes('PROJECT_OWNER') || roles.includes('ON_CALL_ENGINEER')
+    return {
+      target,
+      readsAll,
+      readsShared: roles.includes('STAKEHOLDER'),
+      canCreate: target?.status === 'ACTIVE' && readsAll,
+      canManage: (incident: MockIncident) =>
+        target?.status === 'ACTIVE' && (isAdmin || roles.includes('PROJECT_OWNER') || (roles.includes('ON_CALL_ENGINEER') && incident.investigatorId === me.id)),
+    }
+  }
+
+  private person(id: string) {
+    return { id, displayName: this.users.find((candidate) => candidate.id === id)?.displayName ?? null }
+  }
+
+  private incidentView(incident: MockIncident, canManage: boolean) {
+    const { events: _events, createdBy, investigatorId, ...rest } = incident
+    const editable = incident.status === 'OPEN' || incident.status === 'INVESTIGATING'
+    return {
+      ...rest,
+      createdBy: this.person(createdBy),
+      investigator: this.person(investigatorId),
+      actions: {
+        canEditDetails: canManage && editable,
+        transitions: canManage
+          ? TRANSITIONS.filter((transition) => transition.from === incident.status).map(({ name, to, isReasonRequired }) => ({
+              name,
+              targetStatus: to,
+              isReasonRequired,
+              blockedBy: null,
+            }))
+          : [],
+      },
+    }
+  }
+
+  private answerIncidents(
+    me: MockUser,
+    projectId: string,
+    incidentId: string | undefined,
+    action: string | undefined,
+    method: string,
+    search: URLSearchParams,
+    input: Record<string, unknown>,
+  ): Reply {
+    const access = this.incidentAccess(me, projectId)
+    if (!access.target || !(access.readsAll || access.readsShared)) return error(403, 'FORBIDDEN', 'The request was refused.')
+
+    if (!incidentId && method === 'GET') {
+      if (!access.readsAll) return this.page([], search)
+      const query = search.get('query')?.trim().toLowerCase()
+      const found = this.incidents
+        .filter((incident) => incident.projectId === projectId)
+        .filter((incident) => !query || incident.incidentNumber.toLowerCase() === query || incident.title.toLowerCase().includes(query))
+        .filter((incident) => !search.get('status') || incident.status === search.get('status'))
+        .filter((incident) => !search.get('severity') || incident.severity === search.get('severity'))
+        .filter((incident) => !search.get('investigatorId') || incident.investigatorId === search.get('investigatorId'))
+        .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+      return this.page(
+        found.map((incident) => {
+          const view = this.incidentView(incident, false)
+          return { id: view.id, incidentNumber: view.incidentNumber, title: view.title, severity: view.severity, status: view.status, investigator: view.investigator, createdAt: view.createdAt, updatedAt: view.updatedAt }
+        }),
+        search,
+      )
+    }
+    if (!incidentId && method === 'POST') {
+      if (!access.canCreate) return error(403, 'FORBIDDEN', 'The request was refused.')
+      const title = typeof input.title === 'string' ? input.title.trim() : ''
+      const description = typeof input.description === 'string' ? input.description.trim() : ''
+      if (!title || !description || !SEVERITIES.includes(String(input.severity))) {
+        return error(400, 'INVALID_REQUEST', 'title, description and severity are required.')
+      }
+      const now = new Date(Date.now() + this.incidents.length).toISOString()
+      const id = uuid('incident')
+      const created: MockIncident = {
+        id,
+        incidentNumber: `INC-0000-0000-${id.slice(-4).toUpperCase()}`,
+        projectId,
+        title,
+        description,
+        severity: String(input.severity),
+        status: 'OPEN',
+        affectedServices: (input.affectedServices as string[]) ?? [],
+        symptoms: (input.symptoms as string | null) ?? null,
+        occurredAt: (input.occurredAt as string | null) ?? null,
+        additionalContext: (input.additionalContext as string | null) ?? null,
+        createdBy: me.id,
+        investigatorId: me.id,
+        createdAt: now,
+        updatedAt: now,
+        version: 1,
+        events: [{ id: uuid('event'), version: 1, eventType: 'CREATED', actorId: me.id, previousStatus: null, newStatus: 'OPEN', reason: null, createdAt: now }],
+      }
+      this.incidents.push(created)
+      return { status: 201, body: this.incidentView(created, true) }
+    }
+
+    const incident = this.incidents.find((candidate) => candidate.id === incidentId && candidate.projectId === projectId)
+    if (!access.readsAll) return error(403, 'FORBIDDEN', 'The request was refused.')
+    if (!incident) return error(404, 'INCIDENT_NOT_FOUND', 'Incident not found.')
+    const canManage = access.canManage(incident)
+
+    if (!action && method === 'GET') return { status: 200, body: this.incidentView(incident, canManage) }
+    if (action === '/timeline' && method === 'GET') {
+      return this.page(
+        incident.events.map(({ actorId, ...event }) => ({ ...event, actor: this.person(actorId) })),
+        search,
+      )
+    }
+    if (method !== 'PATCH') return error(405, 'METHOD_NOT_ALLOWED')
+    if (!canManage) return error(403, 'FORBIDDEN', 'The request was refused.')
+    if (input.version !== incident.version) {
+      return error(409, 'INCIDENT_VERSION_CONFLICT', 'Someone else changed this incident. Reload it and try again.')
+    }
+    const now = new Date().toISOString()
+    if (!action) {
+      if (incident.status !== 'OPEN' && incident.status !== 'INVESTIGATING') {
+        return error(409, 'INCIDENT_NOT_EDITABLE', 'Details can be changed only while the incident is open or under investigation.')
+      }
+      for (const field of ['title', 'description', 'severity', 'affectedServices', 'symptoms', 'occurredAt', 'additionalContext'] as const) {
+        if (field in input) Object.assign(incident, { [field]: input[field] })
+      }
+      incident.version += 1
+      incident.updatedAt = now
+      incident.events.push({ id: uuid('event'), version: incident.version, eventType: 'DETAILS_UPDATED', actorId: me.id, previousStatus: null, newStatus: null, reason: null, createdAt: now })
+      return { status: 200, body: this.incidentView(incident, canManage) }
+    }
+    if (!INCIDENT_STATUSES.includes(String(input.status))) return error(400, 'INVALID_REQUEST')
+    const transition = TRANSITIONS.find((candidate) => candidate.from === incident.status && candidate.to === input.status)
+    if (!transition) return error(409, 'INCIDENT_TRANSITION_NOT_ALLOWED', 'The incident cannot move to this status from its current one.')
+    const reason = typeof input.reason === 'string' && input.reason.trim() ? input.reason.trim() : null
+    if (transition.isReasonRequired && !reason) return error(400, 'REASON_REQUIRED', 'Give a reason for this change.')
+    incident.status = transition.to
+    incident.version += 1
+    incident.updatedAt = now
+    incident.events.push({ id: uuid('event'), version: incident.version, eventType: 'STATUS_CHANGED', actorId: me.id, previousStatus: transition.from, newStatus: transition.to, reason, createdAt: now })
+    return { status: 200, body: this.incidentView(incident, canManage) }
+  }
+
+  private answerConnectionTest(me: MockUser, providerId: string): Reply {
+    if (!this.isAdmin(me)) return error(403, 'FORBIDDEN')
+    const provider = this.modelProviders.find((candidate) => candidate.id === providerId)
+    if (!provider) return error(404, 'MODEL_PROVIDER_NOT_FOUND', 'Model provider not found.')
+    if (!this.providerView(provider).available) {
+      return error(409, 'MODEL_PROVIDER_UNAVAILABLE', 'The model provider is disabled or missing its key.')
+    }
+    if (this.connectionOutcome === null) return error(500, 'INTERNAL_ERROR', 'Something went wrong.')
+
+    this.connectionTestCount += 1
+    const isConnected = this.connectionOutcome === 'CONNECTED'
+    const models = this.models
+      .filter((model) => model.providerId === providerId)
+      .sort((left, right) => left.id.localeCompare(right.id))
+      .map((model) => ({ modelId: model.id, listed: isConnected ? this.listedModelNames.has(model.name) : null }))
+    const body = { providerId, outcome: this.connectionOutcome, checkedAt: new Date().toISOString(), durationMs: isConnected ? 182 : 10000, models }
+    return { status: 200, body }
   }
 
   private providerView(provider: MockModelProvider) {

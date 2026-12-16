@@ -1,0 +1,18 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/projects/{{incidentProjectId}}/incidents?status=DONE'
+order: 18000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('An unknown status filter returns 400 INVALID_REQUEST', () => {
+        pm.response.to.have.status(400);
+        pm.expect(pm.response.json().code).to.equal('INVALID_REQUEST');
+      });

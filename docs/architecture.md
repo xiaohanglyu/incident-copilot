@@ -21,6 +21,7 @@ classes by domain first and by responsibility within each domain.
 | `access` | User and project administration, role assignments, and permission checks |
 | `authentication` | OIDC configuration, sign-in, session errors, and CSRF endpoints |
 | `model` | The model registry (provider and model configuration from `models.yml`, availability, the read-only API) and model invocation: one call to one model, with a deadline, through Spring AI |
+| `incident` | Incident management: reporting, search, detail edits, the status lifecycle and its event history |
 | `chat` | Project Chat: the models a project member may use, and one prompt sent as JSON or streamed as server-sent events |
 | `common` | Shared HTTP errors in `exception`, request IDs in `filter`, and page queries and responses in `pagination` |
 

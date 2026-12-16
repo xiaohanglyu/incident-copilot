@@ -20,6 +20,16 @@ public final class ModelErrors {
         return new ApiException(HttpStatus.NOT_FOUND, "MODEL_NOT_FOUND", "Model not found.");
     }
 
+    public static ApiException providerUnavailable() {
+        return new ApiException(HttpStatus.CONFLICT, "MODEL_PROVIDER_UNAVAILABLE",
+                "The model provider is disabled or missing its key.");
+    }
+
+    public static ApiException connectionTestNotSupported() {
+        return new ApiException(HttpStatus.CONFLICT, "CONNECTION_TEST_NOT_SUPPORTED",
+                "Connection tests are not supported for this provider type.");
+    }
+
     public static ApiException modelUnavailable() {
         return new ApiException(HttpStatus.CONFLICT, "MODEL_UNAVAILABLE", "The model is not available.");
     }

@@ -101,6 +101,10 @@ erDiagram
     app_user ||--o{ project_user_role : holds
     role ||--o{ project_user_role : "PROJECT"
     app_user o|--o{ app_user : disables
+    project ||--o{ incident : contains
+    app_user ||--o{ incident : "creates, investigates"
+    incident ||--|{ incident_event : records
+    app_user ||--o{ incident_event : acts
 ```
 
 ### Tables
@@ -113,12 +117,34 @@ erDiagram
 | `user_role` | `user_roles` | `(user_id, role_code)` | Assigns global roles to users. |
 | `project_user_role` | `project_user_roles` | `(project_id, user_id, role_code)` | Assigns project roles. A user belongs to a project while they hold at least one role there. |
 | `system_initialization` | `system_initializations` | `name` | Records completed one-time operations such as `BOOTSTRAP_ADMIN`. |
+| `incident` | — | `id` | Stores one incident: its project, reported details, `severity`, `status`, creator, investigator and `version`. `incident_number` is unique. |
+| `incident_event` | — | `id` | Stores the incident's history, one row per incident version. `(incident_id, version)` is unique. |
 
 Both assignment tables enforce role scope through a composite foreign key
 from `(role_code, role_scope)` to `role(code, scope)`.
 
 The primary key of `project_user_role` supports lookups by project.
 The separate index `project_user_role_user_id_idx` supports finding all projects for one user.
+
+### Incidents since V6
+
+V6 adds `incident` and `incident_event`, with `uuidv7()` keys.
+
+- An incident never moves to another project, and every query names both IDs.
+- `incident_number` is `INC-XXXX-XXXX-XXXX`, the lowest 60 bits of `id` in Crockford
+  Base32. It is unique in one database only. When a new number is taken, the backend
+  tries a new ID, at most three more times.
+- `affected_services` is a `TEXT[]` of free-text names and may be empty. `occurred_at`
+  may be null: the reporter may not know either yet.
+- Every change raises `incident.version` by one and inserts the event for that version,
+  in one transaction. The update matches the version the client read, so of two changes
+  from the same version only one is kept. The other is a `409`.
+- `incident_event` is append-only. A trigger refuses every `UPDATE` and `DELETE`. Each
+  `event_type` stores only its own fields: `CREATED` the new status `OPEN`,
+  `DETAILS_UPDATED` no status, `STATUS_CHANGED` both statuses and an optional reason.
+- `incident_project_id_created_at_idx` serves the incident list, newest first.
+- V7 adds the status `CANCELLED`, for a false alarm, a duplicate, or a report made by
+  mistake. The database refuses a cancellation event without a reason.
 
 ### Singular names since V5
 
@@ -200,7 +226,7 @@ mkdir -m 700 -p ~/incident-copilot-upgrade
    diff ~/incident-copilot-upgrade/source.txt ~/incident-copilot-upgrade/target.txt && echo "match"
    ```
 
-6. **Start the backend** only after they match. Flyway applies V4 and V5 and nothing else.
+6. **Start the backend** only after they match. Flyway applies V4 to V7 and nothing else.
 
 7. **Verify** before you write anything:
 
@@ -210,7 +236,7 @@ mkdir -m 700 -p ~/incident-copilot-upgrade
      -c "SELECT version, success FROM flyway_schema_history ORDER BY installed_rank"'
    ```
 
-   Versions 1 to 5 should all be `t`. Sign in and open a project you had before. A
+   Versions 1 to 7 should all be `t`. Sign in and open a project you had before. A
    project you create now gets a UUID v7 key, starting with a timestamp; old keys stay
    as they were. Then resume work.
 

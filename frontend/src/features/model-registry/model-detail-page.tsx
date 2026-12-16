@@ -6,7 +6,8 @@ import { AccessDenied, RequirePermission } from '@/features/access/access-denied
 import { useCurrentUser, useSession } from '@/features/session/session-context'
 import { formatTokens, modelUnavailableReasons } from './availability'
 import { fetchModel, fetchProvider, modelRegistryKeys } from './model-registry-api'
-import { AvailabilityBadge, Field, ProviderLink } from './registry-parts'
+import { ConnectionTest } from './connection-test'
+import { AvailabilityBadge, AvailabilityNote, Field, ProviderLink } from './registry-parts'
 
 export function ModelDetailPage() {
   return (
@@ -50,6 +51,7 @@ function ModelDetail({ modelId }: { modelId: string }) {
           <h2 className="min-w-0 text-xl font-semibold [overflow-wrap:anywhere]">{detail.displayName}</h2>
           <AvailabilityBadge isAvailable={detail.available} />
         </div>
+        {detail.available && <AvailabilityNote />}
         {reasons.length > 0 && (
           <ul aria-label="Why it is unavailable" className="list-disc pl-5 text-sm">
             {reasons.map((reason) => (
@@ -82,6 +84,14 @@ function ModelDetail({ modelId }: { modelId: string }) {
           <Field label="Model">{detail.enabled ? 'Enabled' : 'Disabled'}</Field>
         </dl>
       </section>
+      <ConnectionTest
+        key={detail.id}
+        providerId={detail.providerId}
+        providerName={provider.data?.name ?? detail.providerId}
+        isAvailable={provider.data?.available ?? detail.available}
+        models={[detail]}
+        modelId={detail.id}
+      />
     </div>
   )
 }

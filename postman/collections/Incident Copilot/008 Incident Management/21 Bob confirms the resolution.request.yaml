@@ -1,0 +1,30 @@
+$kind: http-request
+method: PATCH
+url: '{{baseUrl}}/api/v1/projects/{{incidentProjectId}}/incidents/{{incidentId}}/status'
+order: 21000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+body:
+  type: json
+  content: |-
+    { "status": "RESOLVED", "version": 2 }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Confirm Resolution returns 200 with RESOLVED at version 3', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.json().status).to.equal('RESOLVED');
+        pm.expect(pm.response.json().version).to.equal(3);
+      });
+
+      pm.test('The header offers Reopen and Close only', () => {
+        pm.expect(pm.response.json().actions.transitions.map((action) => action.name)).to.eql(['REOPEN', 'CLOSE']);
+        pm.expect(pm.response.json().actions.canEditDetails).to.equal(false);
+      });

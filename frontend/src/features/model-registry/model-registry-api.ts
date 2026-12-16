@@ -118,3 +118,46 @@ export function fetchModel(requester: Requester, modelId: string, signal?: Abort
 
 export const modelPath = (modelId: string) => `/admin/models/${encodeURIComponent(modelId)}`
 export const providerPath = (providerId: string) => `/admin/model-providers/${encodeURIComponent(providerId)}`
+
+export const CONNECTION_OUTCOMES = ['CONNECTED', 'TIMEOUT', 'UNREACHABLE', 'AUTHENTICATION_FAILED', 'PROVIDER_ERROR'] as const
+export type ConnectionOutcome = (typeof CONNECTION_OUTCOMES)[number]
+
+/** One connection test of a provider. The backend does not keep it. */
+export type ConnectionTestResult = {
+  providerId: string
+  outcome: ConnectionOutcome
+  checkedAt: string
+  durationMs: number
+  /** Every configured model of the provider; `listed` is null unless it connected. */
+  models: { modelId: string; listed: boolean | null }[]
+}
+
+export const decodeConnectionTest: Decoder<ConnectionTestResult> = (json) => {
+  const object = asObject(json, 'connection test')
+  const outcome = requiredString(object, 'outcome')
+  if (!(CONNECTION_OUTCOMES as readonly string[]).includes(outcome)) throw invalidResponse('outcome')
+  const durationMs = object.durationMs
+  if (typeof durationMs !== 'number' || durationMs < 0) throw invalidResponse('durationMs')
+  if (!Array.isArray(object.models)) throw invalidResponse('models')
+
+  return {
+    providerId: requiredString(object, 'providerId'),
+    outcome: outcome as ConnectionOutcome,
+    checkedAt: requiredString(object, 'checkedAt'),
+    durationMs,
+    models: object.models.map((item: unknown) => {
+      const model = asObject(item, 'model listing')
+      const listed = model.listed
+      if (listed !== null && typeof listed !== 'boolean') throw invalidResponse('listed')
+      return { modelId: requiredString(model, 'modelId'), listed }
+    }),
+  }
+}
+
+/** Asks the backend to contact the provider now. Sends no prompt. */
+export function testConnection(requester: Requester, providerId: string) {
+  return requester.request(`/api/v1/model-providers/${encodeURIComponent(providerId)}/connection-tests`, {
+    method: 'POST',
+    decode: decodeConnectionTest,
+  })
+}

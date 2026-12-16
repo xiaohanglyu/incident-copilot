@@ -63,6 +63,11 @@ public class ModelRegistry {
         return findProvider(providerId).map(ProviderView::from).orElseThrow(ModelErrors::providerNotFound);
     }
 
+    /** The provider's models, enabled or not, by ID. */
+    public List<ModelDefinition> modelsOf(String providerId) {
+        return models.stream().filter(model -> model.provider().id().equals(providerId)).toList();
+    }
+
     /** All models, enabled or not, by ID; only one provider's with {@code providerId}. */
     public PageResponse<ModelView> listModels(Map<String, String> parameters) {
         PageQuery query = PageQuery.from(parameters, Set.of(PROVIDER_FILTER));

@@ -1,0 +1,30 @@
+$kind: http-request
+method: PATCH
+url: '{{baseUrl}}/api/v1/projects/{{incidentProjectId}}/incidents/{{incidentId}}/status'
+order: 28000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+body:
+  type: json
+  content: |-
+    { "status": "CANCELLED", "version": 4, "reason": "Duplicate of an earlier report" }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Cancel returns 200 with CANCELLED at version 5', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.json().status).to.equal('CANCELLED');
+        pm.expect(pm.response.json().version).to.equal(5);
+      });
+
+      pm.test('A cancelled incident offers no action and no edit', () => {
+        pm.expect(pm.response.json().actions.transitions).to.eql([]);
+        pm.expect(pm.response.json().actions.canEditDetails).to.equal(false);
+      });

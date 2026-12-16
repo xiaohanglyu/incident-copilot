@@ -83,7 +83,8 @@ public class ProviderChatModels {
         return OpenAiChatModel.builder()
                 .options(options)
                 .observationRegistry(ObservationRegistry.NOOP)
-                .httpClientBuilderCustomizer(http -> http.interceptor(new CancelOnClose()))
+                .httpClientBuilderCustomizer(http -> http.interceptor(new HideAddressInThreadName())
+                        .interceptor(new CancelOnClose()))
                 .build();
     }
 }
