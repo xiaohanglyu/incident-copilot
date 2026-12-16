@@ -172,6 +172,7 @@ A stakeholder is a read-only user who needs visibility into specific incidents.
 
 A stakeholder can:
 
+- Ask questions in Project Chat (007).
 - View explicitly authorized incidents.
 - View incident status and impact summaries.
 - View published incident updates.
@@ -182,7 +183,7 @@ A stakeholder cannot:
 
 - Create or modify incidents.
 - Participate in investigations.
-- Interact with the AI agent.
+- Send messages in Investigation Chat or direct the investigation agent.
 - Access internal investigation conversations.
 - Access raw logs or tool execution details.
 - Approve or execute actions.
@@ -192,6 +193,7 @@ A stakeholder cannot:
 
 | Capability | On-call Engineer | Project Owner | Admin | Stakeholder |
 |---|:---:|:---:|:---:|:---:|
+| Use Project Chat | Project | Project | All | Project |
 | View authorized incidents | ✓ | ✓ | ✓ | ✓ |
 | View incident status | ✓ | ✓ | ✓ | ✓ |
 | Create incidents | ✓ | ✓ | ✓ | — |
@@ -401,7 +403,7 @@ shared stack and browser integration.
 | ID | Feature | Description | Status |
 |---|---|---|---|
 | 006 | [Model Registry](006-model-registry.md) | Load providers and models from YAML at startup. Admins can inspect availability, context windows, output limits, and tokenizers through a read-only API and UI. | Draft |
-| 007 | Model Invocation + Playground | Admins can select an available model and send a custom prompt. Use Spring AI for one stateless request with standard or streamed replies, cancellation, and timeouts. | Draft |
+| 007 | [Model Invocation + Project Chat](007-model-invocation-and-project-chat.md) | Project members, including stakeholders, can select an available model and send a custom prompt in an active project. Use Spring AI for one stateless request with standard or streamed replies, cancellation, and timeouts. | Draft |
 
 ### 7.3 Phase 2 — Incident & Conversation
 
@@ -503,10 +505,28 @@ connects it to [authentication](002-authentication.md) and
 |---|---|
 | Sign In | Start the backend OIDC flow with the configured identity provider. |
 | Project Switcher | Select an accessible project and show actions allowed in that project. |
+| Project Chat | Select an available model, send a prompt, choose a standard or streamed reply, stop generation, and inspect errors (007). |
 | Dashboard | Display relevant incidents, statuses, and available actions. |
 | Incident List | Browse and filter authorized incidents. |
 | Incident Details | Display incident information, impact, status, and timeline. |
 | Reports | Display authorized investigation reports and postmortems. |
+
+#### Project Chat (007)
+
+Check access to the active project on the server for both model selection
+and prompt submission. Follow the [003 project access rules](003-access-management.md#32-permission-matrix).
+Associate each call with the selected project ID and the authenticated user ID.
+Expose only available model IDs and display names for selection. The full
+Model Registry remains admin-only.
+
+Each request sends only the current prompt to the selected model. Show
+that the model cannot see project data or previous turns. Do not save chat
+history, create incidents, invoke tools, or start investigations.
+
+Answering questions such as “How is this project doing?” requires a later
+read-only integration with project data. Limit any retrieved context to
+records the caller can already view, including incident sharing and
+publication restrictions for stakeholders.
 
 ### 8.2 On-call Engineer Views
 
@@ -555,7 +575,6 @@ It should provide access to:
 | User Management | Manage users and role assignments. |
 | Project Management | Manage projects, ownership, and members. |
 | Model Registry | Inspect configured providers, credential status, model availability, and token limits (006). |
-| Model Playground | Select a model, edit the sample prompt or write a new one, and choose a standard or streamed reply. Stop generation or inspect errors. Each request runs independently without saving chat history, creating an incident, or invoking tools (007). |
 | Model Calls | Review individual requests, latency, token usage, and failures (011). |
 | System Configuration | Configure external integrations and system-wide operational limits (038). |
 | Usage & Cost | Review aggregate usage, estimated costs, and quotas (039). |
@@ -902,6 +921,7 @@ The MVP is considered complete when the following criteria are satisfied.
 - [ ] Protected writes without a valid CSRF token are rejected.
 - [ ] All four roles have functional role-specific interfaces.
 - [ ] Unauthorized resource access is rejected by the backend.
+- [ ] Stakeholders can use Project Chat without an incident grant.
 - [ ] Stakeholders cannot access internal investigation details.
 
 ### Incident Investigation
@@ -988,7 +1008,7 @@ The MVP is considered complete when the following criteria are satisfied.
 | 001–003 | The backend authenticates users and enforces project access. |
 | 004 | Open and navigate the responsive shell on phones and desktops without signing in or running the backend. |
 | 005 | Sign in locally through Keycloak, switch projects, and verify role-specific screens with different accounts. |
-| 006–007 | As an admin, select a configured model, send a custom prompt in the Playground, and stop a streamed reply. |
+| 006–007 | As a project member, select a model in Project Chat, send a custom prompt, and stop a streamed reply. |
 | 008–010 | As an engineer, create an incident, select a model, ask follow-up questions, and resume the conversation after a restart. |
 | 011–012 | Inspect call latency, usage, and failures. Verify that oversized requests never reach the provider. |
 | 013–014 | Continue an investigation as incident context is added and older turns are summarized. |
@@ -1005,8 +1025,11 @@ Use Vitest for component states and API handling. In 004, use Playwright
 to verify routing and responsive layouts. In 005, verify the Keycloak
 round trip, project isolation, access denials, and session expiry with
 a pending request. Test grants beyond the first page and failed grant loads.
-In 007, verify admin-only access, custom prompts, standard and streamed
+In 007, verify Project Chat access for each project role and admins.
+Deny non-members access to other projects and block chat in disabled
+projects. Verify that stakeholders can send prompts without gaining access
+to model configuration or investigations. Test standard and streamed
 replies, cancellation, timeouts, and provider errors. Confirm that a second
 request sends no previous turns. Use controlled responses so browser tests
 run without live credentials. Verify a configured provider separately by
-sending the sample prompt through the Model Playground.
+sending a prompt through Project Chat.
