@@ -3,6 +3,10 @@ import { AppShell } from '@/app/shell/app-shell'
 import type { RouteHandle } from '@/app/shell/page-title'
 import { AdminProjectsPage } from '@/features/admin-projects/admin-projects-page'
 import { HomePage } from '@/features/home/home-page'
+import { ModelDetailPage } from '@/features/model-registry/model-detail-page'
+import { ModelsPage } from '@/features/model-registry/models-page'
+import { ProviderDetailPage } from '@/features/model-registry/provider-detail-page'
+import { ProvidersPage } from '@/features/model-registry/providers-page'
 import { MembersPage } from '@/features/members/members-page'
 import { NotFoundPage } from '@/features/not-found/not-found-page'
 import { ProjectLayout } from '@/features/projects/project-layout'
@@ -40,6 +44,10 @@ export const routes: RouteObject[] = [
       { path: 'admin/users', element: <UsersPage />, handle: handle('Users') },
       { path: 'admin/users/:userId', element: <UserDetailPage />, handle: handle('User details') },
       { path: 'admin/projects', element: <AdminProjectsPage />, handle: handle('Projects') },
+      { path: 'admin/models', element: <ModelsPage />, handle: handle('Model Registry') },
+      { path: 'admin/models/:modelId', element: <ModelDetailPage />, handle: handle('Model details') },
+      { path: 'admin/model-providers', element: <ProvidersPage />, handle: handle('Model providers') },
+      { path: 'admin/model-providers/:providerId', element: <ProviderDetailPage />, handle: handle('Provider details') },
       ...fixtureRoutes,
       { path: '*', element: <NotFoundPage />, handle: handle('Page not found', true) },
     ],

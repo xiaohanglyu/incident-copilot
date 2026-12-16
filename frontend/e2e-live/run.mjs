@@ -33,6 +33,8 @@ const secrets = {
   KEYCLOAK_ADMIN_PASSWORD: secret(),
   OIDC_CLIENT_SECRET: secret(),
   KEYCLOAK_TEST_USER_PASSWORD: secret(),
+  // A key for a provider that is never contacted: the tests check it is never shown.
+  SYNTHETIC_MODEL_KEY: `sk-live-${secret()}`,
 }
 if (process.env.GITHUB_ACTIONS === 'true') {
   // Keeps the values out of the job log, should anything print them.
@@ -149,6 +151,8 @@ async function startBackend(ports) {
       AUTH_SIGN_IN_ERROR_URI: '/sign-in-error.html',
       AUTH_POST_LOGOUT_REDIRECT_URI: '{baseUrl}/signed-out.html',
       BOOTSTRAP_ADMIN_SUBJECT: ALICE_SUBJECT,
+      // Replaces the packaged, empty models.yml list for this run.
+      SPRING_APPLICATION_JSON: JSON.stringify({ 'incident-copilot': { ai: { providers: liveModelProviders() } } }),
     },
   })
   closeSync(output)
@@ -164,6 +168,40 @@ async function startBackend(ports) {
   })
 }
 
+/** Providers under .invalid never resolve: reading the registry must not contact them. */
+function liveModelProviders() {
+  const model = (id, displayName, contextWindow, maxOutputTokens, extra = {}) => ({
+    id,
+    name: 'shared-chat',
+    'display-name': displayName,
+    'context-window': contextWindow,
+    'max-output-tokens': maxOutputTokens,
+    tokenizer: 'live-tokenizer',
+    ...extra,
+  })
+  return [
+    {
+      id: 'live-primary',
+      name: 'Live Primary',
+      type: 'OPENAI_COMPATIBLE',
+      'base-url': 'https://primary.models.invalid/v1',
+      'api-key': secrets.SYNTHETIC_MODEL_KEY,
+      models: [
+        model('live-primary-chat', 'Live Primary Chat', 131072, 8192),
+        model('live-primary-retired', 'Live Primary Retired', 8192, 8192, { enabled: false }),
+      ],
+    },
+    {
+      id: 'live-unkeyed',
+      name: 'Live Unkeyed',
+      type: 'OPENAI_COMPATIBLE',
+      'base-url': 'https://unkeyed.models.invalid/v1',
+      'api-key': '',
+      models: [model('live-unkeyed-chat', 'Live Unkeyed Chat', 32768, 2048)],
+    },
+  ]
+}
+
 function runPlaywright(backendPort, resultsFile) {
   return new Promise((resolveRun) => {
     const child = spawn('npx', ['playwright', 'test', '--config', 'playwright.live.config.ts', ...process.argv.slice(2)], {
@@ -174,6 +212,7 @@ function runPlaywright(backendPort, resultsFile) {
         LIVE_BACKEND_URL: `http://127.0.0.1:${backendPort}`,
         LIVE_RESULTS_FILE: resultsFile,
         KEYCLOAK_TEST_USER_PASSWORD: secrets.KEYCLOAK_TEST_USER_PASSWORD,
+        SYNTHETIC_MODEL_KEY: secrets.SYNTHETIC_MODEL_KEY,
       },
     })
     child.once('exit', (code) => resolveRun(code ?? 1))

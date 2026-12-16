@@ -24,7 +24,7 @@ export type MockProject = {
 }
 
 const OWNER_PERMISSIONS = ['VIEW_PROJECT', 'MANAGE_PROJECT_METADATA', 'MANAGE_PROJECT_MEMBERS']
-const ADMIN_PERMISSIONS = ['MANAGE_USERS_AND_ROLES', 'MANAGE_PROJECTS', ...OWNER_PERMISSIONS]
+const ADMIN_PERMISSIONS = ['MANAGE_USERS_AND_ROLES', 'MANAGE_PROJECTS', 'MANAGE_MODEL_CONFIGURATION', ...OWNER_PERMISSIONS]
 const PROJECT_ROLES = ['PROJECT_OWNER', 'ON_CALL_ENGINEER', 'STAKEHOLDER']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -61,6 +61,25 @@ export function project(name: string, createdBy: string, overrides: Partial<Mock
   }
 }
 
+export type MockModelProvider = {
+  id: string
+  name: string
+  type: string
+  enabled: boolean
+  credentialStatus: 'NOT_REQUIRED' | 'CONFIGURED' | 'MISSING'
+}
+
+export type MockModel = {
+  id: string
+  providerId: string
+  name: string
+  displayName: string
+  contextWindow: number
+  maxOutputTokens: number
+  tokenizer: string
+  enabled: boolean
+}
+
 type Reply = { status: number; body?: unknown }
 const error = (status: number, code: string, message = code): Reply => ({ status, body: { code, message, requestId: `mock-${code}` } })
 
@@ -69,6 +88,9 @@ export class MockBackend {
   readonly projects: MockProject[] = []
   /** projectId → userId → roles */
   readonly members = new Map<string, Map<string, string[]>>()
+  /** The model registry, as models.yml would configure it. Read-only. */
+  readonly modelProviders: MockModelProvider[] = []
+  readonly models: MockModel[] = []
   currentUserId: string | null = null
   readonly logoutTokens: string[] = []
   private readonly held = new Map<string, Promise<void>>()
@@ -325,6 +347,8 @@ export class MockBackend {
       return this.page(found, search)
     }
 
+    if (path.startsWith('/api/v1/model') && method === 'GET') return this.answerRegistry(me, path, search)
+
     const userMatch = path.match(/^\/api\/v1\/users\/([^/]+)(\/roles|\/status)?$/)
     if (userMatch) {
       if (!this.isAdmin(me)) return error(403, 'FORBIDDEN')
@@ -350,5 +374,37 @@ export class MockBackend {
       }
     }
     return error(404, 'NOT_FOUND', `${method} ${path} is not mocked`)
+  }
+
+  private providerView(provider: MockModelProvider) {
+    return { ...provider, available: provider.enabled && provider.credentialStatus !== 'MISSING' }
+  }
+
+  private modelView(model: MockModel) {
+    const provider = this.modelProviders.find((candidate) => candidate.id === model.providerId)!
+    return { ...model, available: model.enabled && this.providerView(provider).available }
+  }
+
+  private answerRegistry(me: MockUser, path: string, search: URLSearchParams): Reply {
+    if (!this.isAdmin(me)) return error(403, 'FORBIDDEN')
+    const byId = <T extends { id: string }>(items: T[]) => [...items].sort((left, right) => left.id.localeCompare(right.id))
+    if (path === '/api/v1/model-providers') return this.page(byId(this.modelProviders).map((p) => this.providerView(p)), search)
+    if (path === '/api/v1/models') {
+      const providerId = search.get('providerId')
+      if (providerId === '') return error(400, 'INVALID_REQUEST')
+      const matching = byId(this.models).filter((model) => !providerId || model.providerId === providerId)
+      return this.page(matching.map((model) => this.modelView(model)), search)
+    }
+    const providerMatch = path.match(/^\/api\/v1\/model-providers\/([^/]+)$/)
+    if (providerMatch) {
+      const provider = this.modelProviders.find((candidate) => candidate.id === decodeURIComponent(providerMatch[1]!))
+      return provider ? { status: 200, body: this.providerView(provider) } : error(404, 'MODEL_PROVIDER_NOT_FOUND')
+    }
+    const modelMatch = path.match(/^\/api\/v1\/models\/([^/]+)$/)
+    if (modelMatch) {
+      const model = this.models.find((candidate) => candidate.id === decodeURIComponent(modelMatch[1]!))
+      return model ? { status: 200, body: this.modelView(model) } : error(404, 'MODEL_NOT_FOUND')
+    }
+    return error(404, 'NOT_FOUND')
   }
 }

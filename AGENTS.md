@@ -9,6 +9,8 @@
 
 ## Coding Conventions
 
+- Use blank lines to separate logical steps within methods. Keep closely related statements together.
+
 ### Backend
 
 #### Package Structure

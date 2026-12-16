@@ -4,8 +4,11 @@ spring:
 
   # Support launches from the repository root. The local profile also loads
   # the shared file when running from backend/. Environment variables take precedence.
+  # models.yml holds the model providers and models (feature 006).
   config:
-    import: optional:file:.env[.properties]
+    import:
+      - optional:file:.env[.properties]
+      - classpath:models.yml
 
   # Every value below can be overridden by the environment variable in ${...}, so the
   # same jar runs against a local Compose database or a deployed one without edits.

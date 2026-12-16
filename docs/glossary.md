@@ -15,3 +15,11 @@
 - **Service** — A software component that may be affected by an incident.
 - **Service Profile** — A project owner's description of a service, its
   dependencies, and the dashboards and signals used to assess incident impact.
+- **Model Provider** — A configured endpoint that serves models, with its
+  type and, when it needs one, a key. Admins see whether the key is there,
+  never the key itself.
+- **Model Registry** — The read-only list of model providers and models,
+  loaded from configuration when the backend starts.
+- **Model Availability** — Whether a model can be used according to its
+  configuration: it and its provider are enabled and no required key is
+  missing. It says nothing about whether the provider answers.

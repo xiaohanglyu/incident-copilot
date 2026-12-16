@@ -401,18 +401,18 @@ shared stack and browser integration.
 | ID | Feature | Description | Status |
 |---|---|---|---|
 | 006 | [Model Registry](006-model-registry.md) | Load providers and models from YAML at startup. Admins can inspect availability, context windows, output limits, and tokenizers through a read-only API and UI. | Draft |
-| 007 | Model Invocation | Use Spring AI for one stateless request to a selected model. Support standard and streamed replies, cancellation, timeouts, and an admin connection test. | Draft |
-| 008 | Model Observability | Record per-call status, latency, token usage, and errors. Link calls to OpenTelemetry traces for admin review. | Draft |
-| 009 | Token Budget | Count input tokens with the selected tokenizer, reserve output and safety margins, and reject oversized requests before contacting the provider. | Draft |
+| 007 | Model Invocation + Playground | Admins can select an available model and send a custom prompt. Use Spring AI for one stateless request with standard or streamed replies, cancellation, and timeouts. | Draft |
 
 ### 7.3 Phase 2 — Incident & Conversation
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 010 | Incident Management | Create, list, filter, inspect, and update incidents through their lifecycle. | Draft |
-| 011 | Investigation Session | Start or resume an incident-scoped investigation and select its model. | Draft |
-| 012 | Investigation Chat | Persist messages, stream replies, and restore multi-turn conversations. | Draft |
-| 013 | Context Management | Assemble instructions, incident context, and recent messages within the budget from 009. Trim history as needed. | Draft |
+| 008 | Incident Management | Create, list, filter, inspect, and update incidents through their lifecycle. | Draft |
+| 009 | Investigation Session | Start or resume an incident-scoped investigation and select its model. | Draft |
+| 010 | Investigation Chat | Let engineers send prompts in an investigation, persist messages, stream replies, and restore multi-turn conversations. | Draft |
+| 011 | Model Observability | Record per-call status, latency, token usage, and errors. Link calls to OpenTelemetry traces for admin review. | Draft |
+| 012 | Token Budget | Count input tokens with the selected tokenizer, reserve output and safety margins, and reject oversized requests before contacting the provider. | Draft |
+| 013 | Context Management | Assemble instructions, incident context, and recent messages within the budget from 012. Trim history as needed. | Draft |
 | 014 | Context Compaction | Summarize older turns while preserving key facts, decisions, and references in the working context. | Draft |
 
 ### 7.4 Phase 3 — Tool & Fault Lab
@@ -555,8 +555,8 @@ It should provide access to:
 | User Management | Manage users and role assignments. |
 | Project Management | Manage projects, ownership, and members. |
 | Model Registry | Inspect configured providers, credential status, model availability, and token limits (006). |
-| Test Connection | Send a fixed test prompt to a selected model and inspect the streamed reply or failure without creating an incident or invoking tools (007). |
-| Model Calls | Review individual requests, latency, token usage, and failures (008). |
+| Model Playground | Select a model, edit the sample prompt or write a new one, and choose a standard or streamed reply. Stop generation or inspect errors. Each request runs independently without saving chat history, creating an incident, or invoking tools (007). |
+| Model Calls | Review individual requests, latency, token usage, and failures (011). |
 | System Configuration | Configure external integrations and system-wide operational limits (038). |
 | Usage & Cost | Review aggregate usage, estimated costs, and quotas (039). |
 | Integration Management | Configure tools, MCP servers, and ticket sources. |
@@ -988,8 +988,10 @@ The MVP is considered complete when the following criteria are satisfied.
 | 001–003 | The backend authenticates users and enforces project access. |
 | 004 | Open and navigate the responsive shell on phones and desktops without signing in or running the backend. |
 | 005 | Sign in locally through Keycloak, switch projects, and verify role-specific screens with different accounts. |
-| 006–009 | Inspect configured models, test connections, inspect streamed replies and usage, and verify that oversized requests never reach the provider. |
-| 010–014 | Create an incident, resume a conversation after a restart, and continue when older turns need summarizing. |
+| 006–007 | As an admin, select a configured model, send a custom prompt in the Playground, and stop a streamed reply. |
+| 008–010 | As an engineer, create an incident, select a model, ask follow-up questions, and resume the conversation after a restart. |
+| 011–012 | Inspect call latency, usage, and failures. Verify that oversized requests never reach the provider. |
+| 013–014 | Continue an investigation as incident context is added and older turns are summarized. |
 | 015–020 | Reproduce a Fault Lab failure, inspect it through read-only tools, and reset the environment. |
 | 021–026 | Guide an agent through a failure and inspect its timeline, evidence, impact assessment, and root cause hypotheses. |
 | 027–030 | Start from a ticket and use project documents and skills during an investigation. |
@@ -1003,6 +1005,8 @@ Use Vitest for component states and API handling. In 004, use Playwright
 to verify routing and responsive layouts. In 005, verify the Keycloak
 round trip, project isolation, access denials, and session expiry with
 a pending request. Test grants beyond the first page and failed grant loads.
-Exercise successful and interrupted streams with a controlled test response
-so browser tests can run without live model credentials. Verify the configured
-provider separately through Test Connection (007).
+In 007, verify admin-only access, custom prompts, standard and streamed
+replies, cancellation, timeouts, and provider errors. Confirm that a second
+request sends no previous turns. Use controlled responses so browser tests
+run without live credentials. Verify a configured provider separately by
+sending the sample prompt through the Model Playground.

@@ -9,6 +9,7 @@ export type Permission =
   | 'VIEW_PROJECT'
   | 'MANAGE_PROJECT_METADATA'
   | 'MANAGE_PROJECT_MEMBERS'
+  | 'MANAGE_MODEL_CONFIGURATION'
 
 export type RoleGrant = { role: string; projectId: string | null }
 export type PermissionGrant = { permission: string; scope: string; projectId: string | null }

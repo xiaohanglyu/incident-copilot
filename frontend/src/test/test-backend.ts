@@ -45,7 +45,14 @@ export function ownerOf(projectId: string): Grants {
 
 export const adminGrants: Grants = {
   roles: [{ role: 'ADMIN', projectId: null }],
-  permissions: ['MANAGE_USERS_AND_ROLES', 'MANAGE_PROJECTS', 'VIEW_PROJECT', 'MANAGE_PROJECT_METADATA', 'MANAGE_PROJECT_MEMBERS'].map(
+  permissions: [
+    'MANAGE_USERS_AND_ROLES',
+    'MANAGE_PROJECTS',
+    'VIEW_PROJECT',
+    'MANAGE_PROJECT_METADATA',
+    'MANAGE_PROJECT_MEMBERS',
+    'MANAGE_MODEL_CONFIGURATION',
+  ].map(
     (permission) => ({ permission, scope: 'ALL', projectId: null }),
   ),
 }

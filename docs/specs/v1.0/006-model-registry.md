@@ -68,7 +68,7 @@ incident-copilot:
 - A provider is available when enabled and its credential status is
   `NOT_REQUIRED` or `CONFIGURED`. A model is available when both the model
   and its provider are enabled and no required key is `MISSING`.
-  Availability describes configuration only. Connection testing belongs to 007.
+  Availability describes configuration only. Admins can test a connection in the Model Playground (007).
 
 ## 4. Read-only API
 
@@ -107,10 +107,11 @@ empty, and retryable error states. Provide no editing or credential controls.
 
 ## 6. Later features
 
-007 invokes a selected model. 008 records the stable IDs and a snapshot of
-the provider, model name, limits, tokenizer, and actual usage for each call.
-009 uses the selected model's limits and tokenizer for budgeting. 011 stores
-the model ID on the investigation session. Removing a configuration must
+007 invokes a selected model from the Model Playground. 009 stores the
+model ID on the investigation session. 011 records the stable IDs and a
+snapshot of the provider, model name, limits, tokenizer, and actual usage
+for each call. 012 uses the selected model's limits and tokenizer for
+budgeting. Removing a configuration must
 preserve historical records. Never silently substitute another model.
 
 ## 7. Acceptance criteria

@@ -1,4 +1,4 @@
-import { FolderKanban, House, LayoutDashboard, Users, UsersRound, type LucideIcon } from 'lucide-react'
+import { Cpu, FolderKanban, House, LayoutDashboard, Users, UsersRound, type LucideIcon } from 'lucide-react'
 import type { Access } from '@/features/access/use-access'
 
 export type NavigationItem = { to: string; label: string; icon: LucideIcon }
@@ -23,6 +23,7 @@ export function navigationSections(access: Access | null, projectId: string | nu
   const admin: NavigationItem[] = []
   if (access.can('MANAGE_USERS_AND_ROLES')) admin.push({ to: '/admin/users', label: 'Users', icon: Users })
   if (access.can('MANAGE_PROJECTS')) admin.push({ to: '/admin/projects', label: 'Projects', icon: FolderKanban })
+  if (access.can('MANAGE_MODEL_CONFIGURATION')) admin.push({ to: '/admin/models', label: 'Model Registry', icon: Cpu })
   if (admin.length > 0) sections.push({ label: 'Administration', items: admin })
   return sections
 }

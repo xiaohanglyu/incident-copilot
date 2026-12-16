@@ -28,6 +28,6 @@ describe('navigationSections', () => {
   })
 
   it('keeps administration in its own section', () => {
-    expect(labels(ready(adminGrants), null)).toEqual(['Main: Home', 'Administration: Users, Projects'])
+    expect(labels(ready(adminGrants), null)).toEqual(['Main: Home', 'Administration: Users, Projects, Model Registry'])
   })
 })

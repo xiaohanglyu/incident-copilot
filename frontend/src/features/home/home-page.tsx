@@ -1,4 +1,4 @@
-import { FolderKanban, ShieldCheck, Users } from 'lucide-react'
+import { Cpu, FolderKanban, ShieldCheck, Users } from 'lucide-react'
 import { Link } from 'react-router'
 import { toRequestError } from '@/api/request-error'
 import { EmptyState, ErrorState, LoadingState } from '@/components/states'
@@ -36,7 +36,7 @@ export function HomePage() {
       {access.status === 'ready' && hasAnyGrant(access.grants) && (
         <>
           <YourProjects />
-          {(access.can('MANAGE_USERS_AND_ROLES') || access.can('MANAGE_PROJECTS')) && (
+          {(access.can('MANAGE_USERS_AND_ROLES') || access.can('MANAGE_PROJECTS') || access.can('MANAGE_MODEL_CONFIGURATION')) && (
             <section className="flex flex-col gap-3">
               <h3 className="flex items-center gap-2 font-semibold">
                 <ShieldCheck aria-hidden="true" className="size-4" />
@@ -45,6 +45,7 @@ export function HomePage() {
               <div className="flex flex-wrap gap-2">
                 {access.can('MANAGE_USERS_AND_ROLES') && <HomeLink to="/admin/users" icon={Users} label="Manage users" />}
                 {access.can('MANAGE_PROJECTS') && <HomeLink to="/admin/projects" icon={FolderKanban} label="Manage projects" />}
+                {access.can('MANAGE_MODEL_CONFIGURATION') && <HomeLink to="/admin/models" icon={Cpu} label="Model Registry" />}
               </div>
             </section>
           )}

@@ -1,0 +1,31 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/models?providerId={{firstProviderId}}&size=100'
+order: 15000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      // With an empty registry the filter value is empty, which the backend refuses.
+      if (!pm.variables.get('firstProviderId')) {
+        pm.test('An empty providerId returns 400 INVALID_REQUEST', () => {
+          pm.response.to.have.status(400);
+          pm.expect(pm.response.json().code).to.equal('INVALID_REQUEST');
+        });
+      } else {
+        const providerId = pm.variables.get('firstProviderId');
+        const expected = JSON.parse(pm.variables.get('modelCountByProvider'))[providerId] || 0;
+        const page = pm.response.json();
+
+        pm.test('The filter returns only that provider\'s models, counted before paging', () => {
+          pm.response.to.have.status(200);
+          pm.expect(page.totalElements).to.equal(expected);
+          page.content.forEach((model) => pm.expect(model.providerId).to.equal(providerId));
+        });
+      }

@@ -117,6 +117,9 @@ pushed to Postman Cloud.
      be the admin (see [Access management](#access-management)). Each run creates a
      project named `Postman <timestamp>` owned by Bob, in which Bob adds Alice by
      email (cases 23-28), and disables it at the end.
+   - `006 Model Registry`: 18 cases. Cases 02-09 sign in Alice and Bob. Bob is refused,
+     Alice reads providers and models. The checks pass for any `models.yml`, even an
+     empty one.
 
 The folders sign in on their own, the way a browser does: they start sign-in at the
 backend, read Keycloak's login form, post the user name and password, and follow the
@@ -164,8 +167,10 @@ take precedence.
   every profile, so nobody becomes admin until it is set. `.env.example` sets it to the
   test user `alice`. See [Access management](#access-management).
 - `KEYCLOAK_ADMIN_PASSWORD`, `KEYCLOAK_TEST_USER_PASSWORD` — used by Compose only.
-- `SPRING_PROFILES_ACTIVE=local` — turns on debug logging and full health details, sends
-  you to `/api/v1/me` after sign-in, and allows the session cookie over plain HTTP.
+- `MODEL_API_KEY_<NAME>` — model provider keys, one per provider that needs one. See
+  [Model registry](#model-registry).
+- `SPRING_PROFILES_ACTIVE=local` — turns on debug logging and full health details and
+  allows the session cookie over plain HTTP.
   Keep it off anywhere that is not your machine.
 
 Credentials never go in a committed file: they belong in the git-ignored `.env`.
@@ -281,6 +286,37 @@ Endpoints, all under `/api/v1`:
 Lists take `page` (from 0) and `size` (10 by default, at most 100). `GET /users` also
 takes `id`, `displayName`, `email`, `role`, `status`, and
 `sort=createdAt|displayName|lastLoginAt[,asc|desc]`. Writes need the CSRF token.
+
+## Model registry
+
+Model providers and their models are defined in `backend/src/main/resources/models.yml`.
+Admins see them under **Model Registry**, or through `GET /api/v1/model-providers`,
+`/api/v1/model-providers/{providerId}`, `/api/v1/models` (optionally `?providerId=`) and
+`/api/v1/models/{modelId}`. Reading the registry never contacts a provider.
+
+The packaged file has one provider, `local-llama`: a llama.cpp `llama-server` serving
+Gemma 4 26B on a machine in your network. Put its address in `.env`, so no network
+address is committed:
+
+```bash
+MODEL_BASE_URL_LOCAL_LLAMA=http://<machine-ip>:8080/v1
+```
+
+Without it the backend uses a `localhost` placeholder; the registry still lists the
+model, since it never contacts the provider. To add a provider or model, edit
+`models.yml` (the file shows an example) and restart the backend. A change to the file
+needs a rebuild, because it is packaged in the jar.
+
+- Keys never go in `models.yml`. Write `api-key: ${MODEL_API_KEY_PRIMARY:}`, list the
+  name in `.env.example`, and put the value in `.env` or the deployment's environment.
+- Leave `api-key` out for an endpoint that needs no key. Such an endpoint may use
+  `http`; an endpoint with a key must use `https`.
+- A declared key that ends up empty makes the provider and its models unavailable. The
+  backend still starts.
+- IDs must be unique and stay the same across deployments. Never reuse a retired ID.
+- Invalid entries stop the backend at startup with the setting and the reason, for
+  example `incident-copilot.ai.providers[0].models[0].max-output-tokens: must not exceed
+  context-window`. The message never shows the value.
 
 ## Database migrations
 
