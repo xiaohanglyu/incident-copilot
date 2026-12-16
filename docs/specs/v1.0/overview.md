@@ -157,7 +157,7 @@ An admin can:
 - Create projects and manage their status, owners, and members.
 - Manage resource access permissions.
 - Manage system-wide documents and skills.
-- Configure model providers and external integrations.
+- Inspect model providers and configure external integrations.
 - Configure available tools and MCP servers.
 - Manage system-wide operational policies.
 - Access incidents, investigation records, and audit logs.
@@ -207,7 +207,7 @@ A stakeholder cannot:
 | Manage documents | — | Project | All | — |
 | Manage skills | — | Project | All | — |
 | Manage tool integrations | — | — | ✓ | — |
-| Manage model configuration | — | — | ✓ | — |
+| View model configuration | — | — | ✓ | — |
 | Manage users and global roles | — | — | ✓ | — |
 | Generate postmortems | Own | Own | Own | — |
 | Review postmortems | Own | Project | All | Published |
@@ -400,7 +400,7 @@ shared stack and browser integration.
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 006 | Model Registry | Register providers and models. List their availability, context windows, output limits, and tokenizers. | Draft |
+| 006 | [Model Registry](006-model-registry.md) | Load providers and models from YAML at startup. Admins can inspect availability, context windows, output limits, and tokenizers through a read-only API and UI. | Draft |
 | 007 | Model Invocation | Use Spring AI for one stateless request to a selected model. Support standard and streamed replies, cancellation, timeouts, and an admin connection test. | Draft |
 | 008 | Model Observability | Record per-call status, latency, token usage, and errors. Link calls to OpenTelemetry traces for admin review. | Draft |
 | 009 | Token Budget | Count input tokens with the selected tokenizer, reserve output and safety margins, and reject oversized requests before contacting the provider. | Draft |
@@ -467,7 +467,7 @@ shared stack and browser integration.
 
 | ID | Feature | Description | Status |
 |---|---|---|---|
-| 038 | System Configuration | Manage providers, models, integrations, and operational limits through the admin UI. | Draft |
+| 038 | System Configuration | Manage external integrations and system-wide operational limits through the admin UI. | Draft |
 | 039 | Usage & Cost | Aggregate model usage and estimated costs and manage quotas. | Draft |
 | 040 | Audit Logging | Provide centralized review and search of sensitive operations, approvals, and administrative changes. | Draft |
 
@@ -554,10 +554,10 @@ It should provide access to:
 |---|---|
 | User Management | Manage users and role assignments. |
 | Project Management | Manage projects, ownership, and members. |
-| Model Registry | Inspect providers, models, availability, and token limits (006). |
+| Model Registry | Inspect configured providers, credential status, model availability, and token limits (006). |
 | Test Connection | Send a fixed test prompt to a selected model and inspect the streamed reply or failure without creating an incident or invoking tools (007). |
 | Model Calls | Review individual requests, latency, token usage, and failures (008). |
-| Model Configuration | Configure models and providers (038). |
+| System Configuration | Configure external integrations and system-wide operational limits (038). |
 | Usage & Cost | Review aggregate usage, estimated costs, and quotas (039). |
 | Integration Management | Configure tools, MCP servers, and ticket sources. |
 | Audit Logs | Review administrative and sensitive operations. |
@@ -988,14 +988,14 @@ The MVP is considered complete when the following criteria are satisfied.
 | 001–003 | The backend authenticates users and enforces project access. |
 | 004 | Open and navigate the responsive shell on phones and desktops without signing in or running the backend. |
 | 005 | Sign in locally through Keycloak, switch projects, and verify role-specific screens with different accounts. |
-| 006–009 | Test different models, inspect streamed replies and usage, and verify that oversized requests never reach the provider. |
+| 006–009 | Inspect configured models, test connections, inspect streamed replies and usage, and verify that oversized requests never reach the provider. |
 | 010–014 | Create an incident, resume a conversation after a restart, and continue when older turns need summarizing. |
 | 015–020 | Reproduce a Fault Lab failure, inspect it through read-only tools, and reset the environment. |
 | 021–026 | Guide an agent through a failure and inspect its timeline, evidence, impact assessment, and root cause hypotheses. |
 | 027–030 | Start from a ticket and use project documents and skills during an investigation. |
 | 031–034 | Review a proposed fix, approve it, execute it in the Fault Lab, and verify recovery. |
 | 035–037 | Generate a report, share authorized updates, and publish a postmortem. |
-| 038–040 | Configure integrations and models, review usage and costs, manage quotas, and inspect audit records. |
+| 038–040 | Configure integrations and operational limits, review usage and costs, manage quotas, and inspect audit records. |
 
 ### Browser verification
 
