@@ -3,6 +3,9 @@
 -- on the source and on the restored target before the backend starts; the two outputs
 -- must be identical. Prints only counts and hashes, no names or emails.
 --
+-- It reads the plural table names of V3, the version a 17.2 database is at during this
+-- upgrade. V5 renames them only after the backend starts on the restored copy.
+--
 --   psql -At -U <user> -d <database> < scripts/postgres-upgrade-check.sql
 
 SELECT 'users', count(*), md5(coalesce(string_agg(concat_ws('|', id, issuer, subject, status), ',' ORDER BY id), ''))

@@ -55,12 +55,12 @@ public class BootstrapAdmin {
         if (hasActiveAdmin()) {
             log.info("Bootstrap admin skipped: an active admin already exists");
         } else {
-            jdbcClient.sql("INSERT INTO user_roles (user_id, role_code) VALUES (:userId, 'ADMIN')")
+            jdbcClient.sql("INSERT INTO user_role (user_id, role_code) VALUES (:userId, 'ADMIN')")
                     .param("userId", userId)
                     .update();
             log.info("Bootstrap admin granted to user {}", userId);
         }
-        jdbcClient.sql("INSERT INTO system_initializations (name, completed_at) VALUES (:name, now())")
+        jdbcClient.sql("INSERT INTO system_initialization (name, completed_at) VALUES (:name, now())")
                 .param("name", INITIALIZATION_NAME)
                 .update();
     }
@@ -72,14 +72,14 @@ public class BootstrapAdmin {
     }
 
     private boolean isCompleted() {
-        return jdbcClient.sql("SELECT EXISTS (SELECT 1 FROM system_initializations WHERE name = :name)")
+        return jdbcClient.sql("SELECT EXISTS (SELECT 1 FROM system_initialization WHERE name = :name)")
                 .param("name", INITIALIZATION_NAME)
                 .query(Boolean.class)
                 .single();
     }
 
     private boolean isActive(UUID userId) {
-        return jdbcClient.sql("SELECT status FROM users WHERE id = :id")
+        return jdbcClient.sql("SELECT status FROM app_user WHERE id = :id")
                 .param("id", userId)
                 .query(AccountStatus.class)
                 .optional()
@@ -89,7 +89,7 @@ public class BootstrapAdmin {
 
     private boolean hasActiveAdmin() {
         return jdbcClient.sql("""
-                SELECT EXISTS (SELECT 1 FROM user_roles r JOIN users u ON u.id = r.user_id
+                SELECT EXISTS (SELECT 1 FROM user_role r JOIN app_user u ON u.id = r.user_id
                                WHERE r.role_code = 'ADMIN' AND u.status = 'ACTIVE')
                 """)
                 .query(Boolean.class)

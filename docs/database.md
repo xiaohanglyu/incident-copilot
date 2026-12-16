@@ -34,7 +34,7 @@ and Flyway applies every migration. The live Playwright suite keeps its database
 - Give business identifiers their own uniqueness constraint at the required scope.
 
 - Give a database-generated UUID key the default `uuidv7()`. PostgreSQL 18 has it built
-  in, so no extension is needed. V4 sets it on `users.id` and `projects.id`.
+  in, so no extension is needed. V4 sets it on `app_user.id` and `project.id`.
 - Never rewrite existing keys. Rows created before V4 keep their UUID v4 keys, so a
   table holds both versions. Code must accept any UUID, and never read time or order
   from one: sort by `created_at`, and use `id` only as the tie-breaker.
@@ -105,7 +105,7 @@ erDiagram
 
 ### Tables
 
-| Target table | Current table (V3) | Primary key | Purpose |
+| Table | Before V5 | Primary key | Purpose |
 |---|---|---|---|
 | `app_user` | `users` | `id` | Stores account state and session version. The OIDC pair `(issuer, subject)` identifies a user. Email can repeat. |
 | `project` | `projects` | `id` | Stores the unique project name, status, and creator. Ownership comes from role assignments. |
@@ -118,7 +118,20 @@ Both assignment tables enforce role scope through a composite foreign key
 from `(role_code, role_scope)` to `role(code, scope)`.
 
 The primary key of `project_user_role` supports lookups by project.
-The separate index on `user_id` supports finding all projects for one user.
+The separate index `project_user_role_user_id_idx` supports finding all projects for one user.
+
+### Singular names since V5
+
+V5 renamed the tables from their plural names to the ones above. Constraints and
+indexes got the new prefix too, such as `users_pkey` to `app_user_pkey`. Only names
+changed: rows, IDs, defaults and what the constraints enforce are the same, and so are
+the column names and `flyway_schema_history`.
+
+- Stop every backend that still uses the old names before a new one starts and runs V5.
+  An old backend fails on the renamed tables.
+- V5 runs in one transaction. If a table is missing or a new name is already taken,
+  nothing is renamed, the old tables stay as they were, and startup stops.
+- A SQL query you keep outside the repository must use the new names too.
 
 ## Upgrade from PostgreSQL 17.2
 
@@ -187,7 +200,7 @@ mkdir -m 700 -p ~/incident-copilot-upgrade
    diff ~/incident-copilot-upgrade/source.txt ~/incident-copilot-upgrade/target.txt && echo "match"
    ```
 
-6. **Start the backend** only after they match. Flyway applies V4 and nothing else.
+6. **Start the backend** only after they match. Flyway applies V4 and V5 and nothing else.
 
 7. **Verify** before you write anything:
 
@@ -197,7 +210,7 @@ mkdir -m 700 -p ~/incident-copilot-upgrade
      -c "SELECT version, success FROM flyway_schema_history ORDER BY installed_rank"'
    ```
 
-   Versions 1 to 4 should all be `t`. Sign in and open a project you had before. A
+   Versions 1 to 5 should all be `t`. Sign in and open a project you had before. A
    project you create now gets a UUID v7 key, starting with a timestamp; old keys stay
    as they were. Then resume work.
 
@@ -237,5 +250,7 @@ docker rm -f incident-copilot-postgres-17 && docker network rm incident-copilot-
 4. Run `mvn -f backend/pom.xml verify` with Docker available. See the [testing guide](testing.md).
 
 At startup, Flyway checks migration history in `flyway_schema_history` and applies
-pending migrations. Validation or migration failure stops startup. Automatic
-baselining of a nonempty schema without Flyway history is disabled.
+pending migrations. Validation or migration failure stops startup. If startup stops on a
+checksum mismatch, someone edited an applied migration: restore the original file from
+Git instead of changing the history. Automatic baselining of a nonempty schema without
+Flyway history is disabled.

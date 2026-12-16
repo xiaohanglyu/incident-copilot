@@ -27,21 +27,21 @@ public class ProjectRepository {
     }
 
     public Optional<ProjectView> find(UUID projectId) {
-        return jdbcClient.sql("SELECT * FROM projects WHERE id = :id")
+        return jdbcClient.sql("SELECT * FROM project WHERE id = :id")
                 .param("id", projectId)
                 .query(ProjectRepository::projectOf)
                 .optional();
     }
 
     public boolean isNameTaken(String name) {
-        return jdbcClient.sql("SELECT EXISTS (SELECT 1 FROM projects WHERE name = :name)")
+        return jdbcClient.sql("SELECT EXISTS (SELECT 1 FROM project WHERE name = :name)")
                 .param("name", name)
                 .query(Boolean.class)
                 .single();
     }
 
     public boolean isNameTakenByAnother(String name, UUID projectId) {
-        return jdbcClient.sql("SELECT EXISTS (SELECT 1 FROM projects WHERE name = :name AND id <> :id)")
+        return jdbcClient.sql("SELECT EXISTS (SELECT 1 FROM project WHERE name = :name AND id <> :id)")
                 .param("name", name)
                 .param("id", projectId)
                 .query(Boolean.class)
@@ -50,7 +50,7 @@ public class ProjectRepository {
 
     public ProjectView create(String name, String description, UUID createdBy) {
         return jdbcClient.sql("""
-                INSERT INTO projects (name, description, status, created_by, created_at, updated_at)
+                INSERT INTO project (name, description, status, created_by, created_at, updated_at)
                 VALUES (:name, :description, 'ACTIVE', :createdBy, now(), now())
                 RETURNING *
                 """)
@@ -62,7 +62,7 @@ public class ProjectRepository {
     }
 
     public void updateMetadata(UUID projectId, String name, String description) {
-        jdbcClient.sql("UPDATE projects SET name = :name, description = :description, updated_at = now() WHERE id = :id")
+        jdbcClient.sql("UPDATE project SET name = :name, description = :description, updated_at = now() WHERE id = :id")
                 .param("id", projectId)
                 .param("name", name)
                 .param("description", description)
@@ -70,7 +70,7 @@ public class ProjectRepository {
     }
 
     public void updateStatus(UUID projectId, AccountStatus status) {
-        jdbcClient.sql("UPDATE projects SET status = :status, updated_at = now() WHERE id = :id")
+        jdbcClient.sql("UPDATE project SET status = :status, updated_at = now() WHERE id = :id")
                 .param("id", projectId)
                 .param("status", status.name())
                 .update();
@@ -78,9 +78,9 @@ public class ProjectRepository {
 
     /** Every project, newest first. */
     public PageResponse<ProjectView> listAll(PageQuery page) {
-        long total = jdbcClient.sql("SELECT count(*) FROM projects").query(Long.class).single();
+        long total = jdbcClient.sql("SELECT count(*) FROM project").query(Long.class).single();
         List<ProjectView> projects = jdbcClient.sql("""
-                SELECT * FROM projects ORDER BY created_at DESC, id LIMIT :limit OFFSET :offset
+                SELECT * FROM project ORDER BY created_at DESC, id LIMIT :limit OFFSET :offset
                 """)
                 .param("limit", page.size())
                 .param("offset", page.offset())
@@ -93,13 +93,13 @@ public class ProjectRepository {
     public PageResponse<ProjectView> listActiveMemberships(UUID userId, PageQuery page) {
         String where = """
                  WHERE p.status = 'ACTIVE'
-                   AND EXISTS (SELECT 1 FROM project_user_roles r WHERE r.project_id = p.id AND r.user_id = :userId)
+                   AND EXISTS (SELECT 1 FROM project_user_role r WHERE r.project_id = p.id AND r.user_id = :userId)
                 """;
-        long total = jdbcClient.sql("SELECT count(*) FROM projects p" + where)
+        long total = jdbcClient.sql("SELECT count(*) FROM project p" + where)
                 .param("userId", userId)
                 .query(Long.class)
                 .single();
-        List<ProjectView> projects = jdbcClient.sql("SELECT p.* FROM projects p" + where
+        List<ProjectView> projects = jdbcClient.sql("SELECT p.* FROM project p" + where
                 + " ORDER BY p.created_at DESC, p.id LIMIT :limit OFFSET :offset")
                 .param("userId", userId)
                 .param("limit", page.size())
@@ -111,14 +111,14 @@ public class ProjectRepository {
 
     /** This project's members with their roles here only, by user ID. */
     public PageResponse<MemberView> listMembers(UUID projectId, PageQuery page) {
-        long total = jdbcClient.sql("SELECT count(DISTINCT user_id) FROM project_user_roles WHERE project_id = :projectId")
+        long total = jdbcClient.sql("SELECT count(DISTINCT user_id) FROM project_user_role WHERE project_id = :projectId")
                 .param("projectId", projectId)
                 .query(Long.class)
                 .single();
         List<MemberView> members = jdbcClient.sql("""
                 SELECT u.id, u.display_name, u.email, u.status,
                        string_agg(r.role_code, ',' ORDER BY r.role_code) AS roles
-                FROM project_user_roles r JOIN users u ON u.id = r.user_id
+                FROM project_user_role r JOIN app_user u ON u.id = r.user_id
                 WHERE r.project_id = :projectId
                 GROUP BY u.id, u.display_name, u.email, u.status
                 ORDER BY u.id
@@ -138,7 +138,7 @@ public class ProjectRepository {
         return jdbcClient.sql("""
                 SELECT u.id, u.display_name, u.email, u.status,
                        string_agg(r.role_code, ',' ORDER BY r.role_code) AS roles
-                FROM project_user_roles r JOIN users u ON u.id = r.user_id
+                FROM project_user_role r JOIN app_user u ON u.id = r.user_id
                 WHERE r.project_id = :projectId AND r.user_id = :userId
                 GROUP BY u.id, u.display_name, u.email, u.status
                 """)
@@ -151,7 +151,7 @@ public class ProjectRepository {
 
     public Set<Role> findMemberRoles(UUID projectId, UUID userId) {
         return Set.copyOf(jdbcClient.sql("""
-                SELECT role_code FROM project_user_roles WHERE project_id = :projectId AND user_id = :userId
+                SELECT role_code FROM project_user_role WHERE project_id = :projectId AND user_id = :userId
                 """)
                 .param("projectId", projectId)
                 .param("userId", userId)
@@ -165,7 +165,7 @@ public class ProjectRepository {
     /** Makes the member's roles in this project exactly these; repeating it changes nothing. */
     public void replaceMemberRoles(UUID projectId, UUID userId, Set<Role> roles) {
         jdbcClient.sql("""
-                DELETE FROM project_user_roles
+                DELETE FROM project_user_role
                 WHERE project_id = :projectId AND user_id = :userId AND NOT (role_code = ANY (:codes))
                 """)
                 .param("projectId", projectId)
@@ -174,7 +174,7 @@ public class ProjectRepository {
                 .update();
         for (Role role : roles) {
             jdbcClient.sql("""
-                    INSERT INTO project_user_roles (project_id, user_id, role_code) VALUES (:projectId, :userId, :code)
+                    INSERT INTO project_user_role (project_id, user_id, role_code) VALUES (:projectId, :userId, :code)
                     ON CONFLICT DO NOTHING
                     """)
                     .param("projectId", projectId)
@@ -185,7 +185,7 @@ public class ProjectRepository {
     }
 
     public void removeMember(UUID projectId, UUID userId) {
-        jdbcClient.sql("DELETE FROM project_user_roles WHERE project_id = :projectId AND user_id = :userId")
+        jdbcClient.sql("DELETE FROM project_user_role WHERE project_id = :projectId AND user_id = :userId")
                 .param("projectId", projectId)
                 .param("userId", userId)
                 .update();
@@ -193,7 +193,7 @@ public class ProjectRepository {
 
     public boolean hasActiveOwner(UUID projectId) {
         return jdbcClient.sql("""
-                SELECT EXISTS (SELECT 1 FROM project_user_roles r JOIN users u ON u.id = r.user_id
+                SELECT EXISTS (SELECT 1 FROM project_user_role r JOIN app_user u ON u.id = r.user_id
                                WHERE r.project_id = :projectId AND r.role_code = 'PROJECT_OWNER' AND u.status = 'ACTIVE')
                 """)
                 .param("projectId", projectId)
@@ -203,7 +203,7 @@ public class ProjectRepository {
 
     public boolean hasActiveOwnerOtherThan(UUID projectId, UUID userId) {
         return jdbcClient.sql("""
-                SELECT EXISTS (SELECT 1 FROM project_user_roles r JOIN users u ON u.id = r.user_id
+                SELECT EXISTS (SELECT 1 FROM project_user_role r JOIN app_user u ON u.id = r.user_id
                                WHERE r.project_id = :projectId AND r.role_code = 'PROJECT_OWNER'
                                  AND u.status = 'ACTIVE' AND u.id <> :userId)
                 """)

@@ -267,7 +267,7 @@ class AccessManagementIT {
         Actor first = signIn("Sorted");
         Actor second = signIn("Sorted");
         String sameName = "Same " + UUID.randomUUID();
-        jdbcClient.sql("UPDATE users SET display_name = :name WHERE id IN (:first, :second)")
+        jdbcClient.sql("UPDATE app_user SET display_name = :name WHERE id IN (:first, :second)")
                 .param("name", sameName).param("first", first.id()).param("second", second.id()).update();
 
         List<UUID> ascending = ids(admin.get("/api/v1/users?displayName=" + encode(sameName) + "&sort=displayName,asc"));
@@ -340,7 +340,7 @@ class AccessManagementIT {
         assertError(createProjectRequest(admin, name, List.of(disabled.id())), 409, "USER_DISABLED");
         assertError(createProjectRequest(admin, name, List.of(admin.id())), 409, "SELF_MODIFICATION_NOT_ALLOWED");
         assertError(admin.send("POST", "/api/v1/projects", "{\"name\":"), 400, "INVALID_REQUEST");
-        assertThat(jdbcClient.sql("SELECT count(*) FROM projects WHERE name = :name").param("name", name)
+        assertThat(jdbcClient.sql("SELECT count(*) FROM project WHERE name = :name").param("name", name)
                 .query(Long.class).single()).isZero();
     }
 
@@ -386,7 +386,7 @@ class AccessManagementIT {
         assertThat(memberEntry.get("displayName").asString()).isEqualTo(member.name());
         assertThat(renamed.statusCode()).isEqualTo(200);
         assertThat(json(renamed).get("description").asString()).isEqualTo("Owned by peers");
-        assertThat(jdbcClient.sql("SELECT count(*) FROM project_user_roles WHERE project_id = :p AND user_id = :u")
+        assertThat(jdbcClient.sql("SELECT count(*) FROM project_user_role WHERE project_id = :p AND user_id = :u")
                 .param("p", project).param("u", member.id()).query(Long.class).single()).isEqualTo(2);
         assertError(owner.get("/api/v1/projects/" + otherProject + "/members"), 403, "FORBIDDEN");
         assertError(owner.send("PUT", membersPath(otherProject, member.id()) + "/roles", "{\"roles\":[\"STAKEHOLDER\"]}"),
@@ -506,7 +506,7 @@ class AccessManagementIT {
 
         assertThat(statuses).containsExactlyInAnyOrder(204, 409);
         assertThat(jdbcClient.sql("""
-                SELECT count(*) FROM project_user_roles r JOIN users u ON u.id = r.user_id
+                SELECT count(*) FROM project_user_role r JOIN app_user u ON u.id = r.user_id
                 WHERE r.project_id = :p AND r.role_code = 'PROJECT_OWNER' AND u.status = 'ACTIVE'
                 """).param("p", project).query(Long.class).single()).isEqualTo(1);
     }
@@ -851,7 +851,7 @@ class AccessManagementIT {
                 signIn("Mixed").id());
         String sameName = "Mixed " + UUID.randomUUID();
         // The same name and creation time, so only the ID orders them.
-        jdbcClient.sql("UPDATE users SET display_name = :name, created_at = :at WHERE id IN (:ids)")
+        jdbcClient.sql("UPDATE app_user SET display_name = :name, created_at = :at WHERE id IN (:ids)")
                 .param("name", sameName).param("at", java.sql.Timestamp.from(Instant.now())).param("ids", users).update();
         List<UUID> byId = users.stream().sorted((a, b) -> a.toString().compareTo(b.toString())).toList();
         String filter = "/api/v1/users?displayName=" + encode(sameName);
@@ -872,7 +872,7 @@ class AccessManagementIT {
                 insertUuidV4Project("Mixed", admin.id(), owner.id(), tied),
                 createProject(admin, "Mixed", owner.id())));
         UUID older = insertUuidV4Project("Older", admin.id(), owner.id(), tied.minusSeconds(60));
-        jdbcClient.sql("UPDATE projects SET created_at = :at WHERE id IN (:ids)")
+        jdbcClient.sql("UPDATE project SET created_at = :at WHERE id IN (:ids)")
                 .param("at", java.sql.Timestamp.from(tied)).param("ids", projects).update();
         projects.sort((a, b) -> a.toString().compareTo(b.toString()));
         projects.add(older);
@@ -911,7 +911,7 @@ class AccessManagementIT {
         String suffix = UUID.randomUUID().toString();
         Identity identity = new Identity("subject-" + suffix, namePrefix + " " + suffix, "user-" + suffix + "@example.com");
         UUID id = jdbcClient.sql("""
-                INSERT INTO users (id, issuer, subject, display_name, email, created_at, updated_at, last_login_at)
+                INSERT INTO app_user (id, issuer, subject, display_name, email, created_at, updated_at, last_login_at)
                 VALUES (gen_random_uuid(), :issuer, :subject, :name, :email, now(), now(), now())
                 RETURNING id
                 """).param("issuer", provider.issuer()).param("subject", identity.subject())
@@ -928,12 +928,12 @@ class AccessManagementIT {
     /** A project whose row predates V4, with a UUID v4 key and one owner. */
     private UUID insertUuidV4Project(String namePrefix, UUID createdBy, UUID ownerId, Instant createdAt) {
         UUID projectId = jdbcClient.sql("""
-                INSERT INTO projects (id, name, status, created_by, created_at, updated_at)
+                INSERT INTO project (id, name, status, created_by, created_at, updated_at)
                 VALUES (gen_random_uuid(), :name, 'ACTIVE', :createdBy, :at, :at)
                 RETURNING id
                 """).param("name", unique(namePrefix)).param("createdBy", createdBy)
                 .param("at", java.sql.Timestamp.from(createdAt)).query(UUID.class).single();
-        jdbcClient.sql("INSERT INTO project_user_roles (project_id, user_id, role_code) VALUES (:p, :u, 'PROJECT_OWNER')")
+        jdbcClient.sql("INSERT INTO project_user_role (project_id, user_id, role_code) VALUES (:p, :u, 'PROJECT_OWNER')")
                 .param("p", projectId).param("u", ownerId).update();
         return projectId;
     }
@@ -969,19 +969,19 @@ class AccessManagementIT {
     }
 
     private String subjectOf(Actor actor) {
-        return jdbcClient.sql("SELECT subject FROM users WHERE id = :id").param("id", actor.id()).query(String.class)
+        return jdbcClient.sql("SELECT subject FROM app_user WHERE id = :id").param("id", actor.id()).query(String.class)
                 .single();
     }
 
     private Actor admin(String namePrefix) {
         Actor admin = signIn(namePrefix);
-        jdbcClient.sql("INSERT INTO user_roles (user_id, role_code) VALUES (:id, 'ADMIN')").param("id", admin.id())
+        jdbcClient.sql("INSERT INTO user_role (user_id, role_code) VALUES (:id, 'ADMIN')").param("id", admin.id())
                 .update();
         return admin;
     }
 
     private boolean isAdmin(UUID userId) {
-        return jdbcClient.sql("SELECT EXISTS (SELECT 1 FROM user_roles WHERE user_id = :id AND role_code = 'ADMIN')")
+        return jdbcClient.sql("SELECT EXISTS (SELECT 1 FROM user_role WHERE user_id = :id AND role_code = 'ADMIN')")
                 .param("id", userId).query(Boolean.class).single();
     }
 
@@ -1014,13 +1014,13 @@ class AccessManagementIT {
 
     private List<String> memberRoles(UUID projectId, UUID userId) {
         return jdbcClient.sql("""
-                SELECT role_code FROM project_user_roles WHERE project_id = :p AND user_id = :u ORDER BY role_code
+                SELECT role_code FROM project_user_role WHERE project_id = :p AND user_id = :u ORDER BY role_code
                 """).param("p", projectId).param("u", userId).query(String.class).list();
     }
 
     private List<String> assignments(UUID projectId) {
         return jdbcClient.sql("""
-                SELECT user_id || ':' || role_code FROM project_user_roles WHERE project_id = :p ORDER BY 1
+                SELECT user_id || ':' || role_code FROM project_user_role WHERE project_id = :p ORDER BY 1
                 """).param("p", projectId).query(String.class).list();
     }
 

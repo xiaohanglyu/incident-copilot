@@ -62,19 +62,62 @@ class DatabaseMigrationIT {
         List<String> versions = jdbcTemplate.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class);
 
-        assertThat(versions).containsExactly("1", "2", "3", "4");
+        assertThat(versions).containsExactly("1", "2", "3", "4", "5");
         assertThat(jdbcTemplate.queryForObject("SHOW server_version", String.class)).startsWith("18.7");
+    }
+
+    @Test
+    void namesTheSixApplicationTablesAndTheirConstraintsAndIndexesInTheSingular() {
+        List<String> tables = jdbcTemplate.queryForList("""
+                SELECT table_name FROM information_schema.tables
+                WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+                ORDER BY table_name
+                """, String.class);
+        List<String> constraintsAndIndexes = jdbcTemplate.queryForList("""
+                SELECT conname FROM pg_constraint
+                WHERE connamespace = 'public'::regnamespace AND conrelid <> 'flyway_schema_history'::regclass
+                UNION ALL
+                SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename <> 'flyway_schema_history'
+                """, String.class);
+
+        assertThat(tables).containsExactly("app_user", "project", "project_user_role", "role", "system_initialization",
+                "user_role");
+        assertThat(constraintsAndIndexes).isNotEmpty().allSatisfy(name -> assertThat(tables)
+                .anySatisfy(table -> assertThat(name).startsWith(table + "_")));
+        assertThat(constraintsAndIndexes).contains("app_user_pkey", "app_user_issuer_subject_key",
+                "project_user_role_role_code_role_scope_fkey", "user_role_role_scope_check",
+                "system_initialization_pkey", "project_user_role_user_id_idx");
+    }
+
+    @Test
+    void keepsEveryOriginalTableWhenARenameCollides() {
+        String url = freshDatabase("rename_collision_test");
+        DataSource dataSource = dataSourceFor(url);
+        Flyway.configure().dataSource(dataSource).target("4").load().migrate();
+        JdbcTemplate database = new JdbcTemplate(dataSource);
+        // The last table V5 renames, so the renames before it must be rolled back.
+        database.execute("CREATE TABLE system_initialization (taken BOOLEAN)");
+
+        startupWith(url).run(startup -> assertThat(startup).hasFailed());
+
+        for (String table : List.of("users", "projects", "roles", "user_roles", "project_user_roles",
+                "system_initializations")) {
+            assertThat(database.queryForObject("SELECT count(*) FROM " + table, Long.class)).as(table).isNotNull();
+        }
+        assertThat(database.queryForList("SELECT version FROM flyway_schema_history ORDER BY installed_rank",
+                String.class)).containsExactly("1", "2", "3", "4");
+        assertThat(database.queryForObject("SELECT count(*) FROM roles", Long.class)).isEqualTo(4);
     }
 
     @Test
     void generatesUuidV7KeysForNewUsersAndProjects() {
         UUID userId = jdbcTemplate.queryForObject("""
-                INSERT INTO users (issuer, subject, created_at, updated_at, last_login_at)
+                INSERT INTO app_user (issuer, subject, created_at, updated_at, last_login_at)
                 VALUES ('https://idp.example.com', ?, now(), now(), now())
                 RETURNING id
                 """, UUID.class, "uuid-v7-" + UUID.randomUUID());
         UUID projectId = jdbcTemplate.queryForObject("""
-                INSERT INTO projects (name, status, created_by, created_at, updated_at)
+                INSERT INTO project (name, status, created_by, created_at, updated_at)
                 VALUES (?, 'ACTIVE', ?, now(), now())
                 RETURNING id
                 """, UUID.class, "UUID v7 " + UUID.randomUUID(), userId);
@@ -84,7 +127,7 @@ class DatabaseMigrationIT {
         assertThat(jdbcTemplate.queryForObject("SELECT uuid_extract_version(?)", Integer.class, projectId)).isEqualTo(7);
         assertThat(jdbcTemplate.queryForList("""
                 SELECT column_default FROM information_schema.columns
-                WHERE table_name IN ('users', 'projects') AND column_name = 'id'
+                WHERE table_name IN ('app_user', 'project') AND column_name = 'id'
                 """, String.class)).containsExactly("uuidv7()", "uuidv7()");
     }
 

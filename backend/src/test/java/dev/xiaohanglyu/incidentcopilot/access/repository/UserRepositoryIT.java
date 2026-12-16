@@ -170,7 +170,7 @@ class UserRepositoryIT {
 
     private Map<String, Object> rowOf(UUID userId) {
         return jdbcTemplate.queryForMap(
-                "SELECT display_name, email, created_at, updated_at, last_login_at FROM users WHERE id = ?", userId);
+                "SELECT display_name, email, created_at, updated_at, last_login_at FROM app_user WHERE id = ?", userId);
     }
 
     private Instant updatedAtOf(UUID userId) {
@@ -182,7 +182,7 @@ class UserRepositoryIT {
     }
 
     private int countRowsFor(String subject) {
-        return jdbcTemplate.queryForObject("SELECT count(*) FROM users WHERE subject = ?", Integer.class, subject);
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM app_user WHERE subject = ?", Integer.class, subject);
     }
 
     private static UUID resultOf(Future<UUID> future) {

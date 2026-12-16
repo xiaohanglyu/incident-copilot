@@ -26,19 +26,19 @@ public class UserRepository {
      * sign-in can neither synchronize its profile nor record a login.
      */
     private static final String PROVISION_SQL = """
-            INSERT INTO users (issuer, subject, display_name, email, created_at, updated_at, last_login_at)
+            INSERT INTO app_user (issuer, subject, display_name, email, created_at, updated_at, last_login_at)
             VALUES (:issuer, :subject, :displayName, :email, now(), now(), now())
             ON CONFLICT (issuer, subject) DO UPDATE SET
-                display_name = COALESCE(EXCLUDED.display_name, users.display_name),
-                email = COALESCE(EXCLUDED.email, users.email),
+                display_name = COALESCE(EXCLUDED.display_name, app_user.display_name),
+                email = COALESCE(EXCLUDED.email, app_user.email),
                 updated_at = CASE
-                    WHEN COALESCE(EXCLUDED.display_name, users.display_name) IS DISTINCT FROM users.display_name
-                      OR COALESCE(EXCLUDED.email, users.email) IS DISTINCT FROM users.email
+                    WHEN COALESCE(EXCLUDED.display_name, app_user.display_name) IS DISTINCT FROM app_user.display_name
+                      OR COALESCE(EXCLUDED.email, app_user.email) IS DISTINCT FROM app_user.email
                     THEN EXCLUDED.updated_at
-                    ELSE users.updated_at
+                    ELSE app_user.updated_at
                 END,
                 last_login_at = EXCLUDED.last_login_at
-            WHERE users.status = 'ACTIVE'
+            WHERE app_user.status = 'ACTIVE'
             RETURNING id, status, session_version
             """;
 
@@ -64,7 +64,7 @@ public class UserRepository {
                 .query(ProvisionedUser.class)
                 .optional()
                 .orElseGet(() -> jdbcClient.sql("""
-                        SELECT id, status, session_version FROM users WHERE issuer = :issuer AND subject = :subject
+                        SELECT id, status, session_version FROM app_user WHERE issuer = :issuer AND subject = :subject
                         """)
                         .param("issuer", profile.issuer())
                         .param("subject", profile.subject())
@@ -74,14 +74,14 @@ public class UserRepository {
 
     /** The account's status and session version, as a protected request must check them. */
     public Optional<AccountState> findAccountState(UUID userId) {
-        return jdbcClient.sql("SELECT status, session_version FROM users WHERE id = :id")
+        return jdbcClient.sql("SELECT status, session_version FROM app_user WHERE id = :id")
                 .param("id", userId)
                 .query(AccountState.class)
                 .optional();
     }
 
     public Optional<UserProfile> findProfile(UUID userId) {
-        return jdbcClient.sql("SELECT id, display_name, email FROM users WHERE id = :id")
+        return jdbcClient.sql("SELECT id, display_name, email FROM app_user WHERE id = :id")
                 .param("id", userId)
                 .query(UserProfile.class)
                 .optional();

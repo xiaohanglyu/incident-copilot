@@ -200,7 +200,7 @@ restart.
   get `403` with `"code": "FORBIDDEN"`.
 - If Redis is down, requests that need a session get `503` with
   `"code": "AUTHENTICATION_UNAVAILABLE"`. Health still reports PostgreSQL only.
-- The first sign-in creates a local user in `users`, keyed by the token's issuer and
+- The first sign-in creates a local user in `app_user`, keyed by the token's issuer and
   subject, never by email. Later sign-ins refresh the name and email.
 
 ### Use another OIDC provider
@@ -244,7 +244,7 @@ means different users:
   new settings. Otherwise an old session keeps working under the old identity.
 - After the switch, each person gets a new local user with no roles, even with the same
   email or subject. Accounts are never linked by email or subject alone. Moving an old
-  user to the new identity is a manual, verified change to `users`.
+  user to the new identity is a manual, verified change to `app_user`.
 
 ## Access management
 

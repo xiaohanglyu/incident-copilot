@@ -72,13 +72,13 @@ class AuthenticationOutageIT {
     void grantsNoSessionWhenTheUserCannotBeProvisioned() {
         TestBrowser browser = new TestBrowser(port);
         URI callbackUri = browser.authenticateAtKeycloak(browser.startSignIn(), TEST_USERNAME, TEST_PASSWORD);
-        jdbcTemplate.execute("ALTER TABLE users RENAME TO users_unavailable");
+        jdbcTemplate.execute("ALTER TABLE app_user RENAME TO app_user_unavailable");
         try {
             HttpResponse<String> callback = browser.get(callbackUri.toString());
 
             assertThat(location(callback)).endsWith("/sign-in-error.html");
         } finally {
-            jdbcTemplate.execute("ALTER TABLE users_unavailable RENAME TO users");
+            jdbcTemplate.execute("ALTER TABLE app_user_unavailable RENAME TO app_user");
         }
         assertThat(browser.get("/api/v1/me").statusCode()).isEqualTo(401);
     }

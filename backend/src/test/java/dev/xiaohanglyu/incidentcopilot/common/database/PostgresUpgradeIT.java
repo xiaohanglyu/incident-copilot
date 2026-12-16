@@ -4,8 +4,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -112,7 +110,7 @@ class PostgresUpgradeIT {
     void captureTheMigratedDatabaseOnce() {
         // Before any test adds rows, so the comparison with the source sees only restored data.
         if (migratedBeforeAnyTest == null) {
-            migratedBeforeAnyTest = Snapshot.of(jdbcTemplate);
+            migratedBeforeAnyTest = Snapshot.afterRename(jdbcTemplate);
         }
     }
 
@@ -138,20 +136,19 @@ class PostgresUpgradeIT {
     }
 
     @Test
-    void appliesOnlyV4AndKeepsTheOriginalV1ToV3Checksums() {
+    void appliesOnlyTheNewMigrationsAndKeepsTheOriginalV1ToV3Checksums() {
         List<String> history = Snapshot.flywayHistory(jdbcTemplate);
 
         assertThat(history.subList(0, 3)).isEqualTo(sourceBeforeUpgrade.flywayHistory());
-        assertThat(history).hasSize(4);
+        assertThat(history).hasSize(5);
         assertThat(history.get(3)).startsWith("4|use uuid v7 for primary keys|").endsWith("|t");
+        assertThat(history.get(4)).startsWith("5|rename application tables to singular|").endsWith("|t");
         assertThat(flyway.migrate().migrationsExecuted).as("a restart applies nothing").isZero();
     }
 
     @Test
     void keepsEveryIdAndRelationshipThroughTheMigration() {
-        assertThat(migratedBeforeAnyTest.rowCounts()).isEqualTo(sourceBeforeUpgrade.rowCounts());
-        assertThat(migratedBeforeAnyTest.users()).isEqualTo(sourceBeforeUpgrade.users());
-        assertThat(migratedBeforeAnyTest.relationships()).isEqualTo(sourceBeforeUpgrade.relationships());
+        assertThat(migratedBeforeAnyTest.contents()).isEqualTo(sourceBeforeUpgrade.contents());
     }
 
     @Test
@@ -222,7 +219,7 @@ class PostgresUpgradeIT {
                 .run(startup -> assertThat(startup).hasFailed());
 
         JdbcTemplate sourceDatabase = new JdbcTemplate(dataSource(source));
-        assertThat(Snapshot.of(sourceDatabase)).isEqualTo(sourceBeforeUpgrade);
+        assertThat(Snapshot.beforeRename(sourceDatabase)).isEqualTo(sourceBeforeUpgrade);
         UUID written = sourceDatabase.queryForObject("""
                 INSERT INTO users (issuer, subject, created_at, updated_at, last_login_at)
                 VALUES (?, 'still-writable', now(), now(), now())
@@ -245,7 +242,7 @@ class PostgresUpgradeIT {
         DataSource sourceData = dataSource(source);
         Flyway.configure().dataSource(sourceData).locations("classpath:db/migration").target("3").load().migrate();
         seeded = seed(new JdbcTemplate(sourceData));
-        sourceBeforeUpgrade = Snapshot.of(new JdbcTemplate(sourceData));
+        sourceBeforeUpgrade = Snapshot.beforeRename(new JdbcTemplate(sourceData));
 
         // 18.7's own client exports the source and restores it into the separate 18.7 cluster.
         target.copyFileToContainer(Transferable.of(
@@ -255,7 +252,7 @@ class PostgresUpgradeIT {
                 + " -d " + DATABASE + " -f " + ARCHIVE);
         run("pg_restore", "--exit-on-error", "-h", "localhost", "-U", OWNER, "-d", DATABASE, ARCHIVE);
 
-        restoredBeforeStartup = Snapshot.of(new JdbcTemplate(dataSource(target)));
+        restoredBeforeStartup = Snapshot.beforeRename(new JdbcTemplate(dataSource(target)));
         sourceCheck = check(source);
         restoredCheck = check(target);
     }
@@ -344,37 +341,17 @@ class PostgresUpgradeIT {
         }
     }
 
-    /** What must survive the upgrade: row counts, user identities, references, and Flyway history. */
-    private record Snapshot(Map<String, Long> rowCounts, List<String> users, List<String> relationships,
-            List<String> flywayHistory) {
+    /** What must survive the upgrade: every row of every table, and the Flyway history. */
+    private record Snapshot(Map<String, List<String>> contents, List<String> flywayHistory) {
 
-        static Snapshot of(JdbcTemplate database) {
-            Map<String, Long> rowCounts = new LinkedHashMap<>();
-            for (String table : database.queryForList("""
-                    SELECT table_name FROM information_schema.tables
-                    WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
-                    ORDER BY table_name
-                    """, String.class)) {
-                rowCounts.put(table, database.queryForObject("SELECT count(*) FROM " + table, Long.class));
-            }
+        /** A database at V3, as the source is, or the target before the backend starts. */
+        static Snapshot beforeRename(JdbcTemplate database) {
+            return new Snapshot(ApplicationTables.contentsBeforeRename(database), flywayHistory(database));
+        }
 
-            List<String> users = database.queryForList("""
-                    SELECT concat_ws('|', id, issuer, subject, display_name, email, status) FROM users ORDER BY id
-                    """, String.class);
-
-            List<String> relationships = new ArrayList<>();
-            relationships.addAll(database.queryForList("""
-                    SELECT concat_ws('|', 'project', id, name, status, created_by) FROM projects ORDER BY id
-                    """, String.class));
-            relationships.addAll(database.queryForList("""
-                    SELECT concat_ws('|', 'global', user_id, role_code) FROM user_roles ORDER BY user_id, role_code
-                    """, String.class));
-            relationships.addAll(database.queryForList("""
-                    SELECT concat_ws('|', 'member', project_id, user_id, role_code) FROM project_user_roles
-                    ORDER BY project_id, user_id, role_code
-                    """, String.class));
-
-            return new Snapshot(rowCounts, users, relationships, flywayHistory(database));
+        /** The target after startup, when V4 and V5 have run. */
+        static Snapshot afterRename(JdbcTemplate database) {
+            return new Snapshot(ApplicationTables.contents(database), flywayHistory(database));
         }
 
         static List<String> flywayHistory(JdbcTemplate database) {

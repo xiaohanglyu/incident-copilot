@@ -573,7 +573,7 @@ class ProjectChatIT {
 
         UUID id = UUID.fromString(json(browser.get("/api/v1/me")).get("id").asString());
         if (isAdmin) {
-            jdbcClient.sql("INSERT INTO user_roles (user_id, role_code) VALUES (:id, 'ADMIN')").param("id", id).update();
+            jdbcClient.sql("INSERT INTO user_role (user_id, role_code) VALUES (:id, 'ADMIN')").param("id", id).update();
         }
 
         JsonNode csrf = json(browser.get("/api/v1/csrf"));

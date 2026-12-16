@@ -60,11 +60,11 @@ class BootstrapAdminIT {
 
     @BeforeEach
     void startFromAnEmptyDatabase() {
-        jdbcClient.sql("DELETE FROM project_user_roles").update();
-        jdbcClient.sql("DELETE FROM projects").update();
-        jdbcClient.sql("DELETE FROM user_roles").update();
-        jdbcClient.sql("DELETE FROM system_initializations").update();
-        jdbcClient.sql("DELETE FROM users").update();
+        jdbcClient.sql("DELETE FROM project_user_role").update();
+        jdbcClient.sql("DELETE FROM project").update();
+        jdbcClient.sql("DELETE FROM user_role").update();
+        jdbcClient.sql("DELETE FROM system_initialization").update();
+        jdbcClient.sql("DELETE FROM app_user").update();
         issuer = authenticationProperties.issuerUri().toString();
     }
 
@@ -93,7 +93,7 @@ class BootstrapAdminIT {
 
         assertThat(results.stream().map(BootstrapAdminIT::resultOf).distinct()).hasSize(1);
         assertThat(adminIds()).hasSize(1);
-        assertThat(jdbcClient.sql("SELECT count(*) FROM system_initializations").query(Long.class).single())
+        assertThat(jdbcClient.sql("SELECT count(*) FROM system_initialization").query(Long.class).single())
                 .isEqualTo(1);
     }
 
@@ -124,7 +124,7 @@ class BootstrapAdminIT {
     void neverGrantsAgainOnceARevokedAdminSignsIn() {
         UUID userId = accountSignIn.signIn(profile(issuer, BOOTSTRAP_SUBJECT, null)).id();
         // Another admin revokes it.
-        jdbcClient.sql("DELETE FROM user_roles WHERE user_id = :id").param("id", userId).update();
+        jdbcClient.sql("DELETE FROM user_role WHERE user_id = :id").param("id", userId).update();
 
         accountSignIn.signIn(profile(issuer, BOOTSTRAP_SUBJECT, null));
 
@@ -134,11 +134,11 @@ class BootstrapAdminIT {
     @Test
     void onlyRecordsCompletionWhenAnActiveAdminAlreadyExists() {
         UUID existingAdmin = accountSignIn.signIn(profile(issuer, "existing-admin", null)).id();
-        jdbcClient.sql("INSERT INTO user_roles (user_id, role_code) VALUES (:id, 'ADMIN')").param("id", existingAdmin)
+        jdbcClient.sql("INSERT INTO user_role (user_id, role_code) VALUES (:id, 'ADMIN')").param("id", existingAdmin)
                 .update();
 
         accountSignIn.signIn(profile(issuer, BOOTSTRAP_SUBJECT, null));
-        jdbcClient.sql("DELETE FROM user_roles").update();
+        jdbcClient.sql("DELETE FROM user_role").update();
         accountSignIn.signIn(profile(issuer, BOOTSTRAP_SUBJECT, null));
 
         assertThat(adminIds()).isEmpty();
@@ -149,7 +149,7 @@ class BootstrapAdminIT {
     void neverBootstrapsADisabledAccount() {
         UUID userId = accountSignIn.signIn(profile(issuer, "disabler", null)).id();
         UUID target = jdbcClient.sql("""
-                INSERT INTO users (issuer, subject, status, disabled_at, disabled_by, created_at, updated_at, last_login_at)
+                INSERT INTO app_user (issuer, subject, status, disabled_at, disabled_by, created_at, updated_at, last_login_at)
                 VALUES (:issuer, :subject, 'DISABLED', now(), :by, now(), now(), now())
                 RETURNING id
                 """).param("issuer", issuer).param("subject", BOOTSTRAP_SUBJECT).param("by", userId)
@@ -162,11 +162,11 @@ class BootstrapAdminIT {
     }
 
     private List<UUID> adminIds() {
-        return jdbcClient.sql("SELECT user_id FROM user_roles WHERE role_code = 'ADMIN'").query(UUID.class).list();
+        return jdbcClient.sql("SELECT user_id FROM user_role WHERE role_code = 'ADMIN'").query(UUID.class).list();
     }
 
     private boolean isCompleted() {
-        return jdbcClient.sql("SELECT EXISTS (SELECT 1 FROM system_initializations WHERE name = 'BOOTSTRAP_ADMIN')")
+        return jdbcClient.sql("SELECT EXISTS (SELECT 1 FROM system_initialization WHERE name = 'BOOTSTRAP_ADMIN')")
                 .query(Boolean.class).single();
     }
 

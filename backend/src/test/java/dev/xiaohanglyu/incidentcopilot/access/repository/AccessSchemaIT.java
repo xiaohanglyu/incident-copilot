@@ -21,11 +21,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * The V3 access schema: it keeps existing users, and its constraints refuse duplicate
- * assignments, unknown references, roles of the wrong scope, and invalid statuses.
+ * The access schema from V3, under the singular names V5 gave it: it keeps existing
+ * users, and its constraints refuse duplicate assignments, unknown references, roles of
+ * the wrong scope, and invalid statuses.
  *
  * <p>Runs Flyway against its own PostgreSQL, so the upgrade from V2 starts from a real
- * V2 database.
+ * V2 database, with that version's table names.
  */
 @Testcontainers
 class AccessSchemaIT {
@@ -55,17 +56,17 @@ class AccessSchemaIT {
 
         Flyway.configure().dataSource(dataSource).schemas("upgrade_from_v2").load().migrate();
 
-        Map<String, Object> user = upgrade.sql("SELECT * FROM upgrade_from_v2.users WHERE id = :id")
+        Map<String, Object> user = upgrade.sql("SELECT * FROM upgrade_from_v2.app_user WHERE id = :id")
                 .param("id", userId).query().singleRow();
         assertThat(user).containsEntry("display_name", "Existing User").containsEntry("status", "ACTIVE")
                 .containsEntry("session_version", 0L).containsEntry("disabled_at", null)
                 .containsEntry("disabled_by", null);
-        assertThat(upgrade.sql("SELECT count(*) FROM upgrade_from_v2.user_roles").query(Long.class).single()).isZero();
+        assertThat(upgrade.sql("SELECT count(*) FROM upgrade_from_v2.user_role").query(Long.class).single()).isZero();
     }
 
     @Test
     void seedsExactlyTheFourRolesWithTheirScopes() {
-        List<String> roles = jdbc.sql("SELECT code || ':' || scope FROM roles ORDER BY code").query(String.class).list();
+        List<String> roles = jdbc.sql("SELECT code || ':' || scope FROM role ORDER BY code").query(String.class).list();
 
         assertThat(roles).containsExactly("ADMIN:GLOBAL", "ON_CALL_ENGINEER:PROJECT", "PROJECT_OWNER:PROJECT",
                 "STAKEHOLDER:PROJECT");
@@ -74,9 +75,9 @@ class AccessSchemaIT {
     @Test
     void refusesADuplicateGlobalAssignment() {
         UUID userId = newUser();
-        jdbc.sql("INSERT INTO user_roles (user_id, role_code) VALUES (:id, 'ADMIN')").param("id", userId).update();
+        jdbc.sql("INSERT INTO user_role (user_id, role_code) VALUES (:id, 'ADMIN')").param("id", userId).update();
 
-        assertThatThrownBy(() -> jdbc.sql("INSERT INTO user_roles (user_id, role_code) VALUES (:id, 'ADMIN')")
+        assertThatThrownBy(() -> jdbc.sql("INSERT INTO user_role (user_id, role_code) VALUES (:id, 'ADMIN')")
                 .param("id", userId).update()).isInstanceOf(DuplicateKeyException.class);
     }
 
@@ -95,7 +96,7 @@ class AccessSchemaIT {
         UUID userId = newUser();
         UUID projectId = newProject(userId);
 
-        assertThatThrownBy(() -> jdbc.sql("INSERT INTO user_roles (user_id, role_code) VALUES (:id, 'ADMIN')")
+        assertThatThrownBy(() -> jdbc.sql("INSERT INTO user_role (user_id, role_code) VALUES (:id, 'ADMIN')")
                 .param("id", UUID.randomUUID()).update()).isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> assignInProject(UUID.randomUUID(), userId, "STAKEHOLDER"))
                 .isInstanceOf(DataIntegrityViolationException.class);
@@ -113,16 +114,16 @@ class AccessSchemaIT {
 
         assertThatThrownBy(() -> assignInProject(projectId, userId, "ADMIN"))
                 .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.sql("INSERT INTO user_roles (user_id, role_code) VALUES (:id, 'PROJECT_OWNER')")
+        assertThatThrownBy(() -> jdbc.sql("INSERT INTO user_role (user_id, role_code) VALUES (:id, 'PROJECT_OWNER')")
                 .param("id", userId).update()).isInstanceOf(DataIntegrityViolationException.class);
         // Claiming the other scope explicitly does not get around it.
         assertThatThrownBy(() -> jdbc.sql("""
-                INSERT INTO project_user_roles (project_id, user_id, role_code, role_scope)
+                INSERT INTO project_user_role (project_id, user_id, role_code, role_scope)
                 VALUES (:projectId, :userId, 'ADMIN', 'GLOBAL')
                 """).param("projectId", projectId).param("userId", userId).update())
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.sql("""
-                INSERT INTO user_roles (user_id, role_code, role_scope) VALUES (:id, 'PROJECT_OWNER', 'PROJECT')
+                INSERT INTO user_role (user_id, role_code, role_scope) VALUES (:id, 'PROJECT_OWNER', 'PROJECT')
                 """).param("id", userId).update()).isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -131,17 +132,17 @@ class AccessSchemaIT {
         UUID userId = newUser();
         UUID adminId = newUser();
 
-        assertThatThrownBy(() -> jdbc.sql("UPDATE users SET status = 'LOCKED' WHERE id = :id").param("id", userId)
+        assertThatThrownBy(() -> jdbc.sql("UPDATE app_user SET status = 'LOCKED' WHERE id = :id").param("id", userId)
                 .update()).isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.sql("UPDATE users SET status = 'DISABLED' WHERE id = :id").param("id", userId)
+        assertThatThrownBy(() -> jdbc.sql("UPDATE app_user SET status = 'DISABLED' WHERE id = :id").param("id", userId)
                 .update()).isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.sql("UPDATE users SET disabled_at = now() WHERE id = :id").param("id", userId)
+        assertThatThrownBy(() -> jdbc.sql("UPDATE app_user SET disabled_at = now() WHERE id = :id").param("id", userId)
                 .update()).isInstanceOf(DataIntegrityViolationException.class);
         assertThat(jdbc.sql("""
-                UPDATE users SET status = 'DISABLED', disabled_at = now(), disabled_by = :adminId WHERE id = :id
+                UPDATE app_user SET status = 'DISABLED', disabled_at = now(), disabled_by = :adminId WHERE id = :id
                 """).param("id", userId).param("adminId", adminId).update()).isEqualTo(1);
         UUID projectId = newProject(adminId);
-        assertThatThrownBy(() -> jdbc.sql("UPDATE projects SET status = 'ARCHIVED' WHERE id = :id")
+        assertThatThrownBy(() -> jdbc.sql("UPDATE project SET status = 'ARCHIVED' WHERE id = :id")
                 .param("id", projectId).update()).isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -159,15 +160,15 @@ class AccessSchemaIT {
 
     @Test
     void recordsAOneTimeInitializationOnlyOnce() {
-        jdbc.sql("INSERT INTO system_initializations (name, completed_at) VALUES ('ONCE', now())").update();
+        jdbc.sql("INSERT INTO system_initialization (name, completed_at) VALUES ('ONCE', now())").update();
 
-        assertThatThrownBy(() -> jdbc.sql("INSERT INTO system_initializations (name, completed_at) VALUES ('ONCE', now())")
+        assertThatThrownBy(() -> jdbc.sql("INSERT INTO system_initialization (name, completed_at) VALUES ('ONCE', now())")
                 .update()).isInstanceOf(DuplicateKeyException.class);
     }
 
     private static UUID newUser() {
         return jdbc.sql("""
-                INSERT INTO users (issuer, subject, created_at, updated_at, last_login_at)
+                INSERT INTO app_user (issuer, subject, created_at, updated_at, last_login_at)
                 VALUES ('https://idp.example.com', :subject, now(), now(), now())
                 RETURNING id
                 """).param("subject", UUID.randomUUID().toString()).query(UUID.class).single();
@@ -179,14 +180,14 @@ class AccessSchemaIT {
 
     private static UUID newProject(UUID createdBy, String name) {
         return jdbc.sql("""
-                INSERT INTO projects (name, status, created_by, created_at, updated_at)
+                INSERT INTO project (name, status, created_by, created_at, updated_at)
                 VALUES (:name, 'ACTIVE', :createdBy, now(), now())
                 RETURNING id
                 """).param("name", name).param("createdBy", createdBy).query(UUID.class).single();
     }
 
     private static void assignInProject(UUID projectId, UUID userId, String roleCode) {
-        jdbc.sql("INSERT INTO project_user_roles (project_id, user_id, role_code) VALUES (:projectId, :userId, :role)")
+        jdbc.sql("INSERT INTO project_user_role (project_id, user_id, role_code) VALUES (:projectId, :userId, :role)")
                 .param("projectId", projectId).param("userId", userId).param("role", roleCode).update();
     }
 

@@ -240,7 +240,7 @@ class ModelRegistryIT {
 
         if (isAdmin) {
             UUID id = UUID.fromString(json(browser.get("/api/v1/me")).get("id").asString());
-            jdbcClient.sql("INSERT INTO user_roles (user_id, role_code) VALUES (:id, 'ADMIN')").param("id", id).update();
+            jdbcClient.sql("INSERT INTO user_role (user_id, role_code) VALUES (:id, 'ADMIN')").param("id", id).update();
         }
 
         return browser;

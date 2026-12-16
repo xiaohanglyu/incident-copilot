@@ -27,13 +27,13 @@ public class GrantRepository {
 
     public Grants findGrants(UUID userId) {
         Set<Role> globalRoles = EnumSet.noneOf(Role.class);
-        jdbcClient.sql("SELECT role_code FROM user_roles WHERE user_id = :userId")
+        jdbcClient.sql("SELECT role_code FROM user_role WHERE user_id = :userId")
                 .param("userId", userId)
                 .query(String.class)
                 .list()
                 .forEach(code -> Role.fromCode(code).ifPresent(globalRoles::add));
         Map<UUID, Set<Role>> projectRoles = new HashMap<>();
-        jdbcClient.sql("SELECT project_id, role_code FROM project_user_roles WHERE user_id = :userId")
+        jdbcClient.sql("SELECT project_id, role_code FROM project_user_role WHERE user_id = :userId")
                 .param("userId", userId)
                 .query((row, rowNumber) -> {
                     UUID projectId = row.getObject("project_id", UUID.class);
@@ -48,9 +48,9 @@ public class GrantRepository {
     /** Global roles, plus project roles in active projects only, as discovery shows them. */
     public List<RoleAssignment> findDiscoverableRoles(UUID userId) {
         return jdbcClient.sql("""
-                SELECT role_code, NULL::uuid AS project_id FROM user_roles WHERE user_id = :userId
+                SELECT role_code, NULL::uuid AS project_id FROM user_role WHERE user_id = :userId
                 UNION
-                SELECT r.role_code, r.project_id FROM project_user_roles r JOIN projects p ON p.id = r.project_id
+                SELECT r.role_code, r.project_id FROM project_user_role r JOIN project p ON p.id = r.project_id
                 WHERE r.user_id = :userId AND p.status = 'ACTIVE'
                 """)
                 .param("userId", userId)
@@ -60,7 +60,7 @@ public class GrantRepository {
     }
 
     public Optional<AccountStatus> findProjectStatus(UUID projectId) {
-        return jdbcClient.sql("SELECT status FROM projects WHERE id = :id")
+        return jdbcClient.sql("SELECT status FROM project WHERE id = :id")
                 .param("id", projectId)
                 .query(String.class)
                 .optional()
