@@ -82,6 +82,11 @@ public class ModelRegistry {
         return findModel(modelId).map(ModelView::from).orElseThrow(ModelErrors::modelNotFound);
     }
 
+    /** The models that can be called now, by ID. Checked against the configuration only. */
+    public List<ModelDefinition> availableModels() {
+        return models.stream().filter(ModelDefinition::isAvailable).toList();
+    }
+
     public Optional<ModelProvider> findProvider(String providerId) {
         return Optional.ofNullable(providersById.get(providerId));
     }

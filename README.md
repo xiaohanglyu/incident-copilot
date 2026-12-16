@@ -120,6 +120,11 @@ pushed to Postman Cloud.
    - `006 Model Registry`: 18 cases. Cases 02-09 sign in Alice and Bob. Bob is refused,
      Alice reads providers and models. The checks pass for any `models.yml`, even an
      empty one.
+   - `007 Project Chat`: 20 cases. Cases 02-09 sign in Alice and Bob. Alice creates a
+     project owned by Bob, Bob lists its models and chats, and Alice disables it at the
+     end. Cases 16 and 17 send a real prompt to the first model listed, so start that
+     model first (for `local-llama`, the `llama-server`). With no model available they
+     are skipped.
 
 The folders sign in on their own, the way a browser does: they start sign-in at the
 backend, read Keycloak's login form, post the user name and password, and follow the
@@ -169,6 +174,8 @@ take precedence.
 - `KEYCLOAK_ADMIN_PASSWORD`, `KEYCLOAK_TEST_USER_PASSWORD` — used by Compose only.
 - `MODEL_API_KEY_<NAME>` — model provider keys, one per provider that needs one. See
   [Model registry](#model-registry).
+- `MODEL_INVOCATION_TIMEOUT` — the longest a whole model call may take, streamed or
+  not, `120s` by default. See [Project Chat](#project-chat).
 - `SPRING_PROFILES_ACTIVE=local` — turns on debug logging and full health details and
   allows the session cookie over plain HTTP.
   Keep it off anywhere that is not your machine.
@@ -317,6 +324,49 @@ needs a rebuild, because it is packaged in the jar.
 - Invalid entries stop the backend at startup with the setting and the reason, for
   example `incident-copilot.ai.providers[0].models[0].max-output-tokens: must not exceed
   context-window`. The message never shows the value.
+
+## Project Chat
+
+Any member of an active project, and any admin, can open **Project Chat** in that
+project, pick a model, and send one prompt. The reply comes back whole, or word by word
+when "Show the reply as it is written" is on. **Stop** ends it. The model sees only that
+one prompt: no project data, no incidents, no earlier messages. Nothing is saved, and
+leaving the page clears it.
+
+The API:
+
+- `GET /api/v1/projects/{projectId}/models` lists the models you can use now, as `id`
+  and `displayName`.
+- `POST /api/v1/projects/{projectId}/chat/messages` with `{"modelId": "...", "prompt":
+  "..."}`. With `Accept: application/json` (the default) it returns `{"text": "..."}`.
+  With `Accept: text/event-stream` it sends `delta` events with `{"text": "..."}`, then
+  one `done` event, or an `error` event in the usual error shape.
+
+For example, with the session and CSRF token from [Log out](#log-out):
+
+```bash
+curl -N http://localhost:8080/api/v1/projects/<project-id>/chat/messages \
+  -H 'Cookie: SESSION=<session>' -H 'X-CSRF-TOKEN: <token>' \
+  -H 'Content-Type: application/json' -H 'Accept: text/event-stream' \
+  -d '{"modelId":"local-gemma-4-26b","prompt":"Say hello"}'
+```
+
+Each call is one request to the provider: no retries and no fallback to another model.
+`MODEL_INVOCATION_TIMEOUT` covers the whole call. Errors:
+
+- `404 MODEL_NOT_FOUND`: no such model.
+- `409 MODEL_UNAVAILABLE`: the model or its provider is turned off or has no key.
+- `502 MODEL_PROVIDER_ERROR`: the provider failed or sent something unreadable.
+- `504 MODEL_TIMEOUT`: the call ran past the timeout.
+
+Once a stream has started, a failure arrives as an `error` event instead, and the text
+so far stays on screen marked "Incomplete". When the browser stops or leaves, the
+backend hangs up on the provider.
+
+Logs record the model, provider, project, user, outcome and duration of each call, never
+the prompt, the reply, a key, or the provider's error text. To keep it that way, Spring
+AI's own logging is off, and the backend refuses to start when `OPENAI_LOG` is set,
+because that variable makes the OpenAI client print every request and response.
 
 ## Database migrations
 

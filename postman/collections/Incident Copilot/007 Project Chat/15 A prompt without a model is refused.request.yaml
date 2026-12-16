@@ -1,0 +1,26 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects/{{chatProjectId}}/chat/messages'
+order: 15000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+  - key: 'Accept'
+    value: 'application/json'
+body:
+  type: json
+  content: |-
+    { "prompt": "Hello" }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('A missing modelId returns 400 INVALID_REQUEST', () => {
+        pm.response.to.have.status(400);
+        pm.expect(pm.response.json().code).to.equal('INVALID_REQUEST');
+      });

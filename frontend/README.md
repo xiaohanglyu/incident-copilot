@@ -52,8 +52,10 @@ starts its own copies of everything, so your Compose data is never touched:
 2. starts PostgreSQL, Redis and Keycloak from `../compose.live.yaml` under a new Compose
    project, on random ports, with fresh random passwords,
 3. starts the backend with the `local` profile and Vite on port 5173,
-4. runs `e2e-live/` on two phones and a desktop, as `alice`, `bob`, `carol` and `dave`,
-5. removes the containers, whether the run passed or not.
+4. starts a small test model on `127.0.0.1` (`e2e-live/test-model-provider.mjs`) for
+   Project Chat. It echoes the prompt and needs no key,
+5. runs `e2e-live/` on two phones and a desktop, as `alice`, `bob`, `carol` and `dave`,
+6. removes the containers, whether the run passed or not.
 
 You need Docker, Java 25 and Maven. Stop your own `npm run dev` first: sign-in returns
 to port 5173, so the suite needs it. Your backend and Compose can keep running.
@@ -105,6 +107,10 @@ run again only when the user asks.
 Use `listQueryOptions` for paged lists. Its query key holds the scope, filters,
 page and size, so each list has its own cache entry. After a write, invalidate
 `pathQueryKey(path)` through `useApiMutation`.
+
+`ApiClient.open` sends the same request but returns the raw `Response`, for a body
+that arrives in pieces. Project Chat uses it to read the reply stream, and
+`Session.open` adds the session's checks on top. Pass a `signal` to stop the request.
 
 ## Browser tests
 

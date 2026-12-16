@@ -2,7 +2,14 @@ import { vi } from 'vitest'
 import type { Grants } from '@/features/access/grants'
 import type { UserProfile } from '@/features/session/profile'
 
-export type TestRequest = { method: string; path: string; search: URLSearchParams; body: unknown; headers: Record<string, string> }
+export type TestRequest = {
+  method: string
+  path: string
+  search: URLSearchParams
+  body: unknown
+  headers: Record<string, string>
+  signal?: AbortSignal
+}
 type Handler = (request: TestRequest) => Response | Promise<Response>
 
 export function json(body: unknown, status = 200) {
@@ -85,11 +92,52 @@ export function testBackend({
       search: url.searchParams,
       body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
       headers: (init?.headers ?? {}) as Record<string, string>,
+      signal: init?.signal ?? undefined,
     })
   })
   const calls = (method: string, path: string) =>
     fetch.mock.calls.filter(([input, init]) => (init?.method ?? 'GET') === method && new URL(String(input), 'http://localhost').pathname === path)
   return { fetch: fetch as unknown as typeof globalThis.fetch, mock: fetch, calls }
+}
+
+/**
+ * A `text/event-stream` response the test writes as it goes. Aborting the request fails
+ * the body, as a browser does.
+ */
+export function eventStream(signal?: AbortSignal, headers: Record<string, string> = {}) {
+  let controller!: ReadableStreamDefaultController<Uint8Array>
+  let isClosed = false
+  const body = new ReadableStream<Uint8Array>({
+    start(start) {
+      controller = start
+    },
+    cancel() {
+      isClosed = true
+    },
+  })
+  signal?.addEventListener('abort', () => {
+    if (!isClosed) controller.error(new DOMException('Aborted', 'AbortError'))
+    isClosed = true
+  })
+  const encoder = new TextEncoder()
+  return {
+    response: new Response(body, {
+      headers: { 'Content-Type': 'text/event-stream;charset=UTF-8', 'X-Request-ID': 'stream-request-id', ...headers },
+    }),
+    write(text: string) {
+      if (!isClosed) controller.enqueue(encoder.encode(text))
+    },
+    writeBytes(bytes: Uint8Array) {
+      if (!isClosed) controller.enqueue(bytes)
+    },
+    close() {
+      if (!isClosed) controller.close()
+      isClosed = true
+    },
+    get isClosed() {
+      return isClosed
+    },
+  }
 }
 
 /** A promise the test resolves when it chooses, to hold a response in flight. */

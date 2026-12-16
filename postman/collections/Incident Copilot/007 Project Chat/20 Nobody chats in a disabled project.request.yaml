@@ -1,0 +1,26 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects/{{chatProjectId}}/chat/messages'
+order: 20000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+  - key: '{{adminCsrfHeader}}'
+    value: '{{adminCsrfToken}}'
+  - key: 'Accept'
+    value: 'application/json'
+body:
+  type: json
+  content: |-
+    { "modelId": "no-such-model", "prompt": "Hello" }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Even an admin gets 403 FORBIDDEN, before the model is looked up', () => {
+        pm.response.to.have.status(403);
+        pm.expect(pm.response.json().code).to.equal('FORBIDDEN');
+      });

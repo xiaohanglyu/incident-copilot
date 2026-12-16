@@ -13,19 +13,16 @@ from its module directory and start shared infrastructure from the root.
 
 ## Backend packages
 
-Under `backend/src/main/java/dev/xiaohanglyu/incidentcopilot/`, group
+Under `backend/src/main/java/dev/xiaohanglyu/incidentcopilot/`, group 
 classes by domain first and by responsibility within each domain.
 
 | Package | Contents |
 |---|---|
 | `access` | User and project administration, role assignments, and permission checks |
 | `authentication` | OIDC configuration, sign-in, session errors, and CSRF endpoints |
-| `model` | The model registry: provider and model configuration from `models.yml`, availability, and the read-only API |
+| `model` | The model registry (provider and model configuration from `models.yml`, availability, the read-only API) and model invocation: one call to one model, with a deadline, through Spring AI |
+| `chat` | Project Chat: the models a project member may use, and one prompt sent as JSON or streamed as server-sent events |
 | `common` | Shared HTTP errors in `exception`, request IDs in `filter`, and page queries and responses in `pagination` |
-
-Use `domain` for business types and `dto` for request and response records.
-Keep endpoint-specific validation in the owning domain.
-The Redis session principal retains its class name, `authentication.AuthenticatedUser`, across deployments.
 
 See the [package structure specification](specs/v1.0/001-002-backend-package-structure.md).
 

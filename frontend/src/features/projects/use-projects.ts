@@ -21,3 +21,15 @@ export function useProject(projectId: string) {
     queryFn: ({ signal }) => fetchProject(session, projectId, signal),
   })
 }
+
+/** Whether the project is known to be active. Asks only when `canView`; false until it knows. */
+export function useIsProjectActive(projectId: string | null, canView: boolean) {
+  const user = useCurrentUser()
+  const session = useSession()
+  const project = useQuery({
+    queryKey: [...projectKeys.project(user.id, projectId ?? ''), 'details'],
+    queryFn: ({ signal }) => fetchProject(session, projectId!, signal),
+    enabled: projectId !== null && canView,
+  })
+  return project.data?.status === 'ACTIVE'
+}

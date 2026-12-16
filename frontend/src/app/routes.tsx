@@ -9,6 +9,7 @@ import { ProviderDetailPage } from '@/features/model-registry/provider-detail-pa
 import { ProvidersPage } from '@/features/model-registry/providers-page'
 import { MembersPage } from '@/features/members/members-page'
 import { NotFoundPage } from '@/features/not-found/not-found-page'
+import { ProjectChatPage } from '@/features/project-chat/project-chat-page'
 import { ProjectLayout } from '@/features/projects/project-layout'
 import { ProjectOverviewPage } from '@/features/projects/project-overview-page'
 import { UserDetailPage } from '@/features/users/user-detail-page'
@@ -38,6 +39,7 @@ export const routes: RouteObject[] = [
         element: <ProjectLayout />,
         children: [
           { index: true, element: <ProjectOverviewPage />, handle: handle('Project overview') },
+          { path: 'chat', element: <ProjectChatPage />, handle: handle('Project Chat') },
           { path: 'members', element: <MembersPage />, handle: handle('Members') },
         ],
       },

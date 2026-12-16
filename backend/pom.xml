@@ -28,7 +28,22 @@
     <properties>
         <java.version>25</java.version>
         <jacoco.version>0.8.15</jacoco.version>
-        <testcontainers-keycloak.version>4.4.1</testcontainers-keycloak.version>    </properties>
+        <testcontainers-keycloak.version>4.4.1</testcontainers-keycloak.version>
+        <!-- 2.0.x is built on Spring Framework 7.0, as Boot 4.1 is; 2.1 needs Framework 7.1. -->
+        <spring-ai.version>2.0.3</spring-ai.version>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.springframework.ai</groupId>
+                <artifactId>spring-ai-bom</artifactId>
+                <version>${spring-ai.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
     <dependencies>
         <dependency>
@@ -80,6 +95,12 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-session-data-redis</artifactId>
+        </dependency>
+        <!-- Model calls (feature 007). The module, not the starter: each model's client is
+             built from models.yml, so no auto-configured client is wanted. -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-openai</artifactId>
         </dependency>
 
         <!-- Restarts the app when compiled classes change. Development only: the Boot

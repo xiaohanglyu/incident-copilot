@@ -80,7 +80,13 @@ export type MockModel = {
   enabled: boolean
 }
 
-type Reply = { status: number; body?: unknown }
+type Reply = { status: number; body?: unknown; eventStream?: string }
+
+/** How the mock answers a chat prompt: the reply text, and how a stream of it ends. */
+export type MockChatAnswer = { text: string; ending: 'done' | 'timeout' | 'interrupted' }
+
+/** A prompt as the mock received it. */
+export type MockChatRequest = { projectId: string; accept: string; body: unknown }
 const error = (status: number, code: string, message = code): Reply => ({ status, body: { code, message, requestId: `mock-${code}` } })
 
 export class MockBackend {
@@ -91,6 +97,8 @@ export class MockBackend {
   /** The model registry, as models.yml would configure it. Read-only. */
   readonly modelProviders: MockModelProvider[] = []
   readonly models: MockModel[] = []
+  chatAnswer: MockChatAnswer = { text: 'Requests are back to their usual speed.', ending: 'done' }
+  readonly chatRequests: MockChatRequest[] = []
   currentUserId: string | null = null
   readonly logoutTokens: string[] = []
   private readonly held = new Map<string, Promise<void>>()
@@ -158,11 +166,16 @@ export class MockBackend {
       body = undefined
     }
     const reply = this.answer(request.method(), url.pathname, url.searchParams, body, request.headers())
-    await route.fulfill({
-      status: reply.status,
-      headers: { 'Content-Type': 'application/json', 'X-Request-ID': `mock-${Date.now()}`, 'Cache-Control': 'no-store' },
-      body: reply.body === undefined ? '' : JSON.stringify(reply.body),
-    })
+    const contentType = reply.eventStream === undefined ? 'application/json' : 'text/event-stream;charset=UTF-8'
+    try {
+      await route.fulfill({
+        status: reply.status,
+        headers: { 'Content-Type': contentType, 'X-Request-ID': `mock-${Date.now()}`, 'Cache-Control': 'no-store' },
+        body: reply.eventStream ?? (reply.body === undefined ? '' : JSON.stringify(reply.body)),
+      })
+    } catch {
+      // The page already gave up on a held request, for example by pressing Stop.
+    }
   }
 
   private get me(): MockUser | undefined {
@@ -349,6 +362,9 @@ export class MockBackend {
 
     if (path.startsWith('/api/v1/model') && method === 'GET') return this.answerRegistry(me, path, search)
 
+    const chatMatch = path.match(/^\/api\/v1\/projects\/([^/]+)\/(models|chat\/messages)$/)
+    if (chatMatch) return this.answerChat(me, chatMatch[1]!, chatMatch[2]!, method, search, input, headers)
+
     const userMatch = path.match(/^\/api\/v1\/users\/([^/]+)(\/roles|\/status)?$/)
     if (userMatch) {
       if (!this.isAdmin(me)) return error(403, 'FORBIDDEN')
@@ -383,6 +399,51 @@ export class MockBackend {
   private modelView(model: MockModel) {
     const provider = this.modelProviders.find((candidate) => candidate.id === model.providerId)!
     return { ...model, available: model.enabled && this.providerView(provider).available }
+  }
+
+  /** Project Chat: members of an active project, and admins; the callable models only. */
+  private answerChat(
+    me: MockUser,
+    projectId: string,
+    resource: string,
+    method: string,
+    search: URLSearchParams,
+    input: Record<string, unknown>,
+    headers: Record<string, string>,
+  ): Reply {
+    const target = this.projects.find((candidate) => candidate.id === projectId)
+    const isMember = this.isAdmin(me) || this.rolesOf(projectId, me.id).length > 0
+    if (!target || target.status !== 'ACTIVE' || !isMember) return error(403, 'FORBIDDEN')
+    const callable = [...this.models]
+      .sort((left, right) => left.id.localeCompare(right.id))
+      .filter((model) => this.modelView(model).available)
+
+    if (resource === 'models' && method === 'GET') {
+      return this.page(callable.map(({ id, displayName }) => ({ id, displayName })), search)
+    }
+    if (resource !== 'chat/messages' || method !== 'POST') return error(405, 'METHOD_NOT_ALLOWED')
+
+    const accept = headers['accept'] ?? ''
+    this.chatRequests.push({ projectId, accept, body: input })
+    const { modelId, prompt } = input
+    if (typeof modelId !== 'string' || !modelId.trim() || typeof prompt !== 'string' || !prompt.trim()) {
+      return error(400, 'INVALID_REQUEST')
+    }
+    if (!this.models.some((model) => model.id === modelId)) return error(404, 'MODEL_NOT_FOUND', 'Model not found.')
+    if (!callable.some((model) => model.id === modelId)) return error(409, 'MODEL_UNAVAILABLE', 'The model is not available.')
+
+    const { text, ending } = this.chatAnswer
+    if (!accept.includes('text/event-stream')) {
+      return ending === 'timeout' ? error(504, 'MODEL_TIMEOUT', 'The model timed out.') : { status: 200, body: { text } }
+    }
+    const pieces = text.match(/\S+\s*/g) ?? []
+    const deltas = pieces.map((piece) => `event: delta\ndata: ${JSON.stringify({ text: piece })}\n\n`).join('')
+    const endings = {
+      done: 'event: done\ndata: {}\n\n',
+      timeout: `event: error\ndata: ${JSON.stringify({ code: 'MODEL_TIMEOUT', message: 'The model timed out.', requestId: 'mock-timeout' })}\n\n`,
+      interrupted: '',
+    }
+    return { status: 200, eventStream: `: keep-alive\n\n${deltas}${endings[ending]}` }
   }
 
   private answerRegistry(me: MockUser, path: string, search: URLSearchParams): Reply {

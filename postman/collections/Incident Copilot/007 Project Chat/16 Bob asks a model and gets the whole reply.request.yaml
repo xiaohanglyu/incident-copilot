@@ -1,0 +1,38 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects/{{chatProjectId}}/chat/messages'
+order: 16000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+  - key: 'Accept'
+    value: 'application/json'
+body:
+  type: json
+  content: |-
+    { "modelId": "{{chatModelId}}", "prompt": "Reply with one short sentence about request latency." }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      if (!pm.variables.get('chatModelId')) {
+        console.log('No model is available to this project: skipped.');
+        pm.execution.skipRequest();
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('The reply returns 200 (502 or 504 means the model is not running)', () => {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test('The reply has only nonempty text', () => {
+        const reply = pm.response.json();
+        pm.expect(Object.keys(reply)).to.eql(['text']);
+        pm.expect(reply.text).to.be.a('string').and.not.empty;
+      });

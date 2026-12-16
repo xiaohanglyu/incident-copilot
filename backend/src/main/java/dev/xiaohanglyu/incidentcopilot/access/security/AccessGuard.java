@@ -2,6 +2,7 @@ package dev.xiaohanglyu.incidentcopilot.access.security;
 
 import java.util.UUID;
 
+import dev.xiaohanglyu.incidentcopilot.access.domain.AccountStatus;
 import dev.xiaohanglyu.incidentcopilot.access.domain.Grants;
 import dev.xiaohanglyu.incidentcopilot.access.domain.Permission;
 import dev.xiaohanglyu.incidentcopilot.access.domain.ResourceFacts;
@@ -38,6 +39,24 @@ public class AccessGuard {
 
     public boolean hasProjectPermission(Authentication authentication, UUID projectId, String permission) {
         return isAllowed(actorId(authentication), Permission.valueOf(permission), projectId);
+    }
+
+    /**
+     * Like {@link #hasProjectPermission}, but a disabled project denies everyone, admins
+     * included. For work inside a project that only maintenance permissions guard, such
+     * as Project Chat under {@code VIEW_PROJECT}.
+     */
+    public boolean hasActiveProjectPermission(Authentication authentication, UUID projectId, String permission) {
+        UUID actorId = actorId(authentication);
+        try {
+            if (grantRepository.findProjectStatus(projectId).filter(status -> status != AccountStatus.ACTIVE)
+                    .isPresent()) {
+                return false;
+            }
+        } catch (DataAccessException exception) {
+            throw AccessErrors.authorizationUnavailable();
+        }
+        return isAllowed(actorId, Permission.valueOf(permission), projectId);
     }
 
     /** Throws unless the actor holds the permission, read again from the database. */

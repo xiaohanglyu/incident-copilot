@@ -17,6 +17,15 @@ export type RequestOptions<T> = {
   decode?: Decoder<T>
 }
 
+/** A request whose successful response the caller reads itself, such as a stream. */
+export type OpenOptions = {
+  method?: HttpMethod
+  body?: unknown
+  signal?: AbortSignal
+  /** The media type to ask for. Errors still come back as JSON. */
+  accept: string
+}
+
 const CSRF_PATH = '/api/v1/csrf'
 
 /**
@@ -33,8 +42,26 @@ export class ApiClient {
   }
 
   async request<T = void>(path: string, options: RequestOptions<T> = {}): Promise<T> {
-    const { method = 'GET', body, signal, decode } = options
-    const headers: Record<string, string> = { Accept: 'application/json' }
+    const { method, body, signal, decode } = options
+    const response = await this.open(path, { method, body, signal, accept: 'application/json' })
+    if (response.status === 204 || !decode) return undefined as T
+
+    let json: unknown
+    try {
+      json = await response.json()
+    } catch {
+      throw invalidResponse('not JSON')
+    }
+    return decode(json)
+  }
+
+  /**
+   * Sends a request the way {@link request} does and returns the successful response
+   * without reading its body. A failure still becomes a {@link RequestError}.
+   */
+  async open(path: string, options: OpenOptions): Promise<Response> {
+    const { method = 'GET', body, signal, accept } = options
+    const headers: Record<string, string> = { Accept: accept }
     if (method !== 'GET') {
       const csrf = await this.getCsrfToken()
       headers[csrf.headerName] = csrf.token
@@ -48,15 +75,7 @@ export class ApiClient {
       signal,
     })
     if (!response.ok) throw await readError(response)
-    if (response.status === 204 || !decode) return undefined as T
-
-    let json: unknown
-    try {
-      json = await response.json()
-    } catch {
-      throw invalidResponse('not JSON')
-    }
-    return decode(json)
+    return response
   }
 
   /** The current token, loaded first if there is none. For the logout form. */

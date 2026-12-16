@@ -62,7 +62,7 @@ function contextOptions(testInfo: TestInfo) {
   return { viewport, isMobile, hasTouch, deviceScaleFactor, userAgent, baseURL }
 }
 
-type Fixtures = {
+export type Fixtures = {
   /** Signs an account in, in its own browser context with this project's viewport. */
   signInAs: (account: AccountName) => Promise<Actor>
   /** Registers a step that runs after the test, also when it fails. */

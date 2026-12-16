@@ -14,7 +14,8 @@ test('an admin inspects the registry and never sees a key', async ({ signInAs },
 
   await inNavigation(page, testInfo, (navigation) => navigation.getByRole('link', { name: 'Model Registry' }).click())
   const table = page.getByRole('table', { name: 'Models' })
-  await expect(page.getByText('3 models')).toBeVisible()
+  // Three registry fixtures and live-test, the provider Project Chat calls.
+  await expect(page.getByText('4 models')).toBeVisible()
   await expect(table.getByRole('row').filter({ hasText: 'live-primary-retired' })).toContainText('The model is disabled.')
   await expect(table.getByRole('row').filter({ hasText: 'live-unkeyed-chat' })).toContainText('The provider’s key is missing.')
 

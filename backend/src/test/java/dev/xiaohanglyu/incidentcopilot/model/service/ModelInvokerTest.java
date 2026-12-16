@@ -1,0 +1,150 @@
+package dev.xiaohanglyu.incidentcopilot.model.service;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
+
+import dev.xiaohanglyu.incidentcopilot.common.exception.ApiException;
+import dev.xiaohanglyu.incidentcopilot.model.client.ProviderChatModels;
+import dev.xiaohanglyu.incidentcopilot.model.config.ModelInvocationProperties;
+import dev.xiaohanglyu.incidentcopilot.model.config.ModelProperties;
+import dev.xiaohanglyu.incidentcopilot.model.domain.CredentialStatus;
+import dev.xiaohanglyu.incidentcopilot.model.domain.ModelCall;
+import dev.xiaohanglyu.incidentcopilot.model.domain.ModelDefinition;
+import dev.xiaohanglyu.incidentcopilot.model.domain.ModelProvider;
+import dev.xiaohanglyu.incidentcopilot.model.exception.ModelErrors;
+import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.Prompt;
+import reactor.core.publisher.Flux;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class ModelInvokerTest {
+
+    private static final ModelDefinition MODEL = new ModelDefinition("primary-chat",
+            new ModelProvider("primary", "Primary", "OPENAI_COMPATIBLE", true, CredentialStatus.NOT_REQUIRED),
+            "provider-name", "Primary Chat", 8192, 512, "t", true);
+    private static final ModelCall CALL = new ModelCall(MODEL, "Explain\nthis", UUID.randomUUID(), UUID.randomUUID());
+
+    private final List<Prompt> prompts = new ArrayList<>();
+
+    @Test
+    void sendsExactlyOneUserMessageAndReturnsTheWholeReply() {
+        ModelInvoker invoker = invoker(prompt -> reply("All good.", "STOP"), prompt -> Flux.empty());
+
+        assertThat(invoker.complete(CALL)).isEqualTo("All good.");
+
+        assertThat(prompts).hasSize(1);
+        List<Message> messages = prompts.getFirst().getInstructions();
+        assertThat(messages).hasSize(1);
+        assertThat(messages.getFirst()).isInstanceOf(UserMessage.class);
+        assertThat(messages.getFirst().getText()).isEqualTo("Explain\nthis");
+    }
+
+    @Test
+    void treatsAReplyWithoutAResultAsAProviderError() {
+        ModelInvoker invoker = invoker(prompt -> new ChatResponse(List.of()), prompt -> Flux.empty());
+
+        assertFails(() -> invoker.complete(CALL), ModelErrors.MODEL_PROVIDER_ERROR);
+    }
+
+    @Test
+    void translatesAFailedCall() {
+        ModelInvoker invoker = invoker(prompt -> {
+            throw new IllegalStateException("provider detail");
+        }, prompt -> Flux.empty());
+
+        assertFails(() -> invoker.complete(CALL), ModelErrors.MODEL_PROVIDER_ERROR);
+    }
+
+    @Test
+    void streamsTheNonEmptyPiecesInOrder() {
+        ModelInvoker invoker = invoker(prompt -> reply("", "STOP"), prompt -> Flux.just(reply("Requests ", null),
+                reply("", null), reply("are back.", null), reply("", "STOP")));
+
+        assertThat(invoker.stream(CALL).collectList().block()).containsExactly("Requests ", "are back.");
+    }
+
+    @Test
+    void failsAStreamThatEndsWithoutAFinishReason() {
+        ModelInvoker invoker = invoker(prompt -> reply("", "STOP"), prompt -> Flux.just(reply("Cut ", null)));
+        List<String> pieces = new ArrayList<>();
+
+        assertFails(() -> invoker.stream(CALL).doOnNext(pieces::add).blockLast(), ModelErrors.MODEL_PROVIDER_ERROR);
+        assertThat(pieces).containsExactly("Cut ");
+    }
+
+    @Test
+    void endsAStreamPastItsDeadlineAndCancelsTheProviderStream() {
+        AtomicBoolean isCancelled = new AtomicBoolean();
+        ModelInvoker invoker = invoker(Duration.ofMillis(300), prompt -> reply("", "STOP"),
+                prompt -> Flux.interval(Duration.ofMillis(100)).map(tick -> reply("tick ", null))
+                        .doOnCancel(() -> isCancelled.set(true)));
+        List<String> pieces = new ArrayList<>();
+
+        assertFails(() -> invoker.stream(CALL).doOnNext(pieces::add).blockLast(), ModelErrors.MODEL_TIMEOUT);
+        assertThat(pieces).as("pieces kept arriving, but the deadline covers the whole stream").hasSizeBetween(1, 3);
+        assertThat(isCancelled).isTrue();
+    }
+
+    @Test
+    void cancelsTheProviderStreamWhenTheCallerCancels() {
+        AtomicBoolean isCancelled = new AtomicBoolean();
+        ModelInvoker invoker = invoker(prompt -> reply("", "STOP"),
+                prompt -> Flux.concat(Flux.just(reply("First", null)), Flux.<ChatResponse>never())
+                        .doOnCancel(() -> isCancelled.set(true)));
+
+        assertThat(invoker.stream(CALL).blockFirst()).isEqualTo("First");
+        assertThat(isCancelled).isTrue();
+    }
+
+    private ModelInvoker invoker(Function<Prompt, ChatResponse> call, Function<Prompt, Flux<ChatResponse>> stream) {
+        return invoker(Duration.ofSeconds(5), call, stream);
+    }
+
+    private ModelInvoker invoker(Duration timeout, Function<Prompt, ChatResponse> call,
+            Function<Prompt, Flux<ChatResponse>> stream) {
+        ModelInvocationProperties invocation = new ModelInvocationProperties(timeout);
+        ChatModel chatModel = new ChatModel() {
+            @Override
+            public ChatResponse call(Prompt prompt) {
+                prompts.add(prompt);
+                return call.apply(prompt);
+            }
+
+            @Override
+            public Flux<ChatResponse> stream(Prompt prompt) {
+                prompts.add(prompt);
+                return stream.apply(prompt);
+            }
+        };
+        ProviderChatModels providerChatModels = new ProviderChatModels(new ModelProperties(List.of()), invocation) {
+            @Override
+            public ChatModel chatModelFor(ModelDefinition model) {
+                return chatModel;
+            }
+        };
+        return new ModelInvoker(providerChatModels, invocation);
+    }
+
+    private static ChatResponse reply(String text, String finishReason) {
+        ChatGenerationMetadata metadata = ChatGenerationMetadata.builder().finishReason(finishReason).build();
+        return new ChatResponse(List.of(new Generation(new AssistantMessage(text), metadata)));
+    }
+
+    private static void assertFails(Runnable action, String code) {
+        assertThatThrownBy(action::run).isInstanceOfSatisfying(ApiException.class,
+                exception -> assertThat(exception.code()).isEqualTo(code));
+    }
+}

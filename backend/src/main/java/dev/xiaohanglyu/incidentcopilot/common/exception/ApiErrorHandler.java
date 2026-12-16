@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
@@ -27,6 +28,9 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * already chooses for framework failures, such as 404 and 405, while replacing their
  * bodies with the one error shape. Anything the framework does not recognise becomes a
  * 500 whose detail stays in the logs.
+ *
+ * <p>Every error names its content type, so it is written as JSON even when the request
+ * accepted only something else, such as a chat stream's {@code text/event-stream}.
  */
 @RestControllerAdvice
 public class ApiErrorHandler extends ResponseEntityExceptionHandler {
@@ -47,13 +51,14 @@ public class ApiErrorHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ApiError> handleAuthenticationException(AuthenticationException exception) {
         ApiError error = ApiError.of(UNAUTHENTICATED, UNAUTHENTICATED_MESSAGE);
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(error);
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).contentType(MediaType.APPLICATION_JSON).body(error);
     }
 
     /** A failure that already names its status and code. */
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiError> handleApiException(ApiException exception) {
-        return ResponseEntity.status(exception.status()).body(ApiError.of(exception.code(), exception.getMessage()));
+        return ResponseEntity.status(exception.status()).contentType(MediaType.APPLICATION_JSON)
+                .body(ApiError.of(exception.code(), exception.getMessage()));
     }
 
     /**
@@ -62,7 +67,8 @@ public class ApiErrorHandler extends ResponseEntityExceptionHandler {
      */
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ApiError> handleAccessDeniedException(AccessDeniedException exception) {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiError.of(FORBIDDEN, FORBIDDEN_MESSAGE));
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).contentType(MediaType.APPLICATION_JSON)
+                .body(ApiError.of(FORBIDDEN, FORBIDDEN_MESSAGE));
     }
 
     /** Last resort for exceptions no other handler claims. */
@@ -71,7 +77,8 @@ public class ApiErrorHandler extends ResponseEntityExceptionHandler {
         // The MDC puts the request id on this entry, which is what links it to the response.
         log.error("Unhandled exception", exception);
         ApiError error = ApiError.of(INTERNAL_ERROR, "An unexpected error occurred.");
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(error);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).contentType(MediaType.APPLICATION_JSON)
+                .body(error);
     }
 
     /** A request body that failed bean validation. */
@@ -115,7 +122,10 @@ public class ApiErrorHandler extends ResponseEntityExceptionHandler {
     protected ResponseEntity<Object> handleExceptionInternal(Exception exception, Object body, HttpHeaders headers,
             HttpStatusCode statusCode, WebRequest request) {
         Object errorBody = body instanceof ApiError ? body : genericError(statusCode);
-        return super.handleExceptionInternal(exception, errorBody, headers, statusCode, request);
+        HttpHeaders jsonHeaders = new HttpHeaders();
+        jsonHeaders.putAll(headers);
+        jsonHeaders.setContentType(MediaType.APPLICATION_JSON);
+        return super.handleExceptionInternal(exception, errorBody, jsonHeaders, statusCode, request);
     }
 
     private static ApiError validationFailed(List<ApiError.FieldError> fieldErrors) {

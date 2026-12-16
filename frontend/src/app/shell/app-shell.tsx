@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { useAccess } from '@/features/access/use-access'
 import { ProjectSwitcher } from '@/features/projects/project-switcher'
+import { useIsProjectActive } from '@/features/projects/use-projects'
 import { AccountPanel } from '@/features/session/account-panel'
 import { useSessionState } from '@/features/session/session-context'
 import { SessionGate } from '@/features/session/session-gate'
@@ -72,10 +73,11 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 function SignedInNavigation({ onNavigate }: { onNavigate?: () => void }) {
   const access = useAccess()
   const projectId = useMatch('/projects/:projectId/*')?.params.projectId ?? null
+  const isProjectActive = useIsProjectActive(projectId, projectId !== null && access.can('VIEW_PROJECT', projectId))
   return (
     <>
       <ProjectSwitcher onSwitch={onNavigate} />
-      <Navigation sections={navigationSections(access, projectId)} onNavigate={onNavigate} />
+      <Navigation sections={navigationSections(access, projectId, isProjectActive)} onNavigate={onNavigate} />
     </>
   )
 }

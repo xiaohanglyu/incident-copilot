@@ -13,6 +13,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { startTestModelProvider } from './test-model-provider.mjs'
 
 const FRONTEND = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const ROOT = resolve(FRONTEND, '..')
@@ -44,6 +45,7 @@ if (process.env.GITHUB_ACTIONS === 'true') {
 const project = `incident-copilot-live-${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`
 const workDir = mkdtempSync(join(tmpdir(), 'incident-copilot-live-'))
 let backendProcess = null
+let modelProvider = null
 let composeStarted = false
 let isCleaningUp = false
 
@@ -152,7 +154,7 @@ async function startBackend(ports) {
       AUTH_POST_LOGOUT_REDIRECT_URI: '{baseUrl}/signed-out.html',
       BOOTSTRAP_ADMIN_SUBJECT: ALICE_SUBJECT,
       // Replaces the packaged, empty models.yml list for this run.
-      SPRING_APPLICATION_JSON: JSON.stringify({ 'incident-copilot': { ai: { providers: liveModelProviders() } } }),
+      SPRING_APPLICATION_JSON: JSON.stringify({ 'incident-copilot': { ai: { providers: liveModelProviders(modelProvider.url) } } }),
     },
   })
   closeSync(output)
@@ -168,8 +170,11 @@ async function startBackend(ports) {
   })
 }
 
-/** Providers under .invalid never resolve: reading the registry must not contact them. */
-function liveModelProviders() {
+/**
+ * Providers under .invalid never resolve: reading the registry must not contact them.
+ * live-test is the local test provider, which Project Chat calls.
+ */
+function liveModelProviders(testProviderUrl) {
   const model = (id, displayName, contextWindow, maxOutputTokens, extra = {}) => ({
     id,
     name: 'shared-chat',
@@ -199,10 +204,17 @@ function liveModelProviders() {
       'api-key': '',
       models: [model('live-unkeyed-chat', 'Live Unkeyed Chat', 32768, 2048)],
     },
+    {
+      id: 'live-test',
+      name: 'Live Test Provider',
+      type: 'OPENAI_COMPATIBLE',
+      'base-url': `${testProviderUrl}/v1`,
+      models: [model('live-test-chat', 'Live Test Chat', 8192, 1024, { name: 'live-test-model' })],
+    },
   ]
 }
 
-function runPlaywright(backendPort, resultsFile) {
+function runPlaywright(backendPort, resultsFile, modelProviderUrl) {
   return new Promise((resolveRun) => {
     const child = spawn('npx', ['playwright', 'test', '--config', 'playwright.live.config.ts', ...process.argv.slice(2)], {
       cwd: FRONTEND,
@@ -213,6 +225,7 @@ function runPlaywright(backendPort, resultsFile) {
         LIVE_RESULTS_FILE: resultsFile,
         KEYCLOAK_TEST_USER_PASSWORD: secrets.KEYCLOAK_TEST_USER_PASSWORD,
         SYNTHETIC_MODEL_KEY: secrets.SYNTHETIC_MODEL_KEY,
+        LIVE_MODEL_PROVIDER_URL: modelProviderUrl,
       },
     })
     child.once('exit', (code) => resolveRun(code ?? 1))
@@ -246,6 +259,7 @@ async function cleanUp(hasFailed) {
   if (isCleaningUp) return
   isCleaningUp = true
   await stopBackend()
+  await modelProvider?.close()
   if (composeStarted) {
     log(`Removing Compose project ${project}.`)
     spawnSync('docker', ['compose', '--project-name', project, '--file', COMPOSE_FILE, 'down', '--volumes', '--remove-orphans', '--timeout', '5'], {
@@ -293,11 +307,14 @@ async function main() {
     return response.ok
   })
 
+  log('Starting the test model provider.')
+  modelProvider = await startTestModelProvider()
+
   log('Starting the backend.')
   await startBackend(ports)
 
   const resultsFile = join(workDir, 'results.json')
-  const exitCode = await runPlaywright(ports.backend, resultsFile)
+  const exitCode = await runPlaywright(ports.backend, resultsFile, modelProvider.url)
   checkResults(exitCode, resultsFile)
 }
 

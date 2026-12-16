@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import type { ApiClient, RequestOptions, Requester } from '@/api/api-client'
+import type { ApiClient, OpenOptions, RequestOptions, Requester } from '@/api/api-client'
 import type { CsrfToken } from '@/api/csrf'
 import { RequestError, toRequestError } from '@/api/request-error'
 import { decodeUserProfile, type UserProfile } from './profile'
@@ -74,6 +74,15 @@ export class Session implements Requester {
   }
 
   /**
+   * Like {@link request}, but returns the response for the caller to read, such as a
+   * stream. Ending the session aborts the response's body too.
+   */
+  open(path: string, options: OpenOptions): Promise<Response> {
+    const generation = this.generation
+    return this.guard(generation, (signal) => this.apiClient.open(path, { ...options, signal }), options.signal)
+  }
+
+  /**
    * Ends the session here, then posts the logout form. Without a CSRF token nothing
    * happens and the error says so, so the user can try again.
    */
@@ -85,11 +94,16 @@ export class Session implements Requester {
     this.submitLogout(csrf)
   }
 
-  private async send<T>(path: string, options: RequestOptions<T>, generation: number): Promise<T> {
+  private send<T>(path: string, options: RequestOptions<T>, generation: number): Promise<T> {
+    return this.guard(generation, (signal) => this.apiClient.request(path, { ...options, signal }), options.signal)
+  }
+
+  /** Runs a request for this generation, aborted when it ends, and expires on a 401. */
+  private async guard<T>(generation: number, run: (signal: AbortSignal) => Promise<T>, own?: AbortSignal): Promise<T> {
     this.ensureCurrent(generation)
-    const signal = options.signal ? AbortSignal.any([this.controller.signal, options.signal]) : this.controller.signal
+    const signal = own ? AbortSignal.any([this.controller.signal, own]) : this.controller.signal
     try {
-      const result = await this.apiClient.request(path, { ...options, signal })
+      const result = await run(signal)
       this.ensureCurrent(generation)
       return result
     } catch (error) {

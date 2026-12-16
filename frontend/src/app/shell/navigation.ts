@@ -1,4 +1,4 @@
-import { Cpu, FolderKanban, House, LayoutDashboard, Users, UsersRound, type LucideIcon } from 'lucide-react'
+import { Cpu, FolderKanban, House, LayoutDashboard, MessagesSquare, Users, UsersRound, type LucideIcon } from 'lucide-react'
 import type { Access } from '@/features/access/use-access'
 
 export type NavigationItem = { to: string; label: string; icon: LucideIcon }
@@ -7,13 +7,19 @@ export type NavigationSection = { label: string; items: NavigationItem[] }
 /**
  * What the user can open: Home for everyone, the current project's pages by its grants,
  * and administration by global grants. Nothing protected shows before access is known.
+ * Project Chat shows only once the project is known to be active.
  */
-export function navigationSections(access: Access | null, projectId: string | null): NavigationSection[] {
+export function navigationSections(
+  access: Access | null,
+  projectId: string | null,
+  isProjectActive = false,
+): NavigationSection[] {
   const sections: NavigationSection[] = [{ label: 'Main', items: [{ to: '/', label: 'Home', icon: House }] }]
   if (!access || access.status !== 'ready') return sections
 
   if (projectId && access.can('VIEW_PROJECT', projectId)) {
     const items: NavigationItem[] = [{ to: `/projects/${projectId}`, label: 'Overview', icon: LayoutDashboard }]
+    if (isProjectActive) items.push({ to: `/projects/${projectId}/chat`, label: 'Project Chat', icon: MessagesSquare })
     if (access.can('MANAGE_PROJECT_MEMBERS', projectId)) {
       items.push({ to: `/projects/${projectId}/members`, label: 'Members', icon: UsersRound })
     }
