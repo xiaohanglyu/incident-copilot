@@ -8,6 +8,8 @@
   the MVP.
 - **Incident** — A reported service problem that a project team tracks through resolution,
   closure, or cancellation.
+- **Incident Memory** — Findings the investigator has confirmed for reuse across
+  conversations about the same incident, with links to their sources.
 - **Incident Number** — A reference such as `INC-XXXX-XXXX-XXXX` that identifies an incident
   across projects in the same database.
 - **Investigation Session** — A conversation with AI about an incident, with its own model

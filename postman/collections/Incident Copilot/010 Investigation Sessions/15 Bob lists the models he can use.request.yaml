@@ -1,0 +1,21 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/projects/{{incidentProjectId}}/models?size=100'
+order: 15000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Project models returns 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      // Cases 20-27 use the first model; with none, they are skipped.
+      const page = pm.response.json();
+      pm.variables.set('investigationModelId', page.content.length > 0 ? page.content[0].id : '');

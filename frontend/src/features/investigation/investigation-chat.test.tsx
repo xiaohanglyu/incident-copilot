@@ -7,10 +7,12 @@ import { renderApp } from '@/test/render-app'
 import { act } from 'react'
 import { alice, apiError, eventStream, json, page, testBackend, type TestRequest } from '@/test/test-backend'
 import type { InvestigationMessage, InvestigationSession } from './investigation-api'
+import { sessionLabels } from './investigation-sessions'
 
 const PROJECT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const INCIDENT = '0193e4b8-7c2a-7d5e-b3f1-2a4c6e8d0f12'
 const SESSION = '0193e4b8-9999-7d5e-b3f1-2a4c6e8d0f12'
+const NEW_SESSION = '0193e4b8-aaaa-7d5e-b3f1-2a4c6e8d0f99'
 const BOB = { id: '22222222-2222-4222-8222-222222222222', displayName: 'Bob Li' }
 const project = { id: PROJECT, name: 'Commerce', description: null, status: 'ACTIVE', createdBy: alice.id, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }
 const incidentPath = `/api/v1/projects/${PROJECT}/incidents/${INCIDENT}`
@@ -89,6 +91,8 @@ type ChatBackendOptions = {
   failSend?: (request: TestRequest) => Response | Promise<Response> | null
   /** Saves the pair and starts the investigation as the server does, then answers 504. */
   timesOutAfterSaving?: boolean
+  /** More sessions besides the default, newest first. */
+  others?: InvestigationSession[]
   /** Streams the reply through this instead of answering at once. */
   streamSend?: (request: TestRequest, stream: ReturnType<typeof eventStream>, save: (content: string, status: InvestigationMessage['status']) => void) => void
 }
@@ -96,11 +100,36 @@ type ChatBackendOptions = {
 const wantsStream = (request: TestRequest) => (request.headers.accept ?? request.headers.Accept ?? '').includes('text/event-stream')
 
 /** An incident with a conversation that behaves as the server does, recording every Send. */
-function chatBackend({ initial, session = null, messages = [], failSend, timesOutAfterSaving = false, streamSend }: ChatBackendOptions) {
+function chatBackend({ initial, session = null, messages = [], failSend, timesOutAfterSaving = false, streamSend, others = [] }: ChatBackendOptions) {
   let current = initial
   let stored = session
+  let extra = [...others]
   const saved = [...messages]
   const sends: TestRequest[] = []
+  const edits: TestRequest[] = []
+
+  /** A session handler for each known ID: the default and the one New Chat makes. */
+  function sessionHandlers(id: string) {
+    const find = () => (stored?.id === id ? stored : extra.find((candidate) => candidate.id === id))
+    return {
+      [`GET ${sessionsPath}/${id}`]: () => {
+        const found = find()
+        return found ? json(found) : apiError(404, 'INVESTIGATION_SESSION_NOT_FOUND', 'Investigation session not found.')
+      },
+      [`PATCH ${sessionsPath}/${id}`]: (request: TestRequest) => {
+        edits.push(request)
+        const found = find()
+        const body = request.body as { version: number; title?: string; modelId?: string }
+        if (!found) return apiError(404, 'INVESTIGATION_SESSION_NOT_FOUND', 'Investigation session not found.')
+        if (body.version !== found.version) return apiError(409, 'INVESTIGATION_SESSION_VERSION_CONFLICT', 'The conversation changed.')
+        const { version: _version, ...change } = body
+        const updated = { ...found, ...change, version: found.version + 1 }
+        if (stored?.id === id) stored = updated
+        else extra = extra.map((candidate) => (candidate.id === id ? updated : candidate))
+        return json(updated)
+      },
+    }
+  }
 
   /** Saves the pair as the server does: the reply pending until it ends. */
   function answer(request: TestRequest, prompt: string, modelId: string) {
@@ -139,6 +168,18 @@ function chatBackend({ initial, session = null, messages = [], failSend, timesOu
       [`GET ${incidentPath}/timeline`]: ({ search }) => page([], search),
       [`GET ${sessionsPath}/default`]: () => (stored ? json(stored) : new Response(null, { status: 204 })),
       [`GET ${sessionsPath}/${SESSION}/messages`]: ({ search }) => page([...saved].reverse(), search),
+      [`GET ${sessionsPath}/${NEW_SESSION}/messages`]: ({ search }) => page([], search),
+      [`GET ${sessionsPath}`]: ({ search }) => page([...extra, ...(stored ? [stored] : [])], search),
+      [`POST ${sessionsPath}`]: (request) => {
+        edits.push(request)
+        const body = request.body as { modelId: string; title?: string }
+        const created = savedSession({ id: NEW_SESSION, modelId: body.modelId, title: body.title ?? 'New Chat', isDefault: !stored, createdAt: '2026-12-16T11:00:00Z' })
+        if (stored) extra = [created, ...extra]
+        else stored = created
+        return json(created, 201)
+      },
+      ...sessionHandlers(SESSION),
+      ...sessionHandlers(NEW_SESSION),
       [`POST ${sessionsPath}/default/messages`]: async (request) => {
         sends.push(request)
         const failure = await failSend?.(request)
@@ -171,6 +212,7 @@ function chatBackend({ initial, session = null, messages = [], failSend, timesOu
   return {
     ...backend,
     sends,
+    edits,
     current: () => current,
     /** The sender loses history access, as when removed from the project. */
     revoke: () => {
@@ -512,5 +554,161 @@ describe('Investigation chat', () => {
 
     expect(await screen.findByText('Only the investigator and project owners can read this conversation.')).toBeInTheDocument()
     expect(backend.calls('GET', `${sessionsPath}/default`)).toHaveLength(0)
+  })
+})
+
+describe('Investigation sessions', () => {
+  const investigating = () => incident('INVESTIGATING', {}, 2)
+  const chatPath = `/projects/${PROJECT}/incidents/${INCIDENT}`
+
+  it('creates a New Chat with its own model and title, and opens it empty', async () => {
+    const backend = chatBackend({ initial: investigating(), session: savedSession(), messages: pair(1, 'Why slow?', 'The database.') })
+    await renderApp(chatPath, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    expect(await within(area).findByText('The database.')).toBeInTheDocument()
+    await userEvent.click(within(area).getByRole('button', { name: 'New Chat' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'New Chat' })
+    await userEvent.selectOptions(await within(dialog).findByLabelText('Model'), 'hosted-chat')
+    await userEvent.type(within(dialog).getByLabelText('Title (optional)'), '  Lock waits ')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create chat' }))
+
+    expect(await within(area).findByRole('heading', { name: 'Lock waits' })).toBeInTheDocument()
+    expect(within(area).queryByText('The database.')).not.toBeInTheDocument()
+    expect(within(area).getByLabelText('Chat')).toHaveValue(NEW_SESSION)
+    expect(within(area).getByLabelText('Model')).toHaveValue('hosted-chat')
+    expect(backend.edits[0]!.body).toEqual({ modelId: 'hosted-chat', title: 'Lock waits' })
+    expect(backend.sends).toHaveLength(0)
+
+    await userEvent.selectOptions(within(area).getByLabelText('Chat'), SESSION)
+    expect(await within(area).findByText('The database.')).toBeInTheDocument()
+  })
+
+  it('opens the chat named in the link, and offers the default when it is not found', async () => {
+    const other = savedSession({ id: NEW_SESSION, title: 'Lock waits', isDefault: false, modelId: 'hosted-chat' })
+    await renderApp(`${chatPath}?sessionId=${NEW_SESSION}`, chatBackend({ initial: investigating(), session: savedSession(), others: [other] }))
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    expect(await within(area).findByRole('heading', { name: 'Lock waits' })).toBeInTheDocument()
+    expect(within(area).getByLabelText('Model')).toHaveValue('hosted-chat')
+  })
+
+  it('says a linked chat from elsewhere was not found and opens the default instead', async () => {
+    await renderApp(
+      `${chatPath}?sessionId=0193e4b8-dead-7d5e-b3f1-2a4c6e8d0f12`,
+      chatBackend({ initial: investigating(), session: savedSession(), messages: pair(1, 'Why slow?', 'The database.') }),
+    )
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    expect(await within(area).findByText('This chat was not found in this incident.')).toBeInTheDocument()
+    await userEvent.click(within(area).getByRole('button', { name: 'Open the default chat' }))
+    expect(await within(area).findByText('The database.')).toBeInTheDocument()
+  })
+
+  it('tells chats with the same title apart by creation time and the end of the ID', () => {
+    const one = savedSession({ id: '0193e4b8-0000-7000-8000-000000aaaaaa', title: 'New Chat' })
+    const two = savedSession({ id: '0193e4b8-0000-7000-8000-000000bbbbbb', title: 'New Chat' })
+    const three = savedSession({ id: '0193e4b8-0000-7000-8000-000000cccccc', title: 'Locks' })
+
+    const labels = sessionLabels([one, two, three])
+
+    expect(labels.get(one.id)).toMatch(/^New Chat · .+ · aaaaaa$/)
+    expect(labels.get(two.id)).toMatch(/· bbbbbb$/)
+    expect(labels.get(three.id)).toBe('Locks')
+  })
+
+  it('renames a chat in place, and a conflict reloads it', async () => {
+    const backend = chatBackend({ initial: investigating(), session: savedSession() })
+    await renderApp(chatPath, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    await userEvent.click(await within(area).findByRole('button', { name: 'Rename Investigation' }))
+    const title = within(area).getByLabelText('Chat title')
+    await userEvent.clear(title)
+    await userEvent.type(title, 'Pool exhaustion')
+    await userEvent.click(within(area).getByRole('button', { name: 'Save' }))
+
+    expect(await within(area).findByRole('heading', { name: 'Pool exhaustion' })).toBeInTheDocument()
+    expect(backend.edits[0]!.body).toEqual({ version: 1, title: 'Pool exhaustion' })
+    expect(within(area).getByLabelText('Model')).toHaveValue('local-gemma')
+  })
+
+  it('changes the model for later turns and keeps the earlier labels', async () => {
+    const backend = chatBackend({ initial: investigating(), session: savedSession(), messages: pair(1, 'Why slow?', 'The database.') })
+    await renderApp(chatPath, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    const change = await within(area).findByRole('button', { name: 'Change model' })
+    expect(change).toBeDisabled()
+    await within(area).findByRole('option', { name: 'Hosted Chat' })
+    await userEvent.selectOptions(within(area).getByLabelText('Model'), 'hosted-chat')
+    await userEvent.click(change)
+
+    await waitFor(() => expect(backend.edits[0]!.body).toEqual({ version: 1, modelId: 'hosted-chat' }))
+    await waitFor(() => expect(within(area).getByRole('button', { name: 'Change model' })).toBeDisabled())
+    expect(within(area).getByText('Reply from local-gemma')).toBeInTheDocument()
+    expect(backend.sends).toHaveLength(0)
+  })
+
+  it('shows an unavailable model by ID until the investigator picks another', async () => {
+    await renderApp(chatPath, chatBackend({ initial: investigating(), session: savedSession({ modelId: 'retired-model', modelAvailable: false }) }))
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    const model = await within(area).findByLabelText('Model')
+    await waitFor(() => expect(within(model).getByRole('option', { name: 'No longer available (retired-model)' })).toBeInTheDocument())
+    expect(model).toHaveValue('retired-model')
+    expect(within(area).getByRole('status')).toHaveTextContent('Choose another model to keep chatting')
+  })
+
+  it('lets a project owner switch between a teammate\'s chats without editing them', async () => {
+    const other = savedSession({ id: NEW_SESSION, title: 'Lock waits', isDefault: false, createdBy: BOB })
+    await renderApp(
+      chatPath,
+      chatBackend({
+        initial: { ...incident('INVESTIGATING', { canSendInvestigationMessage: false }, 2), investigator: BOB },
+        session: savedSession({ createdBy: BOB }),
+        others: [other],
+      }),
+    )
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    await userEvent.selectOptions(await within(area).findByLabelText('Chat'), NEW_SESSION)
+    expect(await within(area).findByRole('heading', { name: 'Lock waits' })).toBeInTheDocument()
+    expect(within(area).queryByRole('button', { name: 'New Chat' })).not.toBeInTheDocument()
+    expect(within(area).queryByRole('button', { name: /Rename/ })).not.toBeInTheDocument()
+    expect(within(area).queryByRole('button', { name: 'Change model' })).not.toBeInTheDocument()
+  })
+
+  it('keeps chats navigable but read-only once resolved', async () => {
+    const other = savedSession({ id: NEW_SESSION, title: 'Lock waits', isDefault: false })
+    await renderApp(chatPath, chatBackend({ initial: incident('RESOLVED', {}, 3), session: savedSession(), others: [other] }))
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    await userEvent.selectOptions(await within(area).findByLabelText('Chat'), NEW_SESSION)
+    expect(await within(area).findByRole('heading', { name: 'Lock waits' })).toBeInTheDocument()
+    expect(within(area).queryByRole('button', { name: 'New Chat' })).not.toBeInTheDocument()
+    expect(within(area).queryByRole('button', { name: /Rename/ })).not.toBeInTheDocument()
+    expect(within(area).getByText('The conversation is read-only while the incident is Resolved.')).toBeInTheDocument()
+  })
+
+  it('keeps the investigator in the chat while a reply streams in', async () => {
+    let stream!: ReturnType<typeof eventStream>
+    const other = savedSession({ id: NEW_SESSION, title: 'Lock waits', isDefault: false })
+    await renderApp(
+      chatPath,
+      chatBackend({ initial: investigating(), session: savedSession(), others: [other], streamSend: (_request, opened) => (stream = opened) }),
+    )
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    await userEvent.type(await within(area).findByLabelText('Message'), 'What next?')
+    await userEvent.click(within(area).getByRole('button', { name: 'Send' }))
+    expect(await within(area).findByText('Waiting for the first words…')).toBeInTheDocument()
+
+    expect(within(area).getByLabelText('Chat')).toBeDisabled()
+    expect(within(area).getByRole('button', { name: 'New Chat' })).toBeDisabled()
+    expect(within(area).getByRole('button', { name: 'Change model' })).toBeDisabled()
+    expect(within(area).getByText('Finish or stop the reply to change chats.')).toBeInTheDocument()
+    await act(async () => stream.close())
   })
 })

@@ -5,11 +5,13 @@ import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
@@ -81,6 +83,20 @@ public class ApiErrorHandler extends ResponseEntityExceptionHandler {
                 .body(error);
     }
 
+    /** A request body that is not readable JSON, or has a field of the wrong type. */
+    @Override
+    protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException exception,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        return handleExceptionInternal(exception, malformedRequest(), headers, status, request);
+    }
+
+    /** A path variable or query parameter that cannot be converted, such as an ID that is not a UUID. */
+    @Override
+    protected ResponseEntity<Object> handleTypeMismatch(TypeMismatchException exception, HttpHeaders headers,
+            HttpStatusCode status, WebRequest request) {
+        return handleExceptionInternal(exception, malformedRequest(), headers, status, request);
+    }
+
     /** A request body that failed bean validation. */
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException exception,
@@ -126,6 +142,10 @@ public class ApiErrorHandler extends ResponseEntityExceptionHandler {
         jsonHeaders.putAll(headers);
         jsonHeaders.setContentType(MediaType.APPLICATION_JSON);
         return super.handleExceptionInternal(exception, errorBody, jsonHeaders, statusCode, request);
+    }
+
+    private static ApiError malformedRequest() {
+        return ApiError.of(ApiException.INVALID_REQUEST, "The request is malformed.");
     }
 
     private static ApiError validationFailed(List<ApiError.FieldError> fieldErrors) {

@@ -62,7 +62,7 @@ test('the investigator starts the investigation by sending the first message, th
 
   // A reload restores the model and the conversation from what was saved.
   await page.reload()
-  await expect(workspace.getByText('local-qwen', { exact: true })).toBeVisible()
+  await expect(workspace.getByLabel('Model')).toHaveValue('local-qwen')
   await expect(workspace.getByRole('list', { name: 'Conversation' }).getByRole('listitem')).toHaveCount(4)
   await expectNoHorizontalScroll(page)
 })
@@ -141,4 +141,57 @@ test("a project owner reads the investigator's conversation but has no way to se
   await expect(workspace.getByText(backend.chatAnswer.text)).toBeVisible()
   await expect(workspace.getByRole('listitem', { name: 'Message from Erin Park' })).toBeVisible()
   await expect(workspace.getByLabel('Message', { exact: true })).toHaveCount(0)
+})
+
+test('the investigator opens a second chat, renames it, switches its model, and a link reopens it', async ({ page }, testInfo) => {
+  const { backend, owner, onCall, commerce } = setUp()
+  backend.signIn(onCall)
+  await backend.install(page)
+  await reportIncident(page, commerce.id, testInfo)
+
+  const workspace = page.getByRole('region', { name: 'Investigation' })
+  await workspace.getByLabel('Model').selectOption('local-gemma')
+  await workspace.getByLabel('Message', { exact: true }).fill('Why do checkout requests time out?')
+  backend.chatAnswer = { text: 'The connection pool is exhausted.', ending: 'done' }
+  await press(workspace.getByRole('button', { name: 'Send and Start Investigation' }), testInfo)
+  await expect(workspace.getByText('The connection pool is exhausted.')).toBeVisible()
+
+  // New Chat: an empty conversation with its own model. Nothing is sent to the model.
+  const sendsBefore = backend.investigationSends.length
+  await press(workspace.getByRole('button', { name: 'New Chat' }), testInfo)
+  const dialog = page.getByRole('dialog', { name: 'New Chat' })
+  await dialog.getByLabel('Model').selectOption('local-qwen')
+  await dialog.getByLabel('Title (optional)').fill('Lock waits')
+  await press(dialog.getByRole('button', { name: 'Create chat' }), testInfo)
+
+  await expect(workspace.getByRole('heading', { name: 'Lock waits' })).toBeVisible()
+  await expect(workspace.getByText('The connection pool is exhausted.')).toHaveCount(0)
+  await expect(page).toHaveURL(/sessionId=/)
+  expect(backend.investigationSends).toHaveLength(sendsBefore)
+  await expectNoHorizontalScroll(page)
+
+  await press(workspace.getByRole('button', { name: 'Rename Lock waits' }), testInfo)
+  await workspace.getByLabel('Chat title').fill('Database locks')
+  await press(workspace.getByRole('button', { name: 'Save' }), testInfo)
+  await expect(workspace.getByRole('heading', { name: 'Database locks' })).toBeVisible()
+
+  await workspace.getByLabel('Model').selectOption('local-gemma')
+  await press(workspace.getByRole('button', { name: 'Change model' }), testInfo)
+  await expect(workspace.getByRole('button', { name: 'Change model' })).toBeDisabled()
+  backend.chatAnswer = { text: 'Look at pg_locks.', ending: 'done' }
+  await workspace.getByLabel('Message', { exact: true }).fill('Which locks?')
+  await press(workspace.getByRole('button', { name: 'Send' }), testInfo)
+  await expect(workspace.getByText('Reply from local-gemma')).toBeVisible()
+
+  // The link reopens this chat, for the owner too, read-only.
+  const link = page.url()
+  backend.signIn(owner)
+  await page.goto(link)
+  await expect(workspace.getByRole('heading', { name: 'Database locks' })).toBeVisible()
+  await expect(workspace.getByText('Look at pg_locks.')).toBeVisible()
+  await expect(workspace.getByRole('button', { name: /Rename/ })).toHaveCount(0)
+  await expect(workspace.getByRole('button', { name: 'New Chat' })).toHaveCount(0)
+  await workspace.getByLabel('Chat', { exact: true }).selectOption({ label: 'Investigation' })
+  await expect(workspace.getByText('The connection pool is exhausted.')).toBeVisible()
+  await expectNoHorizontalScroll(page)
 })

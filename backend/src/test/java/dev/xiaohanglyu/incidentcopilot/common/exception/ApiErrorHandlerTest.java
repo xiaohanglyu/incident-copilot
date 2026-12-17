@@ -102,7 +102,7 @@ class ApiErrorHandlerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{not json"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+                .andExpect(jsonPath("$.code").value(ApiException.INVALID_REQUEST))
                 .andExpect(jsonPath("$.requestId").isNotEmpty())
                 .andExpect(jsonPath("$.fieldErrors").doesNotExist());
     }

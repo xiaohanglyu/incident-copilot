@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Info, LoaderCircle, Send, Square } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react'
+import { useSearchParams } from 'react-router'
 import { toRequestError, type RequestError } from '@/api/request-error'
 import { FormField } from '@/components/form-field'
 import { ErrorState, LoadingState } from '@/components/states'
@@ -17,6 +18,8 @@ import { chatKeys, fetchChatModels, modelLabels } from '@/features/project-chat/
 import { useCurrentUser, useSession } from '@/features/session/session-context'
 import {
   fetchDefaultSession,
+  fetchSession,
+  fetchSessions,
   investigationKeys,
   sendFirstMessage,
   sendMessage,
@@ -25,6 +28,7 @@ import {
   type InvestigationMessage,
   type InvestigationSession,
 } from './investigation-api'
+import { SessionBar, SessionModelPicker, SessionTitle } from './investigation-sessions'
 import { useInvestigationMessages } from './use-investigation-messages'
 
 const MODEL_ERRORS = new Set(['MODEL_NOT_FOUND', 'MODEL_UNAVAILABLE'])
@@ -99,23 +103,92 @@ function Conversation({ incident }: { incident: Incident }) {
     queryFn: ({ signal }) => fetchDefaultSession(session, incident.projectId, incident.id, signal),
   })
 
-  if (defaultSession.status === 'pending') return <LoadingState label="Loading the conversation…" />
-  if (defaultSession.status === 'error') {
-    const error = toRequestError(defaultSession.error)
+  // ?sessionId= links to one chat; without it, the default chat opens.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const selectedId = searchParams.get('sessionId')
+  const canCreate = incident.actions.canSendInvestigationMessage && incident.status === 'INVESTIGATING'
+  const sessions = useQuery({
+    queryKey: investigationKeys.sessions(user.id, incident.projectId, incident.id),
+    queryFn: ({ signal }) => fetchSessions(session, incident.projectId, incident.id, signal),
+  })
+  const selected = useQuery({
+    queryKey: investigationKeys.sessionById(user.id, incident.projectId, incident.id, selectedId ?? ''),
+    queryFn: ({ signal }) => fetchSession(session, incident.projectId, incident.id, selectedId!, signal),
+    enabled: selectedId !== null,
+  })
+  const current = selectedId === null ? defaultSession : selected
+  const shownId = current.data?.id ?? null
+
+  // Moving to another saved chat leaves the draft behind; the first Send creating the default does not.
+  const previousId = useRef(shownId)
+  useEffect(() => {
+    if (previousId.current !== null && shownId !== null && previousId.current !== shownId) {
+      setPrompt('')
+      setFailure(null)
+    }
+    previousId.current = shownId
+  }, [shownId])
+
+  function select(sessionId: string | null) {
+    setSearchParams((params) => {
+      const next = new URLSearchParams(params)
+      if (sessionId === null) next.delete('sessionId')
+      else next.set('sessionId', sessionId)
+      return next
+    })
+  }
+
+  const bar = (
+    <SessionBar
+      incident={incident}
+      sessions={sessions.data ?? []}
+      selectedId={shownId}
+      onSelect={select}
+      canCreate={canCreate}
+      isBusy={live !== null}
+    />
+  )
+
+  if (current.status === 'pending') return <LoadingState label="Loading the conversation…" />
+  if (current.status === 'error') {
+    const error = toRequestError(current.error)
+    if (selectedId !== null && error.status === 404) {
+      return (
+        <div className="flex min-w-0 flex-col gap-3">
+          {bar}
+          <p className="text-sm text-muted-foreground">This chat was not found in this incident.</p>
+          <Button type="button" variant="outline" className="self-start" onClick={() => select(null)}>
+            Open the default chat
+          </Button>
+        </div>
+      )
+    }
     return (
       <ErrorState
         title="We couldn't load the conversation"
         error={error}
-        onRetry={error.isRetryable ? () => void defaultSession.refetch() : undefined}
+        onRetry={error.isRetryable ? () => void current.refetch() : undefined}
       />
     )
   }
 
-  if (defaultSession.data === null) {
-    if (incident.actions.canSendInvestigationMessage) return <FirstMessageForm incident={incident} draft={draft} />
+  if (!current.data) {
+    if (incident.actions.canSendInvestigationMessage) {
+      return (
+        <div className="flex min-w-0 flex-col gap-3">
+          {bar}
+          <FirstMessageForm incident={incident} draft={draft} />
+        </div>
+      )
+    }
     return <p className="text-sm text-muted-foreground">{noConversationText(incident)}</p>
   }
-  return <SavedConversation incident={incident} investigationSession={defaultSession.data} draft={draft} />
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      {bar}
+      <SavedConversation key={current.data.id} incident={incident} investigationSession={current.data} draft={draft} />
+    </div>
+  )
 }
 
 /** Before the first Send: choose a model and write the first message. Nothing is saved until Send. */
@@ -244,16 +317,23 @@ function SavedConversation({
   }
 
   const creator = investigationSession.createdBy.id === user.id ? 'You' : userLabel(investigationSession.createdBy)
+  const canEdit = incident.actions.canSendInvestigationMessage && isActive
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <p className="text-sm text-muted-foreground">
-        Model: <span className="font-mono [overflow-wrap:anywhere]">{investigationSession.modelId}</span>
-      </p>
+      <SessionTitle incident={incident} investigationSession={investigationSession} canEdit={canEdit} />
+      <SessionModelPicker
+        incident={incident}
+        investigationSession={investigationSession}
+        canEdit={canEdit}
+        isBusy={isPending}
+      />
       {!investigationSession.modelAvailable && (
         <p role="status" className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-sm text-amber-950">
           <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          This model is no longer available. The conversation stays readable, but no new message can be sent.
+          {canEdit
+            ? 'This model is no longer available. Choose another model to keep chatting; the history stays as it is.'
+            : 'This model is no longer available. The conversation stays readable, but no new message can be sent.'}
         </p>
       )}
 

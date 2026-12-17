@@ -6,7 +6,7 @@ import dev.xiaohanglyu.incidentcopilot.common.exception.ApiException;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Reads the bodies of the two send requests. A body may name only the fields its request
+ * Reads the bodies of the send and session requests. A body may name only the fields its request
  * accepts, so one that tries to add history, instructions, or provider settings is a 400
  * rather than silently trimmed.
  */
@@ -33,6 +33,21 @@ final class MessageInput {
             throw ApiException.invalidRequest(field + " is required.");
         }
         return value.asString();
+    }
+
+    /** The longest a session title may be, after trimming. */
+    static final int MAX_TITLE_LENGTH = 120;
+
+    /** A one-line session title, trimmed, which must not be blank or too long. */
+    static String requireTitle(JsonNode body, String field) {
+        String title = requireText(body, field).strip();
+        if (title.length() > MAX_TITLE_LENGTH) {
+            throw ApiException.invalidRequest(field + " must be at most " + MAX_TITLE_LENGTH + " characters.");
+        }
+        if (title.contains("\n") || title.contains("\r")) {
+            throw ApiException.invalidRequest(field + " must be one line.");
+        }
+        return title;
     }
 
     static long requireVersion(JsonNode body, String field) {

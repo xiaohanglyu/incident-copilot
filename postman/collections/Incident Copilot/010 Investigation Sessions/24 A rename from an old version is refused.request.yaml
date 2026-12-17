@@ -1,0 +1,31 @@
+$kind: http-request
+method: PATCH
+url: '{{baseUrl}}/api/v1/projects/{{incidentProjectId}}/incidents/{{incidentId}}/investigation-sessions/{{chatId}}'
+order: 24000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+body:
+  type: json
+  content: |-
+    { "version": 1, "title": "Stale" }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      if (!pm.variables.get('investigationModelId')) {
+        console.log('No model is available to this project: skipped.');
+        pm.execution.skipRequest();
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('An old version returns 409 INVESTIGATION_SESSION_VERSION_CONFLICT', () => {
+        pm.response.to.have.status(409);
+        pm.expect(pm.response.json().code).to.equal('INVESTIGATION_SESSION_VERSION_CONFLICT');
+      });

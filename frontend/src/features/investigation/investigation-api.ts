@@ -1,5 +1,7 @@
 import type { Requester } from '@/api/api-client'
 import { asObject, invalidResponse, nullableString, pageOf, requiredString, type Decoder } from '@/api/decoders'
+import { MAX_PAGE_SIZE } from '@/api/pagination'
+import { fetchAllPages } from '@/features/access/grants'
 import { incidentKeys, type UserReference } from '@/features/incidents/incident-api'
 import { readStreamedReply } from '@/features/project-chat/chat-api'
 import { projectPath } from '@/features/projects/project-api'
@@ -93,6 +95,10 @@ export const investigationKeys = {
     [...incidentKeys.incident(userId, projectId, incidentId), 'investigation'] as const,
   session: (userId: string, projectId: string, incidentId: string) =>
     [...investigationKeys.all(userId, projectId, incidentId), 'default-session'] as const,
+  sessions: (userId: string, projectId: string, incidentId: string) =>
+    [...investigationKeys.all(userId, projectId, incidentId), 'sessions'] as const,
+  sessionById: (userId: string, projectId: string, incidentId: string, sessionId: string) =>
+    [...investigationKeys.all(userId, projectId, incidentId), 'sessions', sessionId] as const,
   messages: (userId: string, projectId: string, incidentId: string, sessionId: string) =>
     [...investigationKeys.all(userId, projectId, incidentId), 'sessions', sessionId, 'messages'] as const,
 }
@@ -103,6 +109,12 @@ const firstMessagePath = (projectId: string, incidentId: string) =>
   `${sessionsPath(projectId, incidentId)}/default/messages`
 const messagesPath = (projectId: string, incidentId: string, sessionId: string) =>
   `${sessionsPath(projectId, incidentId)}/${encodeURIComponent(sessionId)}/messages`
+
+/** What New Chat submits. */
+export type NewSession = { modelId: string; title?: string }
+
+/** A rename or a model change, against the session version last seen. */
+export type SessionChange = { version: number; title: string } | { version: number; modelId: string }
 
 /** The first Send: it creates the default session with this model. */
 export type FirstMessage = { modelId: string; prompt: string; incidentVersion: number }
@@ -122,6 +134,48 @@ export async function fetchDefaultSession(
     decode: decodeInvestigationSession,
   })
   return session ?? null
+}
+
+/** Every session of the incident, newest first. */
+export function fetchSessions(requester: Requester, projectId: string, incidentId: string, signal?: AbortSignal) {
+  return fetchAllPages((page) =>
+    requester.request(`${sessionsPath(projectId, incidentId)}?page=${page}&size=${MAX_PAGE_SIZE}`, {
+      signal,
+      decode: pageOf(decodeInvestigationSession),
+    }),
+  )
+}
+
+/** One session of the incident; a session of another incident is not found. */
+export function fetchSession(requester: Requester, projectId: string, incidentId: string, sessionId: string, signal?: AbortSignal) {
+  return requester.request(`${sessionsPath(projectId, incidentId)}/${encodeURIComponent(sessionId)}`, {
+    signal,
+    decode: decodeInvestigationSession,
+  })
+}
+
+/** New Chat: an empty session with this model. Without a title the server names it New Chat. */
+export function createSession(requester: Requester, projectId: string, incidentId: string, session: NewSession) {
+  return requester.request(sessionsPath(projectId, incidentId), {
+    method: 'POST',
+    body: session,
+    decode: decodeInvestigationSession,
+  })
+}
+
+/** Renames the session or changes its model for later turns, never both at once. */
+export function updateSession(
+  requester: Requester,
+  projectId: string,
+  incidentId: string,
+  sessionId: string,
+  change: SessionChange,
+) {
+  return requester.request(`${sessionsPath(projectId, incidentId)}/${encodeURIComponent(sessionId)}`, {
+    method: 'PATCH',
+    body: change,
+    decode: decodeInvestigationSession,
+  })
 }
 
 /** One page of the session's messages, newest first. */

@@ -158,7 +158,8 @@ public class InvestigationChat {
             if (incident.status() == IncidentStatus.OPEN) {
                 incidentManagement.startInvestigationByFirstMessage(actorId, incident);
             }
-            UUID sessionId = sessionRepository.insertDefault(incidentId, model.id(), actorId);
+            UUID sessionId = sessionRepository.insert(incidentId, true, InvestigationSessionRepository.DEFAULT_TITLE,
+                    model.id(), actorId);
             log.info("Investigation session created: sessionId={} incidentId={} userId={} modelId={}", sessionId,
                     incidentId, actorId, model.id());
 
@@ -231,7 +232,7 @@ public class InvestigationChat {
     }
 
     /** The incident, if the actor may read its investigation history. */
-    private IncidentRecord readableIncident(UUID actorId, UUID projectId, UUID incidentId) {
+    IncidentRecord readableIncident(UUID actorId, UUID projectId, UUID incidentId) {
         ProjectAccess access = projectWideAccess(actorId, projectId);
         IncidentRecord incident = incidentRepository.find(projectId, incidentId)
                 .orElseThrow(IncidentErrors::incidentNotFound);
@@ -241,8 +242,11 @@ public class InvestigationChat {
         return incident;
     }
 
-    /** As for single incidents: only a project-wide reader may look an incident up. */
-    private ProjectAccess projectWideAccess(UUID actorId, UUID projectId) {
+    /**
+     * As for single incidents: only a project-wide reader may look an incident up. So a
+     * stakeholder's shared incident grant never reveals a session, not even its title.
+     */
+    ProjectAccess projectWideAccess(UUID actorId, UUID projectId) {
         ProjectAccess access = incidentAccess.load(actorId, projectId);
         if (incidentAccess.requireReadable(access) != Visibility.PROJECT) {
             throw new AccessDeniedException("Not shared");
@@ -250,7 +254,7 @@ public class InvestigationChat {
         return access;
     }
 
-    private IncidentRecord lockIncident(UUID projectId, UUID incidentId) {
+    IncidentRecord lockIncident(UUID projectId, UUID incidentId) {
         return incidentRepository.lockForUpdate(projectId, incidentId).orElseThrow(IncidentErrors::incidentNotFound);
     }
 
@@ -261,13 +265,13 @@ public class InvestigationChat {
     }
 
     /** No other model is ever chosen instead. */
-    private void requireCallable(ModelDefinition model) {
+    void requireCallable(ModelDefinition model) {
         if (!model.isAvailable() || !modelInvoker.isSupported(model)) {
             throw ModelErrors.modelUnavailable();
         }
     }
 
-    private InvestigationSessionView viewOf(InvestigationSession session) {
+    InvestigationSessionView viewOf(InvestigationSession session) {
         boolean modelAvailable = modelRegistry.findModel(session.modelId())
                 .filter(model -> model.isAvailable() && modelInvoker.isSupported(model))
                 .isPresent();

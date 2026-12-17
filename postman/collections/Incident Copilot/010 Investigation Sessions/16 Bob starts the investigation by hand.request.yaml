@@ -1,0 +1,25 @@
+$kind: http-request
+method: PATCH
+url: '{{baseUrl}}/api/v1/projects/{{incidentProjectId}}/incidents/{{incidentId}}/status'
+order: 16000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+body:
+  type: json
+  content: |-
+    { "status": "INVESTIGATING", "version": 1 }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Starting returns 200 with the incident INVESTIGATING at version 2', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.json().status).to.equal('INVESTIGATING');
+        pm.expect(pm.response.json().version).to.equal(2);
+      });

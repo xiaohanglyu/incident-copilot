@@ -110,6 +110,8 @@ export type MockInvestigationMessage = {
 export type MockInvestigationSession = {
   id: string
   incidentId: string
+  isDefault: boolean
+  title: string
   modelId: string
   createdBy: string
   createdAt: string
@@ -431,12 +433,12 @@ export class MockBackend {
     if (testMatch && method === 'POST') return this.answerConnectionTest(me, decodeURIComponent(testMatch[1]!))
 
     const sessionMatch = path.match(
-      /^\/api\/v1\/projects\/([^/]+)\/incidents\/([^/]+)\/investigation-sessions\/([^/]+)(\/messages)?$/,
+      /^\/api\/v1\/projects\/([^/]+)\/incidents\/([^/]+)\/investigation-sessions(?:\/([^/]+))?(\/messages)?$/,
     )
     if (sessionMatch) {
       const [, projectId, incidentId, sessionId, messages] = sessionMatch
       const accept = headers['accept'] ?? ''
-      return this.answerInvestigation(me, projectId!, incidentId!, sessionId!, Boolean(messages), method, search, input, accept)
+      return this.answerInvestigation(me, projectId!, incidentId!, sessionId ?? null, Boolean(messages), method, search, input, accept)
     }
 
     const incidentMatch = path.match(/^\/api\/v1\/projects\/([^/]+)\/incidents(?:\/([^/]+)(\/status|\/timeline)?)?$/)
@@ -705,7 +707,7 @@ export class MockBackend {
     me: MockUser,
     projectId: string,
     incidentId: string,
-    sessionId: string,
+    sessionId: string | null,
     isMessages: boolean,
     method: string,
     search: URLSearchParams,
@@ -716,13 +718,23 @@ export class MockBackend {
     if (!access.target || !access.readsAll) return error(403, 'FORBIDDEN', 'The request was refused.')
     const incident = this.incidents.find((candidate) => candidate.id === incidentId && candidate.projectId === projectId)
     if (!incident) return error(404, 'INCIDENT_NOT_FOUND', 'Incident not found.')
-    const stored = this.investigationSessions.find((candidate) => candidate.incidentId === incidentId)
+    const ofIncident = this.investigationSessions.filter((candidate) => candidate.incidentId === incidentId)
+    const defaultSession = ofIncident.find((candidate) => candidate.isDefault)
+    const stored = sessionId === 'default' ? defaultSession : ofIncident.find((candidate) => candidate.id === sessionId)
+    const notFound = error(404, 'INVESTIGATION_SESSION_NOT_FOUND', 'Investigation session not found.')
 
     if (method === 'GET') {
       if (!access.canViewHistory(incident)) return error(403, 'FORBIDDEN', 'The request was refused.')
+      if (sessionId === null) {
+        const newestFirst = [...ofIncident].sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+        return this.page(newestFirst.map((candidate) => this.sessionView(candidate)), search)
+      }
       if (sessionId === 'default' && !isMessages) return stored ? { status: 200, body: this.sessionView(stored) } : { status: 204 }
-      if (!stored || stored.id !== sessionId) return error(404, 'INVESTIGATION_SESSION_NOT_FOUND', 'Investigation session not found.')
-      return this.page([...stored.messages].reverse(), search)
+      if (!stored) return notFound
+      return isMessages ? this.page([...stored.messages].reverse(), search) : { status: 200, body: this.sessionView(stored) }
+    }
+    if (!isMessages && (method === 'POST' || method === 'PATCH')) {
+      return this.answerSessionChange(me, incident, sessionId, stored, defaultSession, method, input)
     }
     if (method !== 'POST' || !isMessages) return error(405, 'METHOD_NOT_ALLOWED')
 
@@ -737,11 +749,12 @@ export class MockBackend {
     const now = new Date().toISOString()
 
     let session = stored
+    if (sessionId === null) return error(405, 'METHOD_NOT_ALLOWED')
     if (sessionId === 'default') {
       if (input.incidentVersion !== incident.version) {
         return error(409, 'INCIDENT_VERSION_CONFLICT', 'Someone else changed this incident. Reload it and try again.')
       }
-      if (stored) return error(409, 'DEFAULT_SESSION_EXISTS', 'The incident already has a conversation.')
+      if (defaultSession) return error(409, 'DEFAULT_SESSION_EXISTS', 'The incident already has a conversation.')
       const modelId = input.modelId
       if (typeof modelId !== 'string' || !this.models.some((model) => model.id === modelId)) {
         return error(404, 'MODEL_NOT_FOUND', 'Model not found.')
@@ -752,10 +765,10 @@ export class MockBackend {
         incident.updatedAt = now
         incident.events.push({ id: uuid('event'), version: incident.version, eventType: 'STATUS_CHANGED', actorId: me.id, previousStatus: 'OPEN', newStatus: 'INVESTIGATING', reason: null, createdAt: now })
       }
-      session = { id: uuid('session'), incidentId, modelId, createdBy: me.id, createdAt: now, updatedAt: now, version: 1, messages: [] }
+      session = { id: uuid('session'), incidentId, isDefault: true, title: 'Investigation', modelId, createdBy: me.id, createdAt: now, updatedAt: now, version: 1, messages: [] }
       this.investigationSessions.push(session)
     } else {
-      if (!session || session.id !== sessionId) return error(404, 'INVESTIGATION_SESSION_NOT_FOUND', 'Investigation session not found.')
+      if (!session) return notFound
       if (incident.status !== 'INVESTIGATING') return error(409, 'INVESTIGATION_NOT_ACTIVE', 'The investigation is not active.')
       if (input.version !== session.version) return error(409, 'INVESTIGATION_SESSION_VERSION_CONFLICT', 'The conversation changed.')
       session.version += 1
@@ -789,13 +802,64 @@ export class MockBackend {
     return { status: 200, eventStream: `: keep-alive\n\n${deltas}${endings[ending]}` }
   }
 
+  /** Session management (spec 010): New Chat, rename and model change, for the investigator while investigating. */
+  private answerSessionChange(
+    me: MockUser,
+    incident: MockIncident,
+    sessionId: string | null,
+    stored: MockInvestigationSession | undefined,
+    defaultSession: MockInvestigationSession | undefined,
+    method: string,
+    input: Record<string, unknown>,
+  ): Reply {
+    const access = this.incidentAccess(me, incident.projectId)
+    if (!access.canSend(incident)) return error(403, 'FORBIDDEN', 'The request was refused.')
+    if (incident.status !== 'INVESTIGATING') return error(409, 'INVESTIGATION_NOT_ACTIVE', 'The investigation is not active.')
+    const callable = (modelId: unknown): Reply | null => {
+      const model = this.models.find((candidate) => candidate.id === modelId)
+      if (!model) return error(404, 'MODEL_NOT_FOUND', 'Model not found.')
+      return this.modelView(model).available ? null : error(409, 'MODEL_UNAVAILABLE', 'The model is not available.')
+    }
+    const now = new Date().toISOString()
+
+    if (method === 'POST' && sessionId === null) {
+      const refused = callable(input.modelId)
+      if (refused) return refused
+      const title = typeof input.title === 'string' && input.title.trim() ? input.title.trim() : 'New Chat'
+      const created: MockInvestigationSession = {
+        id: uuid('session'),
+        incidentId: incident.id,
+        isDefault: !defaultSession,
+        title,
+        modelId: String(input.modelId),
+        createdBy: me.id,
+        createdAt: now,
+        updatedAt: now,
+        version: 1,
+        messages: [],
+      }
+      this.investigationSessions.push(created)
+      return { status: 201, body: this.sessionView(created) }
+    }
+    if (method !== 'PATCH' || !stored) return error(404, 'INVESTIGATION_SESSION_NOT_FOUND', 'Investigation session not found.')
+    if (input.version !== stored.version) return error(409, 'INVESTIGATION_SESSION_VERSION_CONFLICT', 'The conversation changed.')
+    if (typeof input.title === 'string') {
+      stored.title = input.title.trim()
+    } else {
+      const refused = callable(input.modelId)
+      if (refused) return refused
+      stored.modelId = String(input.modelId)
+    }
+    stored.version += 1
+    stored.updatedAt = now
+    return { status: 200, body: this.sessionView(stored) }
+  }
+
   private sessionView(session: MockInvestigationSession) {
     const { messages: _messages, createdBy, ...rest } = session
     const model = this.models.find((candidate) => candidate.id === session.modelId)
     return {
       ...rest,
-      title: 'Investigation',
-      isDefault: true,
       modelAvailable: model ? this.modelView(model).available : false,
       createdBy: this.person(createdBy),
     }

@@ -102,3 +102,43 @@ test('the investigator stops a streamed reply, and the kept text stays out of th
   const next = (await providerRequests(`After ${marker}`)).at(-1)!
   expect(next.messages.map((message) => `${message.role}:${message.content}`)).toEqual([`user:After ${marker}`])
 })
+
+test('a New Chat sends only its own messages, keeps its own model, and its link reopens it', async ({ signInAs, restore }, testInfo) => {
+  expect(PROVIDER_URL, 'the runner sets LIVE_MODEL_PROVIDER_URL').not.toBe('')
+  const bob = await signInAs('bob')
+  const alice = await signInAs('alice')
+  const project = await createProject(alice, restore, uniqueName('Investigation chats', testInfo), [bob])
+  const marker = uniqueName('chats', testInfo).replaceAll(' ', '-')
+  const incident = await bob.api.expect<Incident>(201, 'POST', `/api/v1/projects/${project.id}/incidents`, {
+    title: 'Checkout requests time out',
+    description: 'Customers cannot pay.',
+    severity: 'SEV2',
+  })
+
+  await bob.page.goto(`/projects/${project.id}/incidents/${incident.id}`)
+  const workspace = bob.page.getByRole('region', { name: 'Investigation' })
+  await workspace.getByLabel('Model').selectOption({ label: 'Live Test Chat' })
+  await workspace.getByLabel('Message', { exact: true }).fill(`Default ${marker}`)
+  await workspace.getByRole('button', { name: 'Send and Start Investigation' }).click()
+  await expect(workspace.getByText(`Echo: Default ${marker}`)).toBeVisible()
+
+  await workspace.getByRole('button', { name: 'New Chat' }).click()
+  const dialog = bob.page.getByRole('dialog', { name: 'New Chat' })
+  await dialog.getByLabel('Model').selectOption({ label: 'Live Test Chat' })
+  await dialog.getByLabel('Title (optional)').fill(`Locks ${marker}`)
+  await dialog.getByRole('button', { name: 'Create chat' }).click()
+  await expect(workspace.getByRole('heading', { name: `Locks ${marker}` })).toBeVisible()
+
+  await workspace.getByLabel('Message', { exact: true }).fill(`Second chat ${marker}`)
+  await workspace.getByRole('button', { name: 'Send' }).click()
+  await expect(workspace.getByText(`Echo: Second chat ${marker}`)).toBeVisible()
+  const first = (await providerRequests(`Second chat ${marker}`)).at(-1)!
+  expect(first.messages.map((message) => `${message.role}:${message.content}`)).toEqual([`user:Second chat ${marker}`])
+
+  // The link reopens the second chat after a reload; the default chat is still there.
+  await bob.page.reload()
+  await expect(workspace.getByRole('heading', { name: `Locks ${marker}` })).toBeVisible()
+  await expect(workspace.getByText(`Echo: Second chat ${marker}`)).toBeVisible()
+  await workspace.getByLabel('Chat', { exact: true }).selectOption({ label: 'Investigation' })
+  await expect(workspace.getByText(`Echo: Default ${marker}`)).toBeVisible()
+})
