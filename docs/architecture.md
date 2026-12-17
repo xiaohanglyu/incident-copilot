@@ -41,7 +41,7 @@ Paths are relative to [frontend/src/](../frontend/src/).
 |---|---|
 | `app/` | Routes, navigation, and the shared application layout |
 | `features/home/`, `features/not-found/` | Home page and unmatched routes |
-| `features/session/`, `features/access/` | Sign-in state, account controls, and permission-based UI |
+| `features/session/`, `features/access/` | Sign-in state, sign-in error and signed-out pages, account controls, and permission-based UI |
 | `features/users/`, `features/admin-projects/` | User and project administration |
 | `features/projects/`, `features/members/` | Project selection, project details, and membership management |
 | `features/incidents/`, `features/investigation/` | Incident lists, reports, details, and investigation conversations |

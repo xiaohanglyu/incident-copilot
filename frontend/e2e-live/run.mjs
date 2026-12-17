@@ -197,8 +197,8 @@ async function startBackend(ports) {
       OIDC_USER_INFO_URI: `${issuer}/protocol/openid-connect/userinfo`,
       OIDC_END_SESSION_URI: `${issuer}/protocol/openid-connect/logout`,
       AUTH_POST_LOGIN_URI: '/',
-      AUTH_SIGN_IN_ERROR_URI: '/sign-in-error.html',
-      AUTH_POST_LOGOUT_REDIRECT_URI: '{baseUrl}/signed-out.html',
+      AUTH_SIGN_IN_ERROR_URI: '/sign-in-error',
+      AUTH_POST_LOGOUT_REDIRECT_URI: '{baseUrl}/signed-out',
       BOOTSTRAP_ADMIN_SUBJECT: ALICE_SUBJECT,
       // Replaces the packaged, empty models.yml list for this run.
       SPRING_APPLICATION_JSON: JSON.stringify({ 'incident-copilot': { ai: { providers: liveModelProviders(modelProvider.url) } } }),

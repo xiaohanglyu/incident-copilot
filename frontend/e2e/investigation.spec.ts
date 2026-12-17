@@ -195,3 +195,59 @@ test('the investigator opens a second chat, renames it, switches its model, and 
   await expect(workspace.getByText('The connection pool is exhausted.')).toBeVisible()
   await expectNoHorizontalScroll(page)
 })
+
+test('a formatted reply stays safe, scrolls wide parts on their own, and looks the same after a reload', async ({ page }, testInfo) => {
+  const { backend, onCall, commerce } = setUp()
+  backend.signIn(onCall)
+  await backend.install(page)
+  const imageRequests: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('images.example.com')) imageRequests.push(request.url())
+  })
+  await reportIncident(page, commerce.id, testInfo)
+
+  const wide = 'x'.repeat(240)
+  backend.chatAnswer = {
+    ending: 'done',
+    text: [
+      '### 核心问题诊断',
+      '',
+      `Lost orders: $184 \\times 7.5 \\approx 1{,}380$ while \`SELECT 1\` runs. ${'longword'.repeat(40)}`,
+      '',
+      `$$\n\\text{${wide}}\n$$`,
+      '',
+      `| Service | Note |\n|---|---|\n| checkout | ${'widecell'.repeat(40)} |`,
+      '',
+      `\`\`\`java\nString s = "${wide}";\n\`\`\``,
+      '',
+      '<script>window.hacked = true</script>',
+      '',
+      '[run](javascript:window.hacked=true) ![graph](https://images.example.com/graph.png)',
+    ].join('\n'),
+  }
+  const workspace = page.getByRole('region', { name: 'Investigation' })
+  await workspace.getByLabel('Model').selectOption('local-gemma')
+  await workspace.getByLabel('Message', { exact: true }).fill('Show **SQL** please')
+  await press(workspace.getByRole('button', { name: 'Send and Start Investigation' }), testInfo)
+
+  for (const round of ['streamed', 'reloaded']) {
+    const reply = workspace.getByRole('listitem', { name: 'Reply' }).last()
+    await expect(reply.getByRole('heading', { level: 3, name: '核心问题诊断' }), round).toBeVisible()
+    await expect(reply.locator('p .katex')).toBeVisible()
+    await expect(reply.getByText('<script>window.hacked = true</script>')).toBeVisible()
+    await expect(reply.getByText('[Image: graph]')).toBeVisible()
+    await expect(reply.getByRole('link')).toHaveCount(0)
+    await expect(workspace.getByRole('listitem', { name: 'Message from You' })).toContainText('Show **SQL** please')
+    expect(await page.evaluate(() => (window as { hacked?: boolean }).hacked)).toBeUndefined()
+
+    const wideParts = { code: reply.locator('pre'), table: reply.locator('table').locator('..'), equation: reply.locator('.katex-display') }
+    for (const [name, part] of Object.entries(wideParts)) {
+      const sizes = await part.evaluate((element) => ({ scroll: element.scrollWidth, client: element.clientWidth }))
+      expect(sizes.scroll, `${round} ${name} scrolls on its own`).toBeGreaterThan(sizes.client)
+    }
+    await expectNoHorizontalScroll(page)
+
+    if (round === 'streamed') await page.reload()
+  }
+  expect(imageRequests).toEqual([])
+})

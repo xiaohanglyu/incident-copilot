@@ -164,8 +164,8 @@ class AuthenticationPropertiesTest {
         settings.put("client-secret", "not-a-real-secret");
         settings.put("access-token-audience", "copilot-api");
         settings.put("post-login-uri", "/");
-        settings.put("sign-in-error-uri", "/sign-in-error.html");
-        settings.put("post-logout-redirect-uri", "{baseUrl}/signed-out.html");
+        settings.put("sign-in-error-uri", "/sign-in-error");
+        settings.put("post-logout-redirect-uri", "{baseUrl}/signed-out");
         return settings;
     }
 

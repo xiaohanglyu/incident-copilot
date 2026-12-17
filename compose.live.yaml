@@ -42,9 +42,8 @@ services:
       KEYCLOAK_TEST_USER_PASSWORD: ${KEYCLOAK_TEST_USER_PASSWORD:?the live runner sets KEYCLOAK_TEST_USER_PASSWORD}
       # The browser signs in through Vite on 5173, which forwards to the backend.
       APP_REDIRECT_URI: http://localhost:5173/login/oauth2/code/keycloak
-      APP_POST_LOGOUT_REDIRECT_URI: http://localhost:5173/signed-out.html
       APP_FRONTEND_REDIRECT_URI: http://localhost:5173/login/oauth2/code/keycloak
-      APP_FRONTEND_POST_LOGOUT_REDIRECT_URI: http://localhost:5173/signed-out.html
+      APP_FRONTEND_POST_LOGOUT_REDIRECT_URI: http://localhost:5173/signed-out
     ports:
       - "127.0.0.1::8080"
     volumes:

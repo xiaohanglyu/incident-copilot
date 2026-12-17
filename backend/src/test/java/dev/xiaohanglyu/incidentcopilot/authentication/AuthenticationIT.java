@@ -46,7 +46,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ImportTestcontainers(SharedAuthenticationContainers.class)
 class AuthenticationIT {
 
-    private static final String SIGN_IN_ERROR_PAGE = "/sign-in-error.html";
+    private static final String SIGN_IN_ERROR_URI = "/sign-in-error";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @LocalServerPort
@@ -120,7 +120,7 @@ class AuthenticationIT {
         attacker.useSessionId(pendingSessionId);
         HttpResponse<String> replay = attacker.get(callbackUri.toString());
 
-        assertThat(location(replay)).endsWith(SIGN_IN_ERROR_PAGE);
+        assertThat(location(replay)).endsWith(SIGN_IN_ERROR_URI);
         assertThat(attacker.get("/api/v1/me").statusCode()).isEqualTo(401);
     }
 
@@ -132,7 +132,7 @@ class AuthenticationIT {
 
         HttpResponse<String> callback = browser.get(tamperedCallback);
 
-        assertThat(location(callback)).endsWith(SIGN_IN_ERROR_PAGE);
+        assertThat(location(callback)).endsWith(SIGN_IN_ERROR_URI);
         assertThat(browser.get("/api/v1/me").statusCode()).isEqualTo(401);
     }
 
@@ -145,19 +145,11 @@ class AuthenticationIT {
                 + "&error_description=" + encode("User cancelled login") + "&state=" + state);
 
         assertThat(cancelled.statusCode()).isEqualTo(302);
-        assertThat(location(cancelled)).endsWith(SIGN_IN_ERROR_PAGE).doesNotContain("access_denied");
+        assertThat(location(cancelled)).endsWith(SIGN_IN_ERROR_URI).doesNotContain("access_denied");
         assertThat(browser.get("/api/v1/me").statusCode()).isEqualTo(401);
         // The pending sign-in is gone, so finishing it at Keycloak now fails too.
         URI lateCallback = browser.authenticateAtKeycloak(authorizationUri, TEST_USERNAME, TEST_PASSWORD);
-        assertThat(location(browser.get(lateCallback.toString()))).endsWith(SIGN_IN_ERROR_PAGE);
-    }
-
-    @Test
-    void servesTheSignInErrorPageWithARetryLink() {
-        HttpResponse<String> page = browser.get(SIGN_IN_ERROR_PAGE);
-
-        assertThat(page.statusCode()).isEqualTo(200);
-        assertThat(page.body()).contains("href=\"/oauth2/authorization/keycloak\"");
+        assertThat(location(browser.get(lateCallback.toString()))).endsWith(SIGN_IN_ERROR_URI);
     }
 
     // Users and the current-user endpoint

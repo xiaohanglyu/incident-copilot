@@ -43,7 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ConfigurableOidcProviderIT {
 
     private static final String REGISTRATION_ID = "enterprise";
-    private static final String SIGN_IN_ERROR_PAGE = "/sign-in-error.html";
+    private static final String SIGN_IN_ERROR_URI = "/sign-in-error";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private static final FakeOidcProvider provider = FakeOidcProvider.start(REGISTRATION_ID);
@@ -89,7 +89,7 @@ class ConfigurableOidcProviderIT {
 
         assertThat(callbackUri.getPath()).isEqualTo("/login/oauth2/code/" + REGISTRATION_ID);
         assertThat(callback.statusCode()).isEqualTo(302);
-        assertThat(location(callback)).doesNotContain(SIGN_IN_ERROR_PAGE);
+        assertThat(location(callback)).doesNotContain(SIGN_IN_ERROR_URI);
         assertThat(profile.statusCode()).isEqualTo(200);
         JsonNode body = JSON.readTree(profile.body());
         assertThat(body.get("displayName").asString()).isEqualTo("Alice Chen");
@@ -107,18 +107,24 @@ class ConfigurableOidcProviderIT {
     }
 
     @Test
-    void linksTheRetryAndSignedOutPagesToTheConfiguredSignIn() {
-        TestBrowser browser = new TestBrowser(port, REGISTRATION_ID);
+    void redirectsToTheConfiguredSignInErrorAndSignedOutUris() {
+        String signInErrorUri = "https://app.example.test/sign-in-error";
+        String postLogoutRedirectUri = "https://app.example.test/signed-out";
+        try (ConfigurableApplicationContext instance = startInstance(provider,
+                "--AUTH_SIGN_IN_ERROR_URI=" + signInErrorUri,
+                "--AUTH_POST_LOGOUT_REDIRECT_URI=" + postLogoutRedirectUri)) {
+            int instancePort = portOf(instance);
 
-        HttpResponse<String> signInError = browser.get(SIGN_IN_ERROR_PAGE);
-        HttpResponse<String> signedOut = browser.get("/signed-out.html");
+            provider.tamperWith(Tampering.ID_TOKEN_SIGNED_BY_UNKNOWN_KEY);
+            HttpResponse<String> failedCallback = new TestBrowser(instancePort, REGISTRATION_ID).signInWithoutForm();
+            provider.reset();
+            TestBrowser browser = new TestBrowser(instancePort, REGISTRATION_ID);
+            assertThat(browser.signInWithoutForm().statusCode()).isEqualTo(302);
+            HttpResponse<String> logout = logOut(browser);
 
-        for (HttpResponse<String> page : List.of(signInError, signedOut)) {
-            assertThat(page.statusCode()).isEqualTo(200);
-            assertThat(page.headers().firstValue("Content-Type")).hasValueSatisfying(
-                    contentType -> assertThat(contentType).startsWith("text/html"));
-            assertThat(page.body()).contains("href=\"/oauth2/authorization/" + REGISTRATION_ID + "\"")
-                    .doesNotContain("keycloak");
+            assertThat(location(failedCallback)).isEqualTo(signInErrorUri);
+            assertThat(queryParameter(URI.create(location(logout)), "post_logout_redirect_uri"))
+                    .isEqualTo(postLogoutRedirectUri);
         }
     }
 
@@ -126,17 +132,15 @@ class ConfigurableOidcProviderIT {
     void logsOutThroughTheConfiguredEndSessionEndpoint() {
         TestBrowser browser = new TestBrowser(port, REGISTRATION_ID);
         assertThat(browser.signInWithoutForm().statusCode()).isEqualTo(302);
-        JsonNode csrf = JSON.readTree(browser.get("/api/v1/csrf").body());
 
-        HttpResponse<String> logout = browser.postForm("/logout", "",
-                csrf.get("headerName").asString(), csrf.get("token").asString());
+        HttpResponse<String> logout = logOut(browser);
 
         assertThat(logout.statusCode()).isEqualTo(303);
         URI logoutUri = URI.create(location(logout));
         assertThat(logoutUri.toString()).startsWith(provider.endSessionUri() + "?");
         assertThat(queryParameter(logoutUri, "id_token_hint")).isNotBlank();
         assertThat(queryParameter(logoutUri, "post_logout_redirect_uri"))
-                .isEqualTo("http://localhost:" + port + "/signed-out.html");
+                .isEqualTo("http://localhost:" + port + "/signed-out");
         assertThat(browser.get("/api/v1/me").statusCode()).isEqualTo(401);
     }
 
@@ -149,7 +153,7 @@ class ConfigurableOidcProviderIT {
         HttpResponse<String> callback = browser.signInWithoutForm();
 
         assertThat(callback.statusCode()).isEqualTo(302);
-        assertThat(location(callback)).endsWith(SIGN_IN_ERROR_PAGE);
+        assertThat(location(callback)).endsWith(SIGN_IN_ERROR_URI);
         assertThat(browser.get("/api/v1/me").statusCode()).isEqualTo(401);
     }
 
@@ -190,14 +194,20 @@ class ConfigurableOidcProviderIT {
 
     private static String signInAndReadUserId(int appPort, String registrationId) {
         TestBrowser browser = new TestBrowser(appPort, registrationId);
-        assertThat(location(browser.signInWithoutForm())).doesNotContain(SIGN_IN_ERROR_PAGE);
+        assertThat(location(browser.signInWithoutForm())).doesNotContain(SIGN_IN_ERROR_URI);
         HttpResponse<String> profile = browser.get("/api/v1/me");
         assertThat(profile.statusCode()).isEqualTo(200);
         return JSON.readTree(profile.body()).get("id").asString();
     }
 
+    private static HttpResponse<String> logOut(TestBrowser browser) {
+        JsonNode csrf = JSON.readTree(browser.get("/api/v1/csrf").body());
+        return browser.postForm("/logout", "", csrf.get("headerName").asString(), csrf.get("token").asString());
+    }
+
     /** Another backend on the same database and Redis, pointed at the given provider. */
-    private static ConfigurableApplicationContext startInstance(FakeOidcProvider instanceProvider) {
+    private static ConfigurableApplicationContext startInstance(FakeOidcProvider instanceProvider,
+            String... extraArguments) {
         List<String> arguments = new ArrayList<>(List.of("--server.port=0",
                 "--spring.datasource.url=" + SharedSessionContainers.postgres.getJdbcUrl(),
                 "--spring.datasource.username=" + SharedSessionContainers.postgres.getUsername(),
@@ -206,6 +216,7 @@ class ConfigurableOidcProviderIT {
                 "--spring.data.redis.port=" + SharedSessionContainers.redis.getMappedPort(6379),
                 "--spring.data.redis.password="));
         arguments.addAll(instanceProvider.arguments());
+        arguments.addAll(List.of(extraArguments));
         return new SpringApplicationBuilder(IncidentCopilotApplication.class)
                 .profiles("test")
                 .run(arguments.toArray(String[]::new));

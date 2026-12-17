@@ -67,7 +67,7 @@ test.describe('behind the Vite proxy', () => {
     })
   })
 
-  test('sign-in redirects and backend pages bypass the SPA fallback', async ({ page }) => {
+  test('sign-in redirects bypass the SPA fallback and the sign-in pages stay in React', async ({ page }) => {
     const redirect = await page.request.get('/oauth2/authorization/keycloak', {
       headers: { Accept: 'text/html' },
       maxRedirects: 0,
@@ -75,7 +75,13 @@ test.describe('behind the Vite proxy', () => {
     expect(redirect.status()).toBe(302)
     expect(redirect.headers()['location']).toBe('http://identity-provider.invalid/auth')
 
-    await page.goto('/sign-in-error.html')
-    await expect(page.getByRole('heading', { name: 'Test backend sign-in error' })).toBeVisible()
+    for (const [path, heading] of [
+      ['/sign-in-error', 'Sign-in did not complete'],
+      ['/signed-out', 'You are signed out'],
+    ] as const) {
+      const response = await page.goto(path)
+      expect(response?.headers()['x-test-backend']).toBeUndefined()
+      await expect(page.getByRole('heading', { name: heading })).toBeVisible()
+    }
   })
 })

@@ -15,6 +15,8 @@ import { NotFoundPage } from '@/features/not-found/not-found-page'
 import { ProjectChatPage } from '@/features/project-chat/project-chat-page'
 import { ProjectLayout } from '@/features/projects/project-layout'
 import { ProjectOverviewPage } from '@/features/projects/project-overview-page'
+import { SignInErrorPage } from '@/features/session/sign-in-error-page'
+import { SignedOutPage } from '@/features/session/signed-out-page'
 import { UserDetailPage } from '@/features/users/user-detail-page'
 import { UsersPage } from '@/features/users/users-page'
 
@@ -56,6 +58,9 @@ export const routes: RouteObject[] = [
       { path: 'admin/models/:modelId', element: <ModelDetailPage />, handle: handle('Model details') },
       { path: 'admin/model-providers', element: <ProvidersPage />, handle: handle('Model providers') },
       { path: 'admin/model-providers/:providerId', element: <ProviderDetailPage />, handle: handle('Provider details') },
+      // Public, so a browser the backend or the identity provider sends here never starts sign-in by itself.
+      { path: 'sign-in-error', element: <SignInErrorPage />, handle: handle('Sign-in failed', true) },
+      { path: 'signed-out', element: <SignedOutPage />, handle: handle('Signed out', true) },
       ...fixtureRoutes,
       { path: '*', element: <NotFoundPage />, handle: handle('Page not found', true) },
     ],

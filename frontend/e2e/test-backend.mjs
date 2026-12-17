@@ -15,10 +15,6 @@ createServer((request, response) => {
     response.writeHead(302, { Location: 'http://identity-provider.invalid/auth' })
     return response.end()
   }
-  if (url.pathname === '/sign-in-error.html') {
-    response.writeHead(200, { 'Content-Type': 'text/html' })
-    return response.end('<!doctype html><title>Sign-in error</title><h1>Test backend sign-in error</h1>')
-  }
   response.writeHead(404, { 'Content-Type': 'application/json' })
   response.end(JSON.stringify({ code: 'NOT_FOUND', message: 'No such path.' }))
 }).listen(port)

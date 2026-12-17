@@ -61,7 +61,7 @@ class SecurityConfiguration {
                 accessTokenVerifier(properties), accountSignIn);
 
         http.authorizeHttpRequests(requests -> requests
-                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/sign-in-error.html", "/signed-out.html")
+                        .requestMatchers(HttpMethod.GET, "/actuator/health")
                         .permitAll()
                         // Where the container forwards an unhandled failure; without this an
                         // anonymous request's 500 would turn into a 401.

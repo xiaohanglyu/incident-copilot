@@ -759,7 +759,7 @@ class AccessManagementIT {
             assertError(onOtherInstance.get("/api/v1/me/roles"), 403, "USER_DISABLED");
             assertError(onOtherInstance.get("/api/v1/me/roles"), 401, "UNAUTHENTICATED");
             assertError(secondSession.get("/api/v1/me"), 403, "USER_DISABLED");
-            assertThat(location(signInAs(user).signInWithoutForm())).endsWith("/sign-in-error.html");
+            assertThat(location(signInAs(user).signInWithoutForm())).endsWith("/sign-in-error");
             assertThat(disabledDetail.get("disabledBy").asString()).isEqualTo(admin.id().toString());
             assertThat(disabledDetail.get("disabledAt").isString()).isTrue();
         }

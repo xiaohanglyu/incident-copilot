@@ -206,7 +206,7 @@ export class MockBackend {
 
   async install(page: Page) {
     await page.route(
-      (url) => /^\/(api|logout|signed-out\.html)/.test(url.pathname),
+      (url) => /^\/(api|logout)/.test(url.pathname),
       (route) => this.handle(route),
     )
   }
@@ -221,12 +221,9 @@ export class MockBackend {
       const token = new URLSearchParams(request.postData() ?? '').get('_csrf')
       if (token) this.logoutTokens.push(token)
       this.currentUserId = null
-      // The real backend answers 303 to the identity provider, which returns to /signed-out.html.
-      // Playwright cannot route requests that follow a redirect, so answer with that page directly.
-      return route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>You are signed out</h1><a href="/">Back</a>' })
-    }
-    if (url.pathname === '/signed-out.html') {
-      return route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>You are signed out</h1><a href="/">Back</a>' })
+      // The real backend answers 303 to the identity provider, which returns to /signed-out.
+      // Skip the provider and send the browser straight to the React page.
+      return route.fulfill({ status: 303, headers: { Location: '/signed-out' } })
     }
     let body: unknown
     try {

@@ -29,6 +29,30 @@ test('without a session the app offers sign-in, which starts the backend flow', 
   await expect(page.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/oauth2/authorization/keycloak')
 })
 
+test('the sign-in error and signed-out pages open without a session', async ({ page }) => {
+  const backend = new MockBackend()
+  await backend.install(page)
+  const signInRequests: string[] = []
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/oauth2/')) signInRequests.push(request.url())
+  })
+
+  for (const [path, heading, linkLabel] of [
+    ['/sign-in-error', 'Sign-in did not complete', 'Try signing in again'],
+    ['/signed-out', 'You are signed out', 'Sign in again'],
+  ] as const) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { name: heading })).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('heading', { name: heading })).toBeVisible()
+    await expect(page.getByRole('link', { name: linkLabel })).toHaveAttribute('href', '/oauth2/authorization/keycloak')
+    await expect(page.getByRole('heading', { name: 'Sign in to Incident Copilot' })).toHaveCount(0)
+    await expect(page).toHaveURL(path)
+  }
+  expect(signInRequests).toEqual([])
+  expect(backend.logoutTokens).toEqual([])
+})
+
 test('an account without grants sees no access and can sign out', async ({ page }, testInfo) => {
   const backend = new MockBackend().addUser(carol)
   backend.signIn(carol)
@@ -38,6 +62,7 @@ test('an account without grants sees no access and can sign out', async ({ page 
   await expect(page.getByText("You don't have access to any projects yet")).toBeVisible()
   await press(page.getByRole('main').getByRole('button', { name: 'Sign out' }), testInfo)
 
+  await expect(page).toHaveURL('/signed-out')
   await expect(page.getByRole('heading', { name: 'You are signed out' })).toBeVisible()
   expect(backend.logoutTokens).toEqual(['mock-csrf-token'])
 })

@@ -30,7 +30,7 @@ Keep each change small enough to review with its tests in one pull request.
 | 002 | [Authentication](002-authentication.md) — Support OIDC sign-in, first-login provisioning, shared sessions, and sign-out. | Done |
 | 002-001 | [Authentication Postman Tests](002-001-authentication-postman.md) | Done |
 | 002-002 | [Configurable OIDC Provider](002-002-configurable-oidc-provider.md) | Done |
-| 002-003 | [Frontend Authentication Pages](002-003-frontend-authentication-pages.md) | Draft |
+| 002-003 | [Frontend Authentication Pages](002-003-frontend-authentication-pages.md) | Done |
 | 003 | [Access Management](003-access-management.md) — Manage users, projects, memberships, and scoped roles. | Done |
 | 003-001 | [Add Project Members by Email or UUID](003-001-add-project-members.md) | Done |
 | 004 | [Frontend Foundation](004-frontend-foundation.md) — Provide a responsive shell, routing, and a shared API client. | Done |
@@ -52,7 +52,7 @@ Keep each change small enough to review with its tests in one pull request.
 | 008 | [Incident Management](008-incident-management.md) — Report and find incidents, manage status from the workspace header, and review the event history. | Done |
 | 009 | [Investigation Chat](009-investigation-chat.md) — Select a model, receive complete replies, and resume a saved multi-turn conversation. | Done |
 | 009-001 | [Investigation Streaming](009-001-investigation-streaming.md) — Stream replies, stop generation, and preserve incomplete answers. | Done |
-| 009-002 | [Investigation Reply Rendering](009-002-investigation-reply-rendering.md) — Render Markdown, code, tables, and math in streamed and saved assistant replies. | Draft |
+| 009-002 | [Investigation Reply Rendering](009-002-investigation-reply-rendering.md) — Render Markdown, code, tables, and math in streamed and saved assistant replies. | Done |
 | 010 | [Investigation Session Management](010-investigation-session-management.md) — Create, list, rename, and switch chats with independent model selections. | Draft |
 | 011 | Model Observability — Trace each call with its status, latency, token usage, and errors. | Draft |
 | 012 | Token Budget — Count input with the selected tokenizer and reserve space for output and safety margins. | Draft |

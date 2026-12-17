@@ -389,6 +389,65 @@ describe('Investigation chat', () => {
     expect(backend.sends[0]!.headers.Accept).toContain('text/event-stream')
   })
 
+  it('formats saved replies in a read-only session and keeps user messages as typed', async () => {
+    const backend = chatBackend({
+      initial: incident('RESOLVED', { canSendInvestigationMessage: false }, 3),
+      session: savedSession(),
+      messages: [
+        ...pair(1, 'Check **SQL**\n  and   spacing', '### 核心问题诊断\n\nRun `SELECT 1`.'),
+        ...pair(3, 'Stop', '## Partial **cause**', 'INTERRUPTED'),
+        ...pair(5, 'Fail', '- half a *list*', 'FAILED'),
+      ],
+    })
+    await renderApp(`/projects/${PROJECT}/incidents/${INCIDENT}`, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    expect(await within(area).findByRole('heading', { level: 3, name: '核心问题诊断' })).toBeInTheDocument()
+    expect(within(area).getByText('SELECT 1').tagName).toBe('CODE')
+    const question = within(area).getAllByRole('listitem', { name: 'Message from You' })[0]!
+    expect(question.querySelector('p')!.textContent).toBe('Check **SQL**\n  and   spacing')
+    expect(question.querySelector('strong')).toBeNull()
+    expect(within(area).getByRole('heading', { level: 2, name: 'Partial cause' }).closest('li')).toHaveTextContent('Stopped before it finished.')
+    expect(within(area).getByText('list').tagName).toBe('EM')
+    expect(backend.sends).toHaveLength(0)
+  })
+
+  it('formats a streamed reply as it arrives and the same way once saved', async () => {
+    let stream!: ReturnType<typeof eventStream>
+    let save!: (content: string, status: InvestigationMessage['status']) => void
+    const backend = chatBackend({
+      initial: incident('INVESTIGATING', {}, 2),
+      session: savedSession(),
+      streamSend: (_request, opened, saveReply) => {
+        stream = opened
+        save = saveReply
+      },
+    })
+    await renderApp(`/projects/${PROJECT}/incidents/${INCIDENT}`, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    await userEvent.type(await within(area).findByLabelText('Message'), 'Why **slow**?')
+    await userEvent.click(within(area).getByRole('button', { name: 'Send' }))
+    await act(async () => stream.write('event: delta\ndata: {"text":"## Cause\\n\\nThe **pool"}\n\n'))
+
+    expect(await within(area).findByRole('heading', { level: 2, name: 'Cause' })).toBeInTheDocument()
+    expect(within(area).getByText('The **pool')).toBeInTheDocument()
+    expect(within(area).getByRole('listitem', { name: 'Message from You' })).toHaveTextContent('Why **slow**?')
+
+    await act(async () => stream.write('event: delta\ndata: {"text":"** is full."}\n\n'))
+    expect(await within(area).findByText('pool')).toHaveProperty('tagName', 'STRONG')
+
+    await act(async () => {
+      save('## Cause\n\nThe **pool** is full.', 'COMPLETE')
+      stream.write('event: done\ndata: {}\n\n')
+      stream.close()
+    })
+
+    await waitFor(() => expect(within(area).queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument())
+    expect(within(area).getAllByRole('heading', { level: 2, name: 'Cause' })).toHaveLength(1)
+    expect(within(area).getByText('pool').tagName).toBe('STRONG')
+  })
+
   it('stops the reply, keeps the saved part, and lets the investigator send again', async () => {
     let stream!: ReturnType<typeof eventStream>
     const backend = chatBackend({

@@ -36,7 +36,7 @@ class AccessTokenAudienceIT {
 
         HttpResponse<String> callback = browser.get(callbackUri.toString());
 
-        assertThat(location(callback)).endsWith("/sign-in-error.html");
+        assertThat(location(callback)).endsWith("/sign-in-error");
         assertThat(browser.get("/api/v1/me").statusCode()).isEqualTo(401);
     }
 }

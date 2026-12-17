@@ -11,8 +11,6 @@ export const backendPaths = [
   '/oauth2',
   '/login/oauth2',
   '/logout',
-  '/sign-in-error.html',
-  '/signed-out.html',
 ]
 
 const backendUrl = process.env.BACKEND_URL ?? 'http://localhost:8080'

@@ -51,10 +51,9 @@ services:
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?set OIDC_CLIENT_SECRET in .env}
       KEYCLOAK_TEST_USER_PASSWORD: ${KEYCLOAK_TEST_USER_PASSWORD:?set KEYCLOAK_TEST_USER_PASSWORD in .env}
       APP_REDIRECT_URI: http://localhost:${SERVER_PORT:-8080}/login/oauth2/code/keycloak
-      APP_POST_LOGOUT_REDIRECT_URI: http://localhost:${SERVER_PORT:-8080}/signed-out.html
       # The same paths through the Vite development server, which forwards them to the backend.
       APP_FRONTEND_REDIRECT_URI: http://localhost:5173/login/oauth2/code/keycloak
-      APP_FRONTEND_POST_LOGOUT_REDIRECT_URI: http://localhost:5173/signed-out.html
+      APP_FRONTEND_POST_LOGOUT_REDIRECT_URI: http://localhost:5173/signed-out
     ports:
       - "${KEYCLOAK_PORT:-8180}:8080"
     volumes:

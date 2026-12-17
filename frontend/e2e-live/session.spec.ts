@@ -1,4 +1,4 @@
-import { expect, inNavigation, signIn, test } from './fixtures'
+import { ACCOUNTS, expect, inNavigation, signIn, test } from './fixtures'
 
 test('sign in, refresh and sign out against Keycloak', async ({ page }, testInfo) => {
   await page.goto('/')
@@ -12,8 +12,17 @@ test('sign in, refresh and sign out against Keycloak', async ({ page }, testInfo
   await page.getByRole('main').getByRole('link', { name: 'Manage users' }).click()
   await expect(page.getByRole('table', { name: 'Users' })).toBeVisible()
   await page.goto('/')
+  const previousSession = (await page.context().cookies()).find((cookie) => cookie.name === 'SESSION')
+  expect(previousSession).toBeDefined()
   await inNavigation(page, testInfo, (navigation) => navigation.getByRole('button', { name: 'Sign out' }).click())
-  await expect(page).toHaveURL('http://localhost:5173/signed-out.html')
+  await expect(page).toHaveURL('http://localhost:5173/signed-out')
+  await expect(page.getByRole('heading', { name: 'You are signed out' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'You are signed out' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Sign in again' })).toHaveAttribute('href', '/oauth2/authorization/keycloak')
+  // Presenting the old cookie again proves the server ended the session, not just the browser.
+  const withPreviousSession = await page.request.get('/api/v1/me', { headers: { Cookie: `SESSION=${previousSession!.value}` } })
+  expect(withPreviousSession.status()).toBe(401)
 
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Sign in to Incident Copilot' })).toBeVisible()
@@ -29,7 +38,30 @@ test('an account without grants sees no access and signs out', async ({ page }) 
 
   await page.goto('/')
   await page.getByRole('main').getByRole('button', { name: 'Sign out' }).click()
-  await expect(page).toHaveURL('http://localhost:5173/signed-out.html')
+  await expect(page).toHaveURL('http://localhost:5173/signed-out')
+})
+
+test('a cancelled sign-in lands on the error page and can start again', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Sign in' }).click()
+  await expect(page).toHaveURL(/\/realms\/incident-copilot\//)
+  const state = new URL(page.url()).searchParams.get('state')
+
+  // What Keycloak sends back when the user cancels, such as from an identity-provider page.
+  await page.goto(`/login/oauth2/code/keycloak?error=access_denied&error_description=${encodeURIComponent('User cancelled login')}&state=${state}`)
+
+  await expect(page).toHaveURL('http://localhost:5173/sign-in-error')
+  await expect(page.getByRole('heading', { name: 'Sign-in did not complete' })).toBeVisible()
+  await expect(page.getByText(/access_denied|User cancelled login/)).toHaveCount(0)
+  expect((await page.request.get('/api/v1/me')).status()).toBe(401)
+
+  await page.getByRole('link', { name: 'Try signing in again' }).click()
+  await expect(page).toHaveURL(/\/realms\/incident-copilot\//)
+  await page.locator('#username').fill(ACCOUNTS.alice.username)
+  await page.locator('#password').fill(process.env.KEYCLOAK_TEST_USER_PASSWORD ?? '')
+  await page.locator('#kc-login').click()
+  await expect(page).toHaveURL('http://localhost:5173/')
+  await expect(page.getByRole('heading', { name: `Welcome, ${ACCOUNTS.alice.name}` })).toBeVisible()
 })
 
 test('a session that ends while a request is in flight shows the expired state and no data', async ({ page }) => {

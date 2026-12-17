@@ -97,8 +97,10 @@ incident-copilot:
     client-secret: ${OIDC_CLIENT_SECRET:}
     access-token-audience: ${OIDC_ACCESS_TOKEN_AUDIENCE:incident-copilot}
     post-login-uri: ${AUTH_POST_LOGIN_URI:/}
-    sign-in-error-uri: ${AUTH_SIGN_IN_ERROR_URI:/sign-in-error.html}
-    post-logout-redirect-uri: ${AUTH_POST_LOGOUT_REDIRECT_URI:{baseUrl}/signed-out.html}
+    # Both pages belong to the frontend. {baseUrl} is the origin the browser used, which
+    # is the frontend's when it forwards these paths with their Host header.
+    sign-in-error-uri: ${AUTH_SIGN_IN_ERROR_URI:/sign-in-error}
+    post-logout-redirect-uri: ${AUTH_POST_LOGOUT_REDIRECT_URI:{baseUrl}/signed-out}
 
   ai:
     invocation:

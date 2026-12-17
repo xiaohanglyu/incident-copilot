@@ -5,8 +5,9 @@ The React, TypeScript and Vite application. See the
 [feature 004](../docs/specs/v1.0/004-frontend-foundation.md) and
 [feature 005](../docs/specs/v1.0/005-access-management-ui.md).
 
-Everything except the not-found page needs a signed-in session, so start the
-backend first. Without it, the app shows "We couldn't check your session".
+Everything except the not-found, sign-in error and signed-out pages needs a
+signed-in session, so start the backend first. Without it, the app shows
+"We couldn't check your session".
 
 ## Prerequisites
 
@@ -30,8 +31,9 @@ npm run build                   # type-check, then write static files to dist/
 ## Backend during development
 
 The development server forwards these paths to Spring Boot, so the browser
-sees one origin: `/api`, `/oauth2`, `/login/oauth2`, `/logout`,
-`/sign-in-error.html` and `/signed-out.html`. Other paths go to the React app.
+sees one origin: `/api`, `/oauth2`, `/login/oauth2` and `/logout`. Other paths go
+to the React app, including `/sign-in-error` and `/signed-out`, where the backend
+and the identity provider send the browser after a failed sign-in and after logout.
 
 The backend is expected at `http://localhost:8080`. Point elsewhere with
 `BACKEND_URL`:

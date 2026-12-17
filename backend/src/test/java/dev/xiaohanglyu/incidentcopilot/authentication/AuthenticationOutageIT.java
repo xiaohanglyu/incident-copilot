@@ -76,7 +76,7 @@ class AuthenticationOutageIT {
         try {
             HttpResponse<String> callback = browser.get(callbackUri.toString());
 
-            assertThat(location(callback)).endsWith("/sign-in-error.html");
+            assertThat(location(callback)).endsWith("/sign-in-error");
         } finally {
             jdbcTemplate.execute("ALTER TABLE app_user_unavailable RENAME TO app_user");
         }

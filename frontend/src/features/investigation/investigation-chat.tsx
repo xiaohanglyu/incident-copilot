@@ -29,6 +29,7 @@ import {
   type InvestigationSession,
 } from './investigation-api'
 import { SessionBar, SessionModelPicker, SessionTitle } from './investigation-sessions'
+import { ReplyContent } from './reply-content'
 import { useInvestigationMessages } from './use-investigation-messages'
 
 const MODEL_ERRORS = new Set(['MODEL_NOT_FOUND', 'MODEL_UNAVAILABLE'])
@@ -394,9 +395,12 @@ function MessageItem({ message, author }: { message: InvestigationMessage; autho
       <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
         {isUser ? author : `Reply from ${message.modelId ?? 'the model'}`}
       </span>
-      {(message.status === 'COMPLETE' || (message.status !== 'PENDING' && message.content !== '')) && (
-        <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.content}</p>
-      )}
+      {(message.status === 'COMPLETE' || (message.status !== 'PENDING' && message.content !== '')) &&
+        (isUser ? (
+          <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.content}</p>
+        ) : (
+          <ReplyContent text={message.content} />
+        ))}
       {message.status === 'PENDING' && (
         <p className="flex items-center gap-2 text-muted-foreground">
           <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
@@ -421,7 +425,7 @@ function MessageItem({ message, author }: { message: InvestigationMessage; autho
   )
 }
 
-/** The turn being sent: the prompt, and the reply text as it arrives. Plain text, never HTML. */
+/** The turn being sent: the prompt as plain text, and the reply rendered as it arrives. */
 function LiveTurn({ live }: { live: LiveReply }) {
   return (
     <>
@@ -437,7 +441,7 @@ function LiveTurn({ live }: { live: LiveReply }) {
             Waiting for the first words…
           </p>
         ) : (
-          <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{live.text}</p>
+          <ReplyContent text={live.text} />
         )}
       </li>
     </>
