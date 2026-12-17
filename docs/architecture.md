@@ -1,92 +1,129 @@
-## Repository layout
+# Architecture
 
-The repository contains independently built applications. Run each build
-from its module directory and start shared infrastructure from the root.
+Incident Copilot runs a React frontend and a single Spring Boot backend.
+The backend enforces permissions, owns database writes, and calls model providers.
+
+## Repository layout
 
 | Path | Responsibility |
 |---|---|
-| `backend/` | Spring Boot application, Maven build, Flyway migrations, and Java tests |
-| `frontend/` | React application and browser tests, planned for feature 004 |
-| `fault-lab/` | Simulated services and scenarios, planned for feature 015 |
-| `compose.yaml`, `.env.example`, `keycloak/` | Local dependencies, configuration template, and shared realm definition |
-| `postman/`, `docs/`, `.github/` | API checks, specifications, and CI workflows |
+| [backend/](../backend/) | Spring Boot application, database migrations, and Java tests |
+| [frontend/](../frontend/) | Web application, component tests, and browser tests |
+| [compose.yaml](../compose.yaml) | Local PostgreSQL, Redis, and Keycloak services |
+| [compose.live.yaml](../compose.live.yaml) | Isolated services for full-stack browser tests |
+| [.env.example](../.env.example) | Configuration shared by Compose and the local backend |
+| [keycloak/](../keycloak/) | Realm, client, and test account definitions |
+| [postman/](../postman/) | API checks and local Postman environment |
+| [scripts/](../scripts/) | Database verification scripts |
+| [.github/workflows/](../.github/workflows/) | Continuous integration |
+| [docs/](./) | Product, engineering, and operations guides and feature specs |
 
 ## Backend packages
 
-Under `backend/src/main/java/dev/xiaohanglyu/incidentcopilot/`, group 
-classes by domain first and by responsibility within each domain.
+The [Java source tree](../backend/src/main/java/dev/xiaohanglyu/incidentcopilot/)
+groups code by domain, then by responsibility within each domain.
 
-| Package | Contents |
+| Package | Responsibility |
 |---|---|
-| `access` | User and project administration, role assignments, and permission checks |
-| `authentication` | OIDC configuration, sign-in, session errors, and CSRF endpoints |
-| `model` | The model registry (provider and model configuration from `models.yml`, availability, the read-only API) and model invocation: one call to one model, with a deadline, through Spring AI |
-| `incident` | Incident management: reporting, search, detail edits, the status lifecycle and its event history |
-| `chat` | Project Chat: the models a project member may use, and one prompt sent as JSON or streamed as server-sent events |
-| `common` | Shared HTTP errors in `exception`, request IDs in `filter`, and page queries and responses in `pagination` |
+| `authentication` | OIDC sign-in, user identity, session handling, logout, and CSRF protection |
+| `access` | Users, projects, memberships, role assignments, and permission checks |
+| `incident` | Incident reports, search, status transitions, investigator access, and event history |
+| `investigation` | Incident conversations, message history, and reply processing |
+| `chat` | Single-prompt Project Chat with a complete or streamed reply and no saved conversation |
+| `model` | Configured providers and models, connection checks, and model calls for both chat features |
+| `common` | Shared errors, request identifiers, logging, and pagination |
 
-See the [package structure specification](specs/v1.0/001-002-backend-package-structure.md).
+## Frontend structure
+
+Paths are relative to [frontend/src/](../frontend/src/).
+
+| Path | Responsibility |
+|---|---|
+| `app/` | Routes, navigation, and the shared application layout |
+| `features/home/`, `features/not-found/` | Home page and unmatched routes |
+| `features/session/`, `features/access/` | Sign-in state, account controls, and permission-based UI |
+| `features/users/`, `features/admin-projects/` | User and project administration |
+| `features/projects/`, `features/members/` | Project selection, project details, and membership management |
+| `features/incidents/`, `features/investigation/` | Incident lists, reports, details, and investigation conversations |
+| `features/model-registry/`, `features/project-chat/` | Provider and model inspection, connection checks, and Project Chat |
+| `api/` | Session-aware requests, CSRF headers, response decoding, and error handling |
+| `components/`, `lib/` | Reusable controls, form fields, query states, and UI utilities |
+| `fixtures/`, `test/` | Development-only UI examples and shared test support |
 
 ## Technology choices
 
 ### Backend
 
-| Choice | Why |
+| Technology | Why |
 |---|---|
-| Java 25 | Virtual threads and ScopedValue for concurrent investigations |
-| Spring Boot | Mature ecosystem for integrations; team familiarity |
-| Spring AI | One API for local and remote models; built-in tool execution is disabled so the application owns the investigation loop |
-| Spring Security with OIDC | Every record entry needs an actor; organizations already have identity providers |
-| Spring Session with Redis | Backend instances share pending OIDC sign-ins and login sessions. Valid sessions survive backend restarts while their Redis entries remain available. |
-| PostgreSQL with pgvector | Stores local user profiles, role assignments, the append-only incident record, knowledge for retrieval, and background jobs |
-| Flyway | Versioned, reviewable schema changes |
-| OpenTelemetry | A trace for every model call and tool call, with token usage |
-| Apache Tika | Teams bring existing runbooks and postmortems in many formats |
-| Slack Bolt | Stakeholder updates and approvals where the incident is discussed |
+| Java 25 | Virtual threads let provider connection checks wait for network responses without tying up platform threads. |
+| Spring Boot | One framework handles HTTP routing, validation, transactions, and health checks. |
+| Spring Security with OIDC | The backend delegates sign-in to an identity provider and keeps tokens out of the browser application. |
+| Spring Session with Redis | Backend instances share pending sign-ins and login sessions. |
+| PostgreSQL and Spring JDBC | Explicit SQL and transactions keep incident changes and their audit events consistent. |
+| Flyway | Versioned migrations make schema changes reproducible across environments. |
+| Spring AI | Both chat features use a shared interface to call OpenAI-compatible providers. |
 
 ### Frontend
 
-The planned web application in `frontend/` communicates with the backend over HTTP.
-
-| Choice | Why |
+| Technology | Why |
 |---|---|
-| React + TypeScript | Share typed components and API contracts across project administration, investigation, and reporting |
-| Vite | Run the development server, proxy backend routes, and build static assets |
-| Tailwind CSS + shadcn/ui | Keep layouts, forms, tables, dialogs, and status indicators consistent across screen sizes |
-| Lucide React | Use one icon set for navigation, evidence sources, and tool activity |
-| React Router | Give projects, incidents, and investigation views stable, linkable URLs |
-| TanStack Query | Cache and refresh server data, paginate lists, and invalidate affected queries after writes |
-| Fetch API | Send session-authenticated requests and handle CSRF headers and the shared API error format |
-| Server-sent events (SSE) | Stream model output and investigation progress from the backend to the browser |
+| React and TypeScript | Typed components share UI behavior across project and incident screens. |
+| React Router | Nested routes keep the active project in the URL across its pages. |
+| TanStack Query | Shared query keys let views refresh affected server data after a change. |
+| Fetch API and server-sent events | Project Chat can stream a reply over the same authenticated POST that submits the prompt. |
+| Tailwind CSS, shadcn/ui, and Lucide | Shared styles, controls, and icons keep screens consistent. |
+| Vite | The development proxy keeps API and sign-in requests on the frontend origin. |
 
-#### Browser and backend
+### Build and verification
 
-- **Authentication** — Spring Boot acts as the BFF, handling OIDC,
-  authorization, and provider credentials. The browser uses a same-origin
-  session cookie. Fetch the profile and scoped grants from `/api/v1/me`
-  and its role and permission endpoints. Refresh the CSRF token via
-  `/api/v1/csrf` after sign-in and include it on all writes, including
-  logout. Clear user-scoped caches and close streams on logout or session expiry.
-
-- **Routing** — In development, Vite proxies `/api`, `/oauth2`, `/login/oauth2`,
-  `/logout`, and backend sign-in error and signed-out pages to Spring Boot.
-  Register browser-facing callback and logout URLs with the local identity
-  provider. Redirect successful sign-ins to the frontend while preserving
-  backend-only development. Use a single origin in production.
-
-- **Communication** — Use authenticated HTTP for messages and explicit
-  approvals, and SSE for responses and progress. Reconnecting must never
-  resubmit messages, approvals, or tool executions.
-
-### Build, test, and run
-
-| Choice | Why |
+| Technology | Why |
 |---|---|
-| Maven | Standard Java build with mature plugin support |
-| Spotless (Eclipse formatter, tabs) | Formatting enforced in CI, not by convention |
-| JUnit 5, Testcontainers, ArchUnit | Integration tests use isolated PostgreSQL, Redis, and Keycloak instances. Architecture tests enforce module boundaries. |
-| Vitest | Test frontend logic, component states, and API response handling |
-| Playwright | Exercise sign-in, role-based navigation, project access, and streaming investigations in a browser |
-| GitHub Actions | CI with runner and action versions pinned |
-| Docker Compose | Starts PostgreSQL, Redis, and Keycloak locally. The backend runs on the host with Maven. |
-| Keycloak | OIDC provider for local development |
+| Maven and JUnit | Backend builds run unit and integration tests in separate phases. |
+| Testcontainers | Backend integration tests use isolated dependencies without touching local development data. |
+| Vitest and Playwright | Component tests cover UI behavior, while browser tests exercise workflows across screens. |
+| Docker Compose and Keycloak | Local development and full-stack tests use repeatable service configurations and test identities. |
+| GitHub Actions | CI runs backend, frontend, and full-stack checks on proposed changes. |
+
+## Component interactions
+
+### Sign-in and application requests
+
+```mermaid
+flowchart LR
+    Browser[Browser] <-->|Sign-in redirects| IdP[OIDC provider]
+    Browser -->|Session cookie plus CSRF token for writes| API[Spring Boot]
+    API -->|JSON or Project Chat event stream| Browser
+    API -->|Code exchange and identity checks| IdP
+    API <-->|Pending sign-ins and sessions| Redis[(Redis)]
+    API <-->|Accounts, projects, incidents and investigation history| DB[(PostgreSQL)]
+    API -->|Prompts and conversation context| Provider[Model provider]
+    Provider -->|Replies| API
+```
+
+### Investigation messages
+
+The model call runs outside the database transaction. Only completed exchanges
+from the same session contribute to the next prompt.
+
+```mermaid
+sequenceDiagram
+    participant UI as Incident page
+    participant API as Spring Boot
+    participant DB as PostgreSQL
+    participant Model as Model provider
+    UI->>API: Send a message
+    API->>DB: Check project access and lock the incident
+    API->>API: Check permissions, version, and model availability
+    alt Request rejected
+        API->>DB: Roll back
+        API-->>UI: Return error
+    else Request accepted
+        API->>DB: Read session history
+        API->>DB: Commit incident and session changes with the message pair
+        API->>Model: Send completed turns and current prompt
+        Model-->>API: Reply or failure
+        API->>DB: Finalize the reply only if still pending
+        API-->>UI: Return saved reply or error
+    end
+```

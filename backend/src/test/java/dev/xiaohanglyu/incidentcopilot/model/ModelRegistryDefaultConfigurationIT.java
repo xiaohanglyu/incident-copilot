@@ -39,6 +39,6 @@ class ModelRegistryDefaultConfigurationIT {
                         CredentialStatus.NOT_REQUIRED, true));
         assertThat(modelRegistry.listModels(Map.of()).content()).containsExactly(
                 new ModelView("local-gemma-4-26b", "local-llama", "gemma-4-26b-q4_k_m.gguf", "Gemma 4 26B (Q4_K_M)",
-                        131072, 131072, "gemma-4", true, true));
+                        131072, 8192, "gemma-4", true, true));
     }
 }

@@ -31,7 +31,7 @@ public final class IncidentErrors {
     }
 
     public static ApiException reasonRequired() {
-        return new ApiException(HttpStatus.BAD_REQUEST, "REASON_REQUIRED", "Give a reason to reopen the incident.");
+        return new ApiException(HttpStatus.BAD_REQUEST, "REASON_REQUIRED", "Give a reason for this change.");
     }
 
     public static ApiException postmortemReviewRequired() {

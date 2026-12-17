@@ -140,11 +140,12 @@ class PostgresUpgradeIT {
         List<String> history = Snapshot.flywayHistory(jdbcTemplate);
 
         assertThat(history.subList(0, 3)).isEqualTo(sourceBeforeUpgrade.flywayHistory());
-        assertThat(history).hasSize(7);
+        assertThat(history).hasSize(8);
         assertThat(history.get(3)).startsWith("4|use uuid v7 for primary keys|").endsWith("|t");
         assertThat(history.get(4)).startsWith("5|rename application tables to singular|").endsWith("|t");
         assertThat(history.get(5)).startsWith("6|create incidents|").endsWith("|t");
         assertThat(history.get(6)).startsWith("7|allow cancelled incidents|").endsWith("|t");
+        assertThat(history.get(7)).startsWith("8|create investigation sessions|").endsWith("|t");
         assertThat(flyway.migrate().migrationsExecuted).as("a restart applies nothing").isZero();
     }
 

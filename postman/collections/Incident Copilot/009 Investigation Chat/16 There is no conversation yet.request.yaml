@@ -1,0 +1,17 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/projects/{{incidentProjectId}}/incidents/{{incidentId}}/investigation-sessions/default'
+order: 16000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Reading the default session before any message returns 204', () => {
+        pm.response.to.have.status(204);
+      });

@@ -153,6 +153,22 @@ public class IncidentManagement {
         return viewOf(access, find(projectId, incidentId));
     }
 
+    /**
+     * Starts the investigation because its first message was accepted: the same OPEN to
+     * INVESTIGATING transition as the header action, raising the version by one and
+     * recording one status event under the sender's identity. The caller holds the
+     * incident's lock and has already checked access, status, and version.
+     */
+    public void startInvestigationByFirstMessage(UUID actorId, IncidentRecord incident) {
+        IncidentTransition transition = IncidentTransition.START_INVESTIGATION;
+        if (!incidentRepository.updateStatus(incident.projectId(), incident.id(), incident.version(),
+                incident.status(), transition.to())) {
+            throw IncidentErrors.staleVersion();
+        }
+        eventRepository.append(incident.id(), incident.version() + 1, IncidentEventType.STATUS_CHANGED, actorId,
+                incident.status(), transition.to(), null);
+    }
+
     private UUID insertWithUniqueNumber(UUID actorId, UUID projectId, IncidentDetails details) {
         for (int attempt = 0; attempt <= NUMBER_RETRIES; attempt++) {
             UUID incidentId = incidentRepository.generateId();
@@ -203,13 +219,18 @@ public class IncidentManagement {
     }
 
     private IncidentActions actionsOf(ProjectAccess access, IncidentRecord incident) {
+        boolean canViewInvestigationHistory = incidentAccess.canViewInvestigationHistory(access, incident);
+        boolean canSendInvestigationMessage = incident.status().acceptsInvestigationMessages()
+                && incidentAccess.canSendFirstMessage(access, incident);
+
         if (!incidentAccess.canManage(access, incident)) {
-            return new IncidentActions(false, List.of());
+            return new IncidentActions(false, List.of(), canViewInvestigationHistory, canSendInvestigationMessage);
         }
         List<IncidentActions.Action> transitions = IncidentTransition.from(incident.status()).stream()
                 .map(transition -> new IncidentActions.Action(transition, transition.to(),
                         transition.isReasonRequired(), blockerOf(transition)))
                 .toList();
-        return new IncidentActions(incident.status().isEditable(), transitions);
+        return new IncidentActions(incident.status().isEditable(), transitions, canViewInvestigationHistory,
+                canSendInvestigationMessage);
     }
 }

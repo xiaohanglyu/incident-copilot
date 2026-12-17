@@ -1,0 +1,39 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects/{{incidentProjectId}}/incidents/{{incidentId}}/investigation-sessions/default/messages'
+order: 19000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+body:
+  type: json
+  content: |-
+    { "modelId": "{{investigationModelId}}", "prompt": "Reply with one short sentence about request latency.", "incidentVersion": 1 }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      if (!pm.variables.get('investigationModelId')) {
+        console.log('No model is available to this project: skipped.');
+        pm.execution.skipRequest();
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('The first message returns 200 (502 or 504 means the model is not running)', () => {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test('The reply is complete and names its model', () => {
+        const reply = pm.response.json();
+        pm.expect(reply.role).to.equal('ASSISTANT');
+        pm.expect(reply.status).to.equal('COMPLETE');
+        pm.expect(reply.sequence).to.equal(2);
+        pm.expect(reply.modelId).to.equal(pm.variables.get('investigationModelId'));
+        pm.expect(reply.content).to.be.a('string').and.not.empty;
+      });

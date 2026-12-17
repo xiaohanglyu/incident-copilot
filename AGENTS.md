@@ -4,6 +4,7 @@
 
 - Read `backend/AGENTS.md` before modifying backend code.
 - Read `frontend/AGENTS.md` before modifying frontend code.
+- Read `docs/AGENTS.md` before editing documentation and check for required documentation updates before completing implementation tasks.
 - Read `docs/architecture.md` before changing service boundaries.
 - Read `docs/database.md` before changing table schemas.
 - Read `docs/deployment.md` when preparing a deployment.

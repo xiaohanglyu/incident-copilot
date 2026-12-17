@@ -104,7 +104,7 @@ incident-copilot:
     invocation:
       # The deadline for one model call, streamed or not, from the request to the last
       # word. Past it the call is cancelled and the user sees MODEL_TIMEOUT.
-      timeout: ${MODEL_INVOCATION_TIMEOUT:120s}
+      timeout: ${MODEL_INVOCATION_TIMEOUT:60s}
     connection-test:
       # The deadline for an admin's provider connection test, from connecting to reading
       # the model list. Past it the test reports TIMEOUT.

@@ -1,0 +1,33 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/projects/{{incidentProjectId}}/incidents/{{incidentId}}/investigation-sessions/default'
+order: 21000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      if (!pm.variables.get('investigationModelId')) {
+        console.log('No model is available to this project: skipped.');
+        pm.execution.skipRequest();
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('The default session returns 200 with the chosen model', () => {
+        pm.response.to.have.status(200);
+        const session = pm.response.json();
+        pm.expect(session.isDefault).to.equal(true);
+        pm.expect(session.title).to.equal('Investigation');
+        pm.expect(session.modelId).to.equal(pm.variables.get('investigationModelId'));
+        pm.expect(session.modelAvailable).to.equal(true);
+        pm.expect(session.createdBy.id).to.equal(pm.variables.get('bobUserId'));
+      });
+
+      pm.variables.set('sessionId', pm.response.json().id);
+      pm.variables.set('sessionVersion', pm.response.json().version);

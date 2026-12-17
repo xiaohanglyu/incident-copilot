@@ -39,7 +39,14 @@ export type Incident = {
   createdAt: string
   updatedAt: string
   version: number
-  actions: { canEditDetails: boolean; transitions: TransitionAction[] }
+  actions: {
+    canEditDetails: boolean
+    transitions: TransitionAction[]
+    /** Whether this user may read the incident's investigation conversation. */
+    canViewInvestigationHistory: boolean
+    /** Whether this user may send an investigation message now: the investigator, in OPEN or INVESTIGATING. */
+    canSendInvestigationMessage: boolean
+  }
 }
 
 export type IncidentSummary = Pick<
@@ -110,7 +117,12 @@ const decodeTransition = (json: unknown): TransitionAction => {
 export const decodeIncident: Decoder<Incident> = (json) => {
   const object = asObject(json, 'incident')
   const actions = asObject(object.actions, 'actions')
-  if (typeof actions.canEditDetails !== 'boolean' || !Array.isArray(actions.transitions)) {
+  if (
+    typeof actions.canEditDetails !== 'boolean' ||
+    !Array.isArray(actions.transitions) ||
+    typeof actions.canViewInvestigationHistory !== 'boolean' ||
+    typeof actions.canSendInvestigationMessage !== 'boolean'
+  ) {
     throw invalidResponse('actions')
   }
   if (!Array.isArray(object.affectedServices) || object.affectedServices.some((service) => typeof service !== 'string')) {
@@ -133,7 +145,12 @@ export const decodeIncident: Decoder<Incident> = (json) => {
     createdAt: requiredString(object, 'createdAt'),
     updatedAt: requiredString(object, 'updatedAt'),
     version: version(object.version),
-    actions: { canEditDetails: actions.canEditDetails, transitions: actions.transitions.map(decodeTransition) },
+    actions: {
+      canEditDetails: actions.canEditDetails,
+      transitions: actions.transitions.map(decodeTransition),
+      canViewInvestigationHistory: actions.canViewInvestigationHistory,
+      canSendInvestigationMessage: actions.canSendInvestigationMessage,
+    },
   }
 }
 

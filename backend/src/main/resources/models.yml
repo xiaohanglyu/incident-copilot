@@ -38,5 +38,5 @@ incident-copilot:
             name: gemma-4-26b-q4_k_m.gguf        # the ID the server lists at /v1/models
             display-name: Gemma 4 26B (Q4_K_M)
             context-window: 131072               # the server's -c, with one slot (-np 1)
-            max-output-tokens: 131072            # the server sets no separate limit
+            max-output-tokens: 8192              # room to think, then answer; the server sets no limit
             tokenizer: gemma-4

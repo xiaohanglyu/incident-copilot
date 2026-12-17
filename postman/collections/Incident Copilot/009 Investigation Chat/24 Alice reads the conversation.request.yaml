@@ -1,0 +1,28 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/projects/{{incidentProjectId}}/incidents/{{incidentId}}/investigation-sessions/{{sessionId}}/messages?size=10'
+order: 24000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      if (!pm.variables.get('investigationModelId')) {
+        console.log('No model is available to this project: skipped.');
+        pm.execution.skipRequest();
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Messages return 200, newest first', () => {
+        pm.response.to.have.status(200);
+        const page = pm.response.json();
+        pm.expect(page.totalElements).to.equal(4);
+        pm.expect(page.content.map((message) => message.sequence)).to.eql([4, 3, 2, 1]);
+        pm.expect(page.content.map((message) => message.role)).to.eql(['ASSISTANT', 'USER', 'ASSISTANT', 'USER']);
+      });

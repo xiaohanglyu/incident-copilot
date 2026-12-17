@@ -62,7 +62,7 @@ class DatabaseMigrationIT {
         List<String> versions = jdbcTemplate.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class);
 
-        assertThat(versions).containsExactly("1", "2", "3", "4", "5", "6", "7");
+        assertThat(versions).containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
         assertThat(jdbcTemplate.queryForObject("SHOW server_version", String.class)).startsWith("18.7");
     }
 
@@ -80,8 +80,8 @@ class DatabaseMigrationIT {
                 SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename <> 'flyway_schema_history'
                 """, String.class);
 
-        assertThat(tables).containsExactly("app_user", "incident", "incident_event", "project", "project_user_role", "role",
-                "system_initialization", "user_role");
+        assertThat(tables).containsExactly("app_user", "incident", "incident_event", "investigation_message",
+                "investigation_session", "project", "project_user_role", "role", "system_initialization", "user_role");
         assertThat(constraintsAndIndexes).isNotEmpty().allSatisfy(name -> assertThat(tables)
                 .anySatisfy(table -> assertThat(name).startsWith(table + "_")));
         assertThat(constraintsAndIndexes).contains("app_user_pkey", "app_user_issuer_subject_key",
@@ -128,8 +128,9 @@ class DatabaseMigrationIT {
         assertThat(jdbcTemplate.queryForObject("SELECT uuid_extract_version(?)", Integer.class, projectId)).isEqualTo(7);
         assertThat(jdbcTemplate.queryForList("""
                 SELECT column_default FROM information_schema.columns
-                WHERE table_name IN ('app_user', 'project', 'incident', 'incident_event') AND column_name = 'id'
-                """, String.class)).containsExactly("uuidv7()", "uuidv7()", "uuidv7()", "uuidv7()");
+                WHERE table_name IN ('app_user', 'project', 'incident', 'incident_event', 'investigation_session',
+                                     'investigation_message') AND column_name = 'id'
+                """, String.class)).containsOnly("uuidv7()").hasSize(6);
     }
 
     @Test

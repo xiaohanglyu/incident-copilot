@@ -17,33 +17,33 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Signed-in users and projects for the incident tests, each with its own session and CSRF
  * token, created through the API as an admin and an owner would.
  */
-final class IncidentTestUsers {
+public final class IncidentTestUsers {
 
-    static final String REGISTRATION_ID = "enterprise";
-    static final JsonMapper JSON = JsonMapper.builder().build();
+    public static final String REGISTRATION_ID = "enterprise";
+    public static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final int port;
     private final FakeOidcProvider identityProvider;
     private final JdbcClient jdbcClient;
 
-    IncidentTestUsers(int port, FakeOidcProvider identityProvider, JdbcClient jdbcClient) {
+    public IncidentTestUsers(int port, FakeOidcProvider identityProvider, JdbcClient jdbcClient) {
         this.port = port;
         this.identityProvider = identityProvider;
         this.jdbcClient = jdbcClient;
     }
 
     /** One signed-in user. */
-    record Actor(UUID id, String name, TestBrowser browser, String csrfHeader, String csrfToken) {
+    public record Actor(UUID id, String name, TestBrowser browser, String csrfHeader, String csrfToken) {
 
-        HttpResponse<String> get(String path) {
+        public HttpResponse<String> get(String path) {
             return browser.get(path);
         }
 
-        HttpResponse<String> post(String path, String jsonBody) {
+        public HttpResponse<String> post(String path, String jsonBody) {
             return browser.sendJson("POST", path, jsonBody, csrfHeader, csrfToken);
         }
 
-        HttpResponse<String> patch(String path, String jsonBody) {
+        public HttpResponse<String> patch(String path, String jsonBody) {
             return browser.sendJson("PATCH", path, jsonBody, csrfHeader, csrfToken);
         }
     }
@@ -52,15 +52,15 @@ final class IncidentTestUsers {
      * A project with two owners, two on-call engineers, a stakeholder, and an admin who is
      * not a member.
      */
-    record Team(UUID project, Actor owner, Actor secondOwner, Actor onCall, Actor teammate, Actor stakeholder,
+    public record Team(UUID project, Actor owner, Actor secondOwner, Actor onCall, Actor teammate, Actor stakeholder,
             Actor admin) {
 
-        String incidents() {
+        public String incidents() {
             return "/api/v1/projects/" + project + "/incidents";
         }
     }
 
-    Team team() {
+    public Team team() {
         Actor admin = signIn("Admin", true);
         Actor owner = signIn("Owner", false);
         Actor secondOwner = signIn("Second owner", false);
@@ -104,11 +104,11 @@ final class IncidentTestUsers {
         return new Actor(id, name, browser, csrf.get("headerName").asString(), csrf.get("token").asString());
     }
 
-    static JsonNode json(HttpResponse<String> response) {
+    public static JsonNode json(HttpResponse<String> response) {
         return JSON.readTree(response.body());
     }
 
-    static void assertError(HttpResponse<String> response, int status, String code) {
+    public static void assertError(HttpResponse<String> response, int status, String code) {
         assertThat(response.statusCode()).as(response.request().method() + " " + response.uri() + " " + response.body())
                 .isEqualTo(status);
         assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(

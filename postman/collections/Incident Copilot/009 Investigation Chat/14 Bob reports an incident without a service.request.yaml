@@ -1,0 +1,49 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects/{{incidentProjectId}}/incidents'
+order: 14000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+body:
+  type: json
+  content: |-
+    {
+      "title": "Checkout returns 502",
+      "description": "Customers cannot pay.",
+      "severity": "SEV2"
+    }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Reporting returns 201 with an OPEN incident at version 1', () => {
+        pm.response.to.have.status(201);
+        const incident = pm.response.json();
+        pm.expect(incident.status).to.equal('OPEN');
+        pm.expect(incident.version).to.equal(1);
+        pm.expect(incident.affectedServices).to.eql([]);
+        pm.expect(incident.occurredAt).to.equal(null);
+      });
+
+      pm.test('The number has the INC-XXXX-XXXX-XXXX format', () => {
+        pm.expect(pm.response.json().incidentNumber).to.match(/^INC-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/);
+      });
+
+      pm.test('Bob is its creator and investigator', () => {
+        const incident = pm.response.json();
+        pm.expect(incident.createdBy.id).to.equal(pm.variables.get('bobUserId'));
+        pm.expect(incident.investigator.id).to.equal(pm.variables.get('bobUserId'));
+      });
+
+      pm.test('Location points at the new incident', () => {
+        pm.expect(pm.response.headers.get('Location')).to.include('/incidents/' + pm.response.json().id);
+      });
+
+      pm.variables.set('incidentId', pm.response.json().id);
+      pm.variables.set('incidentNumber', pm.response.json().incidentNumber);

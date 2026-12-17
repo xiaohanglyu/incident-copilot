@@ -82,6 +82,18 @@ public class IncidentRepository {
                 .optional();
     }
 
+    /**
+     * Finds the incident and locks its row until the transaction ends, so changes that
+     * depend on its status and version, such as admitting a message, happen one at a time.
+     */
+    public Optional<IncidentRecord> lockForUpdate(UUID projectId, UUID incidentId) {
+        return jdbcClient.sql(SELECT_INCIDENT + " WHERE i.project_id = :projectId AND i.id = :id FOR UPDATE OF i")
+                .param("projectId", projectId)
+                .param("id", incidentId)
+                .query(IncidentRepository::incidentOf)
+                .optional();
+    }
+
     /** Replaces the details if the incident is still at this version and still editable. */
     public boolean updateDetails(UUID projectId, UUID incidentId, long expectedVersion, IncidentDetails details) {
         return jdbcClient.sql("""

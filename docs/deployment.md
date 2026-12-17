@@ -1,29 +1,28 @@
 # Deployment and operations
 
-| Environment | Current setup |
-|---|---|
-| Local | Spring Boot and the Vite development server on the host, PostgreSQL, Redis and Keycloak in Docker Compose |
-| Automated tests and CI | Maven with isolated Testcontainers dependencies; Vitest and Playwright for the frontend |
-| Shared test and production | Hosting, release automation, backups and rollback procedures are TBD |
-
-The [frontend](../frontend/README.md) and the backend run separately. In
-development, Vite forwards backend paths to Spring Boot so the browser sees
-one origin. See the [architecture](architecture.md) for the browser integration.
-
 ## Local development
 
-Use JDK 25, Maven 3.9+, Node.js 22.22+ and Docker with Compose. Start at the repository root.
-Keep local secrets in the ignored root `.env`.
+Use JDK 25, Maven 3.9+, Node.js 22.22+ with npm, and Docker with Compose.
+Start each terminal in the repository root. Commands use the default ports.
+
+**1. Configure the environment.** Copy the [example](../.env.example) without overwriting an existing `.env`.
 
 ```bash
 cp -n .env.example .env
 ```
 
-Replace the placeholders for `DB_PASSWORD`, `REDIS_PASSWORD`,
-`OIDC_CLIENT_SECRET`, `KEYCLOAK_ADMIN_PASSWORD` and `KEYCLOAK_TEST_USER_PASSWORD`.
-Keep existing values for an initialized environment. The
-[local profile](../backend/src/main/resources/application-local.yml) reads
-`../.env` from `backend/`. Exported shell variables take precedence.
+Replace all password and secret placeholders in `.env`. Keep existing credentials
+for initialized services. Exported variables take precedence.
+
+| Service | Local port | Settings |
+|---|---|---|
+| PostgreSQL | 5432 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` |
+| Redis | 6379 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` |
+| Keycloak | 8180 | `KEYCLOAK_ADMIN_PASSWORD`, `KEYCLOAK_TEST_USER_PASSWORD`, `OIDC_CLIENT_SECRET`. If `KEYCLOAK_PORT` changes, update `OIDC_ISSUER_URI` to match. |
+| Spring Boot | 8080 | `SERVER_PORT`. If it changes, update the registered callback and logout URLs. |
+| Vite | 5173 (fixed) | Set `BACKEND_URL` in the frontend terminal if the backend differs from `http://localhost:8080`. |
+
+**2. Start [local services](../compose.yaml) in terminal 1.**
 
 ```bash
 docker compose config --quiet
@@ -31,30 +30,22 @@ docker compose up -d
 docker compose ps
 ```
 
-| Component | Default host port | Configuration and storage |
-|---|---|---|
-| PostgreSQL 18.7 | 5432 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`. The named volume `postgres-data-18`, mounted at `/var/lib/postgresql`, holds application data. Coming from 17.2, follow the [upgrade](database.md#upgrade-from-postgresql-172) before starting the backend. |
-| Redis 8.4.4 | 6379 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`. Published on loopback. Session persistence across container replacement is not guaranteed. |
-| Keycloak 26.8.2 | 8180 | `KEYCLOAK_PORT`. Development mode imports the [realm](../keycloak/incident-copilot-realm.json) when first created. |
-| Spring Boot | 8080 | `SERVER_PORT`. Runs on the host and applies [Flyway migrations](database.md#schema-changes) at startup. |
-| Vite development server | 5173 | `BACKEND_URL`, default `http://localhost:8080`. Runs on the host from `frontend/`. The port is fixed. |
-
-Wait for PostgreSQL and Redis to report healthy. Check Keycloak separately
-because [Compose](../compose.yaml) has no health check for it. Commands below
-use the default ports.
+Wait for PostgreSQL and Redis to report `healthy`. Keycloak is ready when
+its realm discovery endpoint returns HTTP 200.
 
 ```bash
-curl -fsS http://localhost:8180/realms/incident-copilot/.well-known/openid-configuration >/dev/null
+curl -fsS -o /dev/null -w '%{http_code}\n' http://localhost:8180/realms/incident-copilot/.well-known/openid-configuration
+```
+
+**3. Start Spring Boot in terminal 1.** The [local profile](../backend/src/main/resources/application-local.yml)
+reads `../.env` from `backend/` and enables debug logging, detailed health responses, and HTTP cookies.
+
+```bash
 cd backend
 SPRING_PROFILES_ACTIVE=local mvn spring-boot:run
 ```
 
-For IntelliJ, use the same `backend/` working directory and activate `local`.
-This profile enables debug logging, detailed health responses and session
-cookies over plain HTTP. Keep it local.
-
-Start the frontend in another terminal. It needs no backend to open, and
-needs the backend only for proxied requests.
+**4. Start Vite in terminal 2.**
 
 ```bash
 cd frontend
@@ -62,87 +53,65 @@ npm ci
 npm run dev
 ```
 
-If you change `KEYCLOAK_PORT`, update `OIDC_ISSUER_URI` to match the realm URL.
-If you change `SERVER_PORT`, check the client's callback and logout URLs,
-and start Vite with `BACKEND_URL` set to match.
-Compose supplies the port at realm creation. Existing realms keep imported
-settings until updated.
-
 ## Verify the running stack
 
-From a second terminal, run these checks without a session cookie.
+Run these checks in a third terminal without a session cookie.
 
 ```bash
 curl -i http://localhost:8080/actuator/health
 curl -i http://localhost:8080/api/v1/me
+curl -i http://localhost:5173/api/v1/me
 ```
 
-1. Health should return `200`, status `UP` and an `X-Request-ID` header.
-   It checks PostgreSQL. Redis and the identity provider require separate checks.
-2. The anonymous profile request should return `401 UNAUTHENTICATED`.
-3. Run `curl -i http://localhost:5173/api/v1/me`. It should return the same `401`
-   JSON as step 2, which shows the Vite proxy reaches Spring Boot.
-4. Open http://localhost:5173 and sign in as `alice` or `bob` with
-   `KEYCLOAK_TEST_USER_PASSWORD`. You should come back to the app's Home page with
-   your name on it. This exercises Keycloak, Redis and PostgreSQL together.
-   If Keycloak says `Invalid parameter: redirect_uri`, the container is older than
-   the realm file. Recreate it: `docker compose rm -sf keycloak && docker compose up -d keycloak`.
+| Check | Expected result |
+|---|---|
+| Backend health | HTTP 200, status `UP`, and an `X-Request-ID` header. This checks PostgreSQL only. |
+| Anonymous profile | HTTP 401 with `UNAUTHENTICATED` on both ports confirms that Vite forwards API requests. |
+| Browser sign-in | Open [the app](http://localhost:5173) and sign in as `alice` with `KEYCLOAK_TEST_USER_PASSWORD`. The home page shows Alice Chen. |
 
-The [example environment](../.env.example) selects Alice's subject for
-`BOOTSTRAP_ADMIN_SUBJECT`. On a fresh database, sign in as Alice before
-running the [Postman access checks](../README.md#test-with-postman).
-Changing the subject after bootstrap completes does not grant another admin.
+On a fresh database, the example `BOOTSTRAP_ADMIN_SUBJECT` grants Alice admin access
+on first sign-in. Complete this step before [Postman access checks](../postman/README.md).
+Changing the subject after initialization does not grant another admin.
 
-Stop Maven and Vite with Ctrl+C. From the repository root, use `docker compose stop`
-to keep the containers or `docker compose down` to remove them while retaining
-the PostgreSQL named volume.
+To stop, press Ctrl+C in terminals 1 and 2. In terminal 3, run `docker compose stop`
+to keep the containers or `docker compose down` to remove them and retain the PostgreSQL volume.
 
 ## Troubleshooting
 
-| Symptom | Check |
-|---|---|
-| Flyway reports SQL state `28P01` | Compare the backend's effective host, port, database and username with Compose. Check shell overrides and the IDE working directory. An existing volume retains its original database password when `.env` changes. Restore matching credentials or arrange a password rotation. Preserve the volume. |
-| Health returns `503 DOWN` | Check `docker compose ps`, PostgreSQL logs and datasource connectivity. |
-| Health is up but session requests return `503 AUTHENTICATION_UNAVAILABLE` | Check Redis health and connection settings. Run `docker compose exec redis redis-cli ping` and expect `PONG`. |
-| `npm run dev` reports port 5173 in use | Another Vite server is running. Stop it, or check `lsof -iTCP:5173 -sTCP:LISTEN`. |
-| The frontend opens but `/api` requests return 500 or 502 | The backend is not running, or `BACKEND_URL` points to the wrong port. |
-| Sign-in fails or redirects incorrectly | Check the realm endpoint, issuer, client secret and registered browser URLs. A realm file edit does not update an existing realm automatically. |
+Run diagnostic commands from the repository root.
+
+| Symptom | Likely cause | Action |
+|---|---|---|
+| PostgreSQL error `28P01` | Credentials differ from those used to initialize the volume. | Check shell overrides and the backend working directory. Restore matching credentials or rotate the password without deleting the volume. |
+| Health returns `503 DOWN` | PostgreSQL is unavailable. | Check `docker compose ps`, `docker compose logs postgres`, and the configured database address. |
+| Session requests return `503 AUTHENTICATION_UNAVAILABLE` | Redis is unreachable or rejects authentication. | Run `docker compose exec redis redis-cli ping` and expect `PONG`. Check the backend Redis settings. |
+| Port 5173 is busy | Another process owns the Vite port. | Identify it with `lsof -iTCP:5173 -sTCP:LISTEN` and free the port before restarting Vite. |
+| Vite returns 500 or 502 for API requests | The proxy cannot reach Spring Boot. | Check backend health and restart Vite with the correct `BACKEND_URL`. |
+| Sign-in fails or redirects incorrectly | The issuer, client secret, or registered URLs differ from the running configuration. | Check realm discovery and the Keycloak client. Existing realms do not automatically import edits to the [realm file](../keycloak/incident-copilot-realm.json). |
 
 ## Automated tests and CI
 
-From the repository root run `mvn -f backend/pom.xml verify`. Docker must be
-available. Integration tests create their own dependencies and can run with
-Compose stopped.
+| [CI job](../.github/workflows/ci.yml) | Environment |
+|---|---|
+| `backend` | JDK, Maven, and Docker. Testcontainers creates isolated services. |
+| `frontend` | Node.js, npm, and Chromium. Controlled browser tests use ports 5174, 5175, and 18091. |
+| `live` | Both toolchains, Chromium, and Docker Compose. Keep port 5173 free for the [isolated stack](../compose.live.yaml). |
 
-For the frontend, run `npm run typecheck`, `npm test`, `npm run test:e2e` and
-`npm run build` in `frontend/`. Run `npx playwright install chromium` once first.
-Playwright starts its own servers on ports 5174, 5175 and 18091 and needs no
-backend.
-
-[CI](../.github/workflows/ci.yml) runs both on pull requests and pushes to
-`main`. It uploads the JaCoCo report, and Playwright results when browser tests
-fail. It does not deploy.
+See [Running tests](testing.md#running-tests) for commands. CI verifies changes without deploying them.
 
 ## Preparing a deployment
 
-The following checks reflect current [application settings](../backend/src/main/resources/application.yml).
-A production deployment target has yet to be selected.
+The repository does not define a production host or automated release process.
+Check the [application settings](../backend/src/main/resources/application.yml) before release.
 
-- Use HTTPS, keep secure session cookies enabled and leave health details hidden.
-  Serve the frontend and backend routes under one origin. `npm run build`
-  writes static files to `frontend/dist/`. How they are hosted is TBD. The host
-  must send backend paths to Spring Boot and other paths to `index.html`.
-- Supply database and shared Redis connection settings and secrets through the
-  deployment environment. Check [configuration](../README.md#configuration)
-  for pool sizes, timeouts and redirect settings.
-- Configure the [OIDC provider](../README.md#use-another-oidc-provider) explicitly.
-  Register the public callback `/login/oauth2/code/{registrationId}` and logout
-  redirect. Check the access token audience and the intended bootstrap subject.
-- When changing issuer, invalidate existing sessions before enabling the new
-  issuer and plan identity migration. Matching emails do not carry roles over.
-- Before release, verify the database backup and restore plan and review pending
-  migrations for compatibility with the previous application version. Rolling back
-  the application leaves applied migrations in place.
-- After release, repeat the health, anonymous profile and sign-in checks using
-  the deployed URLs and an approved test identity. Local test users belong only
-  to the development realm.
+| Area | Deployment checks |
+|---|---|
+| Runtime | Leave the `local` profile disabled. Keep `SESSION_COOKIE_SECURE=true` and `HEALTH_SHOW_DETAILS=never`. |
+| Data and sessions | Supply database credentials and point all backend instances at the same Redis service. Review connection pools and timeouts. |
+| Identity | Set the [OIDC endpoints](specs/v1.0/002-002-configurable-oidc-provider.md), client credentials, audience, and initial admin subject. Register the public callback `/login/oauth2/code/{registrationId}` and `AUTH_POST_LOGOUT_REDIRECT_URI`. |
+| AI chat | Verify the [configured providers](../backend/src/main/resources/models.yml) and supply any required keys through the deployment environment. |
+
+- Serve the app over HTTPS on one origin. Build with `npm run build` in `frontend/` and serve `frontend/dist/`. Route [backend paths](../frontend/vite.config.ts) to Spring Boot and use `index.html` for client-side routes.
+- Before switching issuers, invalidate existing sessions and plan account mapping. Matching email addresses do not transfer roles.
+- Verify database backup and restore procedures. Check schema compatibility with the previous application version because an application rollback leaves database changes in place.
+- After release, repeat the health, anonymous profile, and sign-in checks against the deployed URLs with an approved test identity.

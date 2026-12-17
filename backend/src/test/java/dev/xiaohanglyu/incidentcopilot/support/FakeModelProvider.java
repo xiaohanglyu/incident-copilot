@@ -40,7 +40,7 @@ public final class FakeModelProvider implements AutoCloseable {
     public sealed interface Answer {
     }
 
-    /** The reply, whole or streamed in these pieces, each after {@code pause}. */
+    /** The reply, whole or streamed in these pieces, each after {@code pause}; a whole reply waits for all of them. */
     public record Reply(List<String> pieces, Duration pause) implements Answer {
 
         public String text() {
@@ -144,7 +144,12 @@ public final class FakeModelProvider implements AutoCloseable {
             case Failure failure -> sendJson(exchange, failure.status(),
                     Map.of("error", Map.of("message", "Upstream failed: " + PROVIDER_SECRET_DETAIL, "type", "server_error")));
             case Garbage ignored -> sendJson(exchange, 200, Map.of("unexpected", PROVIDER_SECRET_DETAIL));
-            case Reply reply when !request.isStreaming() -> sendJson(exchange, 200, completion(reply.text()));
+            case Reply reply when !request.isStreaming() -> {
+                for (int piece = 0; piece < reply.pieces().size(); piece++) {
+                    pause(reply.pause());
+                }
+                sendJson(exchange, 200, completion(reply.text()));
+            }
             case Reply reply -> {
                 OutputStream out = startStream(exchange);
                 for (String piece : reply.pieces()) {

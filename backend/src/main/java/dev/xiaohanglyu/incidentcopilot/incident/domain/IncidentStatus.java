@@ -19,4 +19,12 @@ public enum IncidentStatus {
     public boolean isEditable() {
         return this == OPEN || this == INVESTIGATING;
     }
+
+    /**
+     * Whether the investigator may send investigation messages: in OPEN the first one
+     * starts the investigation. Later statuses keep conversations read-only.
+     */
+    public boolean acceptsInvestigationMessages() {
+        return this == OPEN || this == INVESTIGATING;
+    }
 }

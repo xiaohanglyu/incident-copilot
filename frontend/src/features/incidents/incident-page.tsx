@@ -20,6 +20,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { AccessDenied, RequirePermission } from '@/features/access/access-denied'
 import { useRefreshGrants } from '@/features/access/use-access'
+import { InvestigationChat } from '@/features/investigation/investigation-chat'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
 import {
   changeIncidentStatus,
@@ -91,7 +92,7 @@ function IncidentWorkspace({ projectId, incidentId }: { projectId: string; incid
       </Link>
       <IncidentHeader incident={incident.data} />
       <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <InvestigationArea incident={incident.data} />
+        <InvestigationChat incident={incident.data} />
         <div className="flex min-w-0 flex-col gap-4">
           <ReportedDetails incident={incident.data} />
           <Timeline projectId={projectId} incidentId={incidentId} />
@@ -337,26 +338,6 @@ function TransitionDialog({ incident, action, onClose }: { incident: Incident; a
         </form>
       </DialogContent>
     </Dialog>
-  )
-}
-
-/** Where 009 and 010 put the model and the conversation. Manual controls never depend on it. */
-function InvestigationArea({ incident }: { incident: Incident }) {
-  const text =
-    incident.status === 'OPEN'
-      ? 'The investigation has not started.'
-      : incident.status === 'INVESTIGATING'
-        ? 'AI-assisted investigation is not available yet. Use the actions above to record progress.'
-        : incident.status === 'CANCELLED'
-          ? 'The incident was cancelled. No conversation was recorded for it.'
-          : 'No conversation was recorded for this incident.'
-  return (
-    <section aria-labelledby="workspace-heading" className="flex min-w-0 flex-col gap-2 rounded-lg border bg-white p-4">
-      <h3 id="workspace-heading" className="font-semibold">
-        Investigation
-      </h3>
-      <p className="text-sm text-muted-foreground">{text}</p>
-    </section>
   )
 }
 

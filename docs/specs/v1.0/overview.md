@@ -14,7 +14,7 @@ Keep each change small enough to review with its tests in one pull request.
 | Scope | Spec | Lifecycle |
 |---|---|---|
 | Incident | [008](008-incident-management.md#constraints) | `OPEN` → `INVESTIGATING` → `RESOLVED` → `CLOSED`. Reopen returns a resolved incident to `INVESTIGATING`. Cancel moves `OPEN` or `INVESTIGATING` to `CANCELLED`. |
-| Investigation session | 009 | An incident can have zero or more sessions. Session access follows incident permissions and status without a separate state machine. |
+| Investigation session | [009](009-investigation-chat.md), [010](010-investigation-session-management.md) | An incident can have zero or more sessions. Session access follows incident permissions and status without a separate state machine. |
 | Remediation action | 031 | Each proposed action starts as `PENDING`. It moves to `REJECTED` or `APPROVED`. An approved action enters `EXECUTING` and ends as `SUCCEEDED` or `FAILED`. |
 
 **Platform and Access Management**
@@ -24,8 +24,9 @@ Keep each change small enough to review with its tests in one pull request.
 | 001 | [Backend Foundation](001-backend-foundation.md) — Set up Spring Boot, migrations, health checks, and API errors. | Done |
 | 001-001 | [Monorepo Restructure](001-001-monorepo-restructure.md) | Done |
 | 001-002 | [Backend Package Structure](001-002-backend-package-structure.md) | Done |
-| 001-003 | [PostgreSQL 18 and UUID v7](001-003-postgresql-18-and-uuid-v7.md) | Draft |
-| 001-004 | [Singular Database Table Names](001-004-singular-database-table-names.md) | Draft |
+| 001-003 | [PostgreSQL 18 and UUID v7](001-003-postgresql-18-and-uuid-v7.md) | Done |
+| 001-004 | [Singular Database Table Names](001-004-singular-database-table-names.md) | Done |
+| 001-005 | [Consolidate Flyway Migrations](001-005-consolidate-flyway-migrations.md) | Draft |
 | 002 | [Authentication](002-authentication.md) — Support OIDC sign-in, first-login provisioning, shared sessions, and sign-out. | Done |
 | 002-001 | [Authentication Postman Tests](002-001-authentication-postman.md) | Done |
 | 002-002 | [Configurable OIDC Provider](002-002-configurable-oidc-provider.md) | Done |
@@ -39,17 +40,18 @@ Keep each change small enough to review with its tests in one pull request.
 
 | ID | Feature | Status |
 | -- | ------- | ------ |
-| 006 | [Model Registry](006-model-registry.md) — Inspect configured providers, model availability, token limits, and tokenizers. | Draft |
-| 006-001 | [Provider Connection Test](006-001-provider-connection-test.md) | Draft |
-| 007 | [Model Invocation + Project Chat](007-model-invocation-and-project-chat.md) — Send one prompt to a selected model without history or project data. | Draft |
+| 006 | [Model Registry](006-model-registry.md) — Inspect configured providers, model availability, token limits, and tokenizers. | Done |
+| 006-001 | [Provider Connection Test](006-001-provider-connection-test.md) | Done |
+| 007 | [Model Invocation + Project Chat](007-model-invocation-and-project-chat.md) — Send one prompt to a selected model without history or project data. | Done |
 
 **Phase 2 — Incident & Conversation**
 
 | ID | Feature | Status |
 | -- | ------- | ------ |
-| 008 | [Incident Management](008-incident-management.md) — Report and find incidents, manage status from the workspace header, and review the event history. | Draft |
-| 009 | Investigation Session — Create and resume independent chats within an incident and select a model per session. | Draft |
-| 010 | Investigation Chat — Stream replies and save each message in its investigation session. | Draft |
+| 008 | [Incident Management](008-incident-management.md) — Report and find incidents, manage status from the workspace header, and review the event history. | Done |
+| 009 | [Investigation Chat](009-investigation-chat.md) — Select a model, receive complete replies, and resume a saved multi-turn conversation. | Draft |
+| 009-001 | [Investigation Streaming](009-001-investigation-streaming.md) — Stream replies, stop generation, and preserve incomplete answers. | Draft |
+| 010 | [Investigation Session Management](010-investigation-session-management.md) — Create, list, rename, and switch chats with independent model selections. | Draft |
 | 011 | Model Observability — Trace each call with its status, latency, token usage, and errors. | Draft |
 | 012 | Token Budget — Count input with the selected tokenizer and reserve space for output and safety margins. | Draft |
 | 013 | Context Management — Fit instructions, incident details, and recent messages from the current session into the token budget. | Draft |
@@ -123,7 +125,7 @@ Phase 6 extends the initial cancellation rule in 008 once action execution and r
 
 - Executing remediation actions outside the Fault Lab.
 - Automatically approving remediation actions.
-- Changing incident status automatically in response to chat, execution results, or recovery checks.
+- Changing incident status in response to model output, execution results, or recovery checks.
 - Transferring incidents between projects or reassigning investigators.
 - Allowing multiple investigators to direct the same investigation.
 
@@ -168,7 +170,12 @@ Phase 6 extends the initial cancellation rule in 008 once action execution and r
 **Investigation sessions and progress**
 
 - [ ] Only the assigned investigator can direct an investigation.
-- [ ] Only the assigned investigator can create sessions, switch models, or send messages while the incident is `INVESTIGATING`.
+- [ ] Only the assigned investigator can create sessions, switch models, or send messages.
+- [ ] An incident stays `OPEN` until manual start, the first accepted prompt, or cancellation.
+- [ ] First Send from `OPEN` creates the default chat and starts the investigation in one transaction.
+- [ ] Follow-up prompts include earlier completed turns from that chat.
+- [ ] Stopping a stream preserves partial text after reload.
+- [ ] Renaming a chat preserves its history.
 - [ ] New Chat starts a separate conversation under the same incident.
 - [ ] A model request excludes messages and summaries from other sessions.
 - [ ] Switching models preserves the current session’s messages.

@@ -12,6 +12,8 @@ import dev.xiaohanglyu.incidentcopilot.model.client.ProviderChatModels;
 import dev.xiaohanglyu.incidentcopilot.model.config.ModelInvocationProperties;
 import dev.xiaohanglyu.incidentcopilot.model.config.ModelProperties;
 import dev.xiaohanglyu.incidentcopilot.model.domain.CredentialStatus;
+import dev.xiaohanglyu.incidentcopilot.model.domain.ConversationTurn;
+import dev.xiaohanglyu.incidentcopilot.model.domain.ConversationTurn.TurnRole;
 import dev.xiaohanglyu.incidentcopilot.model.domain.ModelCall;
 import dev.xiaohanglyu.incidentcopilot.model.domain.ModelDefinition;
 import dev.xiaohanglyu.incidentcopilot.model.domain.ModelProvider;
@@ -50,6 +52,23 @@ class ModelInvokerTest {
         assertThat(messages).hasSize(1);
         assertThat(messages.getFirst()).isInstanceOf(UserMessage.class);
         assertThat(messages.getFirst().getText()).isEqualTo("Explain\nthis");
+    }
+
+    @Test
+    void sendsTheEarlierTurnsInOrderBeforeTheNewPrompt() {
+        ModelInvoker invoker = invoker(prompt -> reply("Check the pool.", "STOP"), prompt -> Flux.empty());
+        ModelCall call = new ModelCall(MODEL, List.of(new ConversationTurn(TurnRole.USER, "Why slow?"),
+                new ConversationTurn(TurnRole.ASSISTANT, "The database.")), "What next?", UUID.randomUUID(),
+                UUID.randomUUID());
+
+        invoker.complete(call);
+
+        List<Message> messages = prompts.getFirst().getInstructions();
+        assertThat(messages).extracting(Message::getText).containsExactly("Why slow?", "The database.", "What next?");
+        assertThat(messages.get(0)).isInstanceOf(UserMessage.class);
+        assertThat(messages.get(1)).isInstanceOf(AssistantMessage.class);
+        assertThat(messages.get(2)).isInstanceOf(UserMessage.class);
+        assertThat(call.toString()).doesNotContain("Why slow?", "The database.", "What next?");
     }
 
     @Test

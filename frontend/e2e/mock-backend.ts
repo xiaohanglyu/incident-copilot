@@ -97,6 +97,27 @@ export type MockIncident = {
   events: { id: string; version: number; eventType: string; actorId: string; previousStatus: string | null; newStatus: string | null; reason: string | null; createdAt: string }[]
 }
 
+export type MockInvestigationMessage = {
+  id: string
+  sequence: number
+  role: 'USER' | 'ASSISTANT'
+  content: string
+  status: 'COMPLETE' | 'FAILED'
+  modelId: string | null
+  createdAt: string
+}
+
+export type MockInvestigationSession = {
+  id: string
+  incidentId: string
+  modelId: string
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+  version: number
+  messages: MockInvestigationMessage[]
+}
+
 export type MockModelProvider = {
   id: string
   name: string
@@ -142,6 +163,9 @@ export class MockBackend {
   chatAnswer: MockChatAnswer = { text: 'Requests are back to their usual speed.', ending: 'done' }
   readonly chatRequests: MockChatRequest[] = []
   readonly incidents: MockIncident[] = []
+  readonly investigationSessions: MockInvestigationSession[] = []
+  /** Every investigation Send, in order, as the browser sent it. */
+  readonly investigationSends: Record<string, unknown>[] = []
   currentUserId: string | null = null
   readonly logoutTokens: string[] = []
   private readonly held = new Map<string, Promise<void>>()
@@ -406,6 +430,14 @@ export class MockBackend {
     const testMatch = path.match(/^\/api\/v1\/model-providers\/([^/]+)\/connection-tests$/)
     if (testMatch && method === 'POST') return this.answerConnectionTest(me, decodeURIComponent(testMatch[1]!))
 
+    const sessionMatch = path.match(
+      /^\/api\/v1\/projects\/([^/]+)\/incidents\/([^/]+)\/investigation-sessions\/([^/]+)(\/messages)?$/,
+    )
+    if (sessionMatch) {
+      const [, projectId, incidentId, sessionId, messages] = sessionMatch
+      return this.answerInvestigation(me, projectId!, incidentId!, sessionId!, Boolean(messages), method, search, input)
+    }
+
     const incidentMatch = path.match(/^\/api\/v1\/projects\/([^/]+)\/incidents(?:\/([^/]+)(\/status|\/timeline)?)?$/)
     if (incidentMatch) return this.answerIncidents(me, incidentMatch[1]!, incidentMatch[2], incidentMatch[3], method, search, input)
 
@@ -452,6 +484,13 @@ export class MockBackend {
       canCreate: target?.status === 'ACTIVE' && readsAll,
       canManage: (incident: MockIncident) =>
         target?.status === 'ACTIVE' && (isAdmin || roles.includes('PROJECT_OWNER') || (roles.includes('ON_CALL_ENGINEER') && incident.investigatorId === me.id)),
+      /** Spec 009: admins and owners read every conversation, an on-call engineer their own. */
+      canViewHistory: (incident: MockIncident) =>
+        (target?.status === 'DISABLED' && isAdmin) ||
+        (target?.status === 'ACTIVE' && (isAdmin || roles.includes('PROJECT_OWNER') || (roles.includes('ON_CALL_ENGINEER') && incident.investigatorId === me.id))),
+      /** Only the assigned investigator sends, in OPEN or INVESTIGATING. */
+      canSend: (incident: MockIncident) =>
+        target?.status === 'ACTIVE' && incident.investigatorId === me.id && readsAll && ['OPEN', 'INVESTIGATING'].includes(incident.status),
     }
   }
 
@@ -459,8 +498,9 @@ export class MockBackend {
     return { id, displayName: this.users.find((candidate) => candidate.id === id)?.displayName ?? null }
   }
 
-  private incidentView(incident: MockIncident, canManage: boolean) {
+  private incidentView(me: MockUser, incident: MockIncident, canManage: boolean) {
     const { events: _events, createdBy, investigatorId, ...rest } = incident
+    const access = this.incidentAccess(me, incident.projectId)
     const editable = incident.status === 'OPEN' || incident.status === 'INVESTIGATING'
     return {
       ...rest,
@@ -476,6 +516,8 @@ export class MockBackend {
               blockedBy: null,
             }))
           : [],
+        canViewInvestigationHistory: access.canViewHistory(incident),
+        canSendInvestigationMessage: access.canSend(incident),
       },
     }
   }
@@ -504,7 +546,7 @@ export class MockBackend {
         .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
       return this.page(
         found.map((incident) => {
-          const view = this.incidentView(incident, false)
+          const view = this.incidentView(me, incident, false)
           return { id: view.id, incidentNumber: view.incidentNumber, title: view.title, severity: view.severity, status: view.status, investigator: view.investigator, createdAt: view.createdAt, updatedAt: view.updatedAt }
         }),
         search,
@@ -539,7 +581,7 @@ export class MockBackend {
         events: [{ id: uuid('event'), version: 1, eventType: 'CREATED', actorId: me.id, previousStatus: null, newStatus: 'OPEN', reason: null, createdAt: now }],
       }
       this.incidents.push(created)
-      return { status: 201, body: this.incidentView(created, true) }
+      return { status: 201, body: this.incidentView(me, created, true) }
     }
 
     const incident = this.incidents.find((candidate) => candidate.id === incidentId && candidate.projectId === projectId)
@@ -547,7 +589,7 @@ export class MockBackend {
     if (!incident) return error(404, 'INCIDENT_NOT_FOUND', 'Incident not found.')
     const canManage = access.canManage(incident)
 
-    if (!action && method === 'GET') return { status: 200, body: this.incidentView(incident, canManage) }
+    if (!action && method === 'GET') return { status: 200, body: this.incidentView(me, incident, canManage) }
     if (action === '/timeline' && method === 'GET') {
       return this.page(
         incident.events.map(({ actorId, ...event }) => ({ ...event, actor: this.person(actorId) })),
@@ -570,7 +612,7 @@ export class MockBackend {
       incident.version += 1
       incident.updatedAt = now
       incident.events.push({ id: uuid('event'), version: incident.version, eventType: 'DETAILS_UPDATED', actorId: me.id, previousStatus: null, newStatus: null, reason: null, createdAt: now })
-      return { status: 200, body: this.incidentView(incident, canManage) }
+      return { status: 200, body: this.incidentView(me, incident, canManage) }
     }
     if (!INCIDENT_STATUSES.includes(String(input.status))) return error(400, 'INVALID_REQUEST')
     const transition = TRANSITIONS.find((candidate) => candidate.from === incident.status && candidate.to === input.status)
@@ -581,7 +623,7 @@ export class MockBackend {
     incident.version += 1
     incident.updatedAt = now
     incident.events.push({ id: uuid('event'), version: incident.version, eventType: 'STATUS_CHANGED', actorId: me.id, previousStatus: transition.from, newStatus: transition.to, reason, createdAt: now })
-    return { status: 200, body: this.incidentView(incident, canManage) }
+    return { status: 200, body: this.incidentView(me, incident, canManage) }
   }
 
   private answerConnectionTest(me: MockUser, providerId: string): Reply {
@@ -655,6 +697,94 @@ export class MockBackend {
       interrupted: '',
     }
     return { status: 200, eventStream: `: keep-alive\n\n${deltas}${endings[ending]}` }
+  }
+
+  /** Investigation chat (spec 009): the default session, its messages, and sends. */
+  private answerInvestigation(
+    me: MockUser,
+    projectId: string,
+    incidentId: string,
+    sessionId: string,
+    isMessages: boolean,
+    method: string,
+    search: URLSearchParams,
+    input: Record<string, unknown>,
+  ): Reply {
+    const access = this.incidentAccess(me, projectId)
+    if (!access.target || !access.readsAll) return error(403, 'FORBIDDEN', 'The request was refused.')
+    const incident = this.incidents.find((candidate) => candidate.id === incidentId && candidate.projectId === projectId)
+    if (!incident) return error(404, 'INCIDENT_NOT_FOUND', 'Incident not found.')
+    const stored = this.investigationSessions.find((candidate) => candidate.incidentId === incidentId)
+
+    if (method === 'GET') {
+      if (!access.canViewHistory(incident)) return error(403, 'FORBIDDEN', 'The request was refused.')
+      if (sessionId === 'default' && !isMessages) return stored ? { status: 200, body: this.sessionView(stored) } : { status: 204 }
+      if (!stored || stored.id !== sessionId) return error(404, 'INVESTIGATION_SESSION_NOT_FOUND', 'Investigation session not found.')
+      return this.page([...stored.messages].reverse(), search)
+    }
+    if (method !== 'POST' || !isMessages) return error(405, 'METHOD_NOT_ALLOWED')
+
+    this.investigationSends.push(input)
+    if (!access.canSend(incident)) {
+      return incident.investigatorId === me.id
+        ? error(409, 'INVESTIGATION_NOT_ACTIVE', 'Messages can be sent only while the incident is open or being investigated.')
+        : error(403, 'FORBIDDEN', 'The request was refused.')
+    }
+    const prompt = input.prompt
+    if (typeof prompt !== 'string' || !prompt.trim()) return error(400, 'INVALID_REQUEST', 'prompt is required.')
+    const now = new Date().toISOString()
+
+    let session = stored
+    if (sessionId === 'default') {
+      if (input.incidentVersion !== incident.version) {
+        return error(409, 'INCIDENT_VERSION_CONFLICT', 'Someone else changed this incident. Reload it and try again.')
+      }
+      if (stored) return error(409, 'DEFAULT_SESSION_EXISTS', 'The incident already has a conversation.')
+      const modelId = input.modelId
+      if (typeof modelId !== 'string' || !this.models.some((model) => model.id === modelId)) {
+        return error(404, 'MODEL_NOT_FOUND', 'Model not found.')
+      }
+      if (incident.status === 'OPEN') {
+        incident.status = 'INVESTIGATING'
+        incident.version += 1
+        incident.updatedAt = now
+        incident.events.push({ id: uuid('event'), version: incident.version, eventType: 'STATUS_CHANGED', actorId: me.id, previousStatus: 'OPEN', newStatus: 'INVESTIGATING', reason: null, createdAt: now })
+      }
+      session = { id: uuid('session'), incidentId, modelId, createdBy: me.id, createdAt: now, updatedAt: now, version: 1, messages: [] }
+      this.investigationSessions.push(session)
+    } else {
+      if (!session || session.id !== sessionId) return error(404, 'INVESTIGATION_SESSION_NOT_FOUND', 'Investigation session not found.')
+      if (incident.status !== 'INVESTIGATING') return error(409, 'INVESTIGATION_NOT_ACTIVE', 'The investigation is not active.')
+      if (input.version !== session.version) return error(409, 'INVESTIGATION_SESSION_VERSION_CONFLICT', 'The conversation changed.')
+      session.version += 1
+      session.updatedAt = now
+    }
+
+    const next = session!.messages.length + 1
+    const failed = this.chatAnswer.ending === 'timeout'
+    const reply: MockInvestigationMessage = {
+      id: uuid('message'),
+      sequence: next + 1,
+      role: 'ASSISTANT',
+      content: failed ? '' : this.chatAnswer.text,
+      status: failed ? 'FAILED' : 'COMPLETE',
+      modelId: session!.modelId,
+      createdAt: now,
+    }
+    session!.messages.push({ id: uuid('message'), sequence: next, role: 'USER', content: prompt, status: 'COMPLETE', modelId: null, createdAt: now }, reply)
+    return failed ? error(504, 'MODEL_TIMEOUT', 'The model timed out.') : { status: 200, body: reply }
+  }
+
+  private sessionView(session: MockInvestigationSession) {
+    const { messages: _messages, createdBy, ...rest } = session
+    const model = this.models.find((candidate) => candidate.id === session.modelId)
+    return {
+      ...rest,
+      title: 'Investigation',
+      isDefault: true,
+      modelAvailable: model ? this.modelView(model).available : false,
+      createdBy: this.person(createdBy),
+    }
   }
 
   private answerRegistry(me: MockUser, path: string, search: URLSearchParams): Reply {

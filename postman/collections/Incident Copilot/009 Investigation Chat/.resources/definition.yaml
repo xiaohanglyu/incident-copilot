@@ -1,0 +1,43 @@
+$kind: collection
+name: 009 Investigation Chat
+description: |-
+  Run in order with the Collection Runner. Cases 02-09 sign in Alice (the local
+  bootstrap admin) and Bob through Keycloak with the `keycloakTestUserPassword` vault
+  secret. Alice creates a project owned by Bob, and Bob reports an incident. Bob's
+  first message starts the investigation, and his follow-up carries the earlier turn.
+  Alice reads the conversation but cannot send for him. Cases 19-25 need a model that
+  answers; with no model available to the project they are skipped.
+order: 6000
+scripts:
+  - type: 'http:afterResponse'
+    language: text/javascript
+    code: |-
+      // Keycloak's own pages are not the backend's: they have no request ID.
+      if (!pm.info.requestName.includes('Keycloak')) {
+        const requestId = pm.response.headers.get('X-Request-ID');
+
+        pm.test('Response has a nonempty X-Request-ID header', () => {
+          pm.expect(requestId, 'X-Request-ID').to.be.a('string').and.not.empty;
+        });
+
+        const status = pm.response.code;
+
+        if (status >= 400) {
+          pm.test('Error body is JSON with a code, a message and the response request ID', () => {
+            pm.expect(pm.response.headers.get('Content-Type'), 'Content-Type').to.include('application/json');
+            const error = pm.response.json();
+            pm.expect(error.code, 'code').to.be.a('string').and.not.empty;
+            pm.expect(error.message, 'message').to.be.a('string').and.not.empty;
+            pm.expect(error.requestId, 'requestId').to.equal(requestId);
+          });
+        }
+
+        // A streamed reply is an event stream, checked by its own case.
+        const isStream = (pm.response.headers.get('Content-Type') || '').includes('text/event-stream');
+        if ((status === 200 || status === 201) && !isStream) {
+          pm.test('Success body is JSON and is not cached', () => {
+            pm.expect(pm.response.headers.get('Content-Type'), 'Content-Type').to.include('application/json');
+            pm.expect(pm.response.headers.get('Cache-Control'), 'Cache-Control').to.include('no-store');
+          });
+        }
+      }

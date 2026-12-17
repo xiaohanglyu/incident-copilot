@@ -1,15 +1,20 @@
 package dev.xiaohanglyu.incidentcopilot.model.service;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import dev.xiaohanglyu.incidentcopilot.common.exception.ApiException;
 import dev.xiaohanglyu.incidentcopilot.model.client.ProviderChatModels;
 import dev.xiaohanglyu.incidentcopilot.model.config.ModelInvocationProperties;
+import dev.xiaohanglyu.incidentcopilot.model.domain.ConversationTurn;
 import dev.xiaohanglyu.incidentcopilot.model.domain.ModelCall;
 import dev.xiaohanglyu.incidentcopilot.model.domain.ModelDefinition;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
@@ -22,8 +27,8 @@ import reactor.core.publisher.SignalType;
 /**
  * Sends one prompt to one model, as a complete reply or as a stream of text.
  *
- * <p>The provider receives exactly one user message: no system instructions, history,
- * tools, or caller identity. Every call has the configured deadline, covering the whole
+ * <p>The provider receives the call's earlier turns, if any, then the new user message:
+ * no system instructions, tools, or caller identity. Every call has the configured deadline, covering the whole
  * stream. A call that fails, times out, or is cancelled is never retried or sent to
  * another model.
  *
@@ -97,7 +102,15 @@ public class ModelInvoker {
     }
 
     private static Prompt promptOf(ModelCall call) {
-        return new Prompt(new UserMessage(call.prompt()));
+        List<Message> messages = new ArrayList<>();
+        for (ConversationTurn turn : call.earlierTurns()) {
+            messages.add(switch (turn.role()) {
+                case USER -> new UserMessage(turn.content());
+                case ASSISTANT -> new AssistantMessage(turn.content());
+            });
+        }
+        messages.add(new UserMessage(call.prompt()));
+        return new Prompt(messages);
     }
 
     private static boolean hasFinishReason(ChatResponse response) {

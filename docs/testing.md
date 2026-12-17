@@ -1,36 +1,32 @@
 # Testing
 
-Choose tests by the behavior that can break. Keep feature-specific scenarios
-and acceptance criteria in the [feature specs](specs/v1.0/overview.md).
-
 ## General rules
 
-- Unit test every business logic branch, including success, failure, edge
-  cases, and boundary values. Add or update regression tests for bug fixes.
-- Use descriptive test names and Arrange-Act-Assert. Verify observable
-  behavior through public interfaces. Do not test private methods directly.
-- Run the relevant tests after changes. Never modify tests solely to make
-  them pass. Report skipped or blocked checks separately from passing tests.
+- Choose tests by the behavior at risk. Keep feature scenarios and acceptance criteria
+  in the [feature specs](specs/v1.0/overview.md).
+- Unit test every business logic branch, including success, failure, edge cases, and boundary values.
+- Add or update regression tests for bug fixes.
+- Use descriptive names and Arrange-Act-Assert. Test observable behavior through public interfaces only.
+- Run relevant tests after changes. Report skipped or blocked checks separately.
+- Never modify tests solely to make them pass.
 
 ## Backend
 
-- Use unit tests (`*Test`) for business rules and integration tests (`*IT`)
-  for database and external interactions. Testcontainers starts PostgreSQL,
-  Redis, and Keycloak for the backend suite.
-- Start PostgreSQL with `PostgresImages.current()`, the 18.7 that Compose runs.
-  Only the upgrade test, `PostgresUpgradeIT`, also starts 17.2 as its source.
-- For API changes, update the [shared Postman collection](../postman/collections/Incident%20Copilot)
-  with the main success and failure cases. Assert status codes and relevant
-  headers or response bodies. Follow the [Postman setup](../README.md#test-with-postman)
-  for credentials, prerequisites, and request order.
+| Test type | When to use it |
+|---|---|
+| Unit (`*Test`) | Check business rules in isolation. |
+| Integration (`*IT`) | Check persistence, authentication, and external interactions with Testcontainers. |
+| [Postman](../postman/README.md) | For API changes, update the [shared collection](../postman/collections/Incident%20Copilot) to verify success and failure responses, including status, headers, and body as applicable. |
+
+Use `PostgresImages.current()` to match the PostgreSQL version in Compose.
+Only upgrade checks need a second PostgreSQL version as the source.
 
 ## Frontend
 
-- Use Vitest for unit and component tests. Cover user interactions and
-  loading, empty, success, and error states.
-- Use Playwright in [e2e](../frontend/e2e/) for routing, responsive layouts,
-  and controlled conditions such as an unavailable backend, delayed responses,
-  or ambiguous lookup results. Keep this suite runnable without Spring Boot.
+| Test type | When to use it |
+|---|---|
+| Vitest | Test logic, user interactions, and loading, empty, success, and error states. |
+| [Playwright with controlled backends](../frontend/e2e/) | Check routing, responsive layouts, delays, and failures without Spring Boot. |
 
 ## Full-stack E2E
 
@@ -54,32 +50,37 @@ Run the relevant live scenarios after integrating frontend and backend changes.
 
 ## Running tests
 
-Run these commands from the repository root. Install frontend dependencies
+Run these commands from the repository root. For frontend checks, use Node.js 22.22+
+with npm. Install frontend dependencies
 with `npm --prefix frontend ci` and Chromium with
 `(cd frontend && npx playwright install chromium)` before browser tests.
 
 | Check | Command | Prerequisites |
 |---|---|---|
-| Backend unit and integration | `mvn -f backend/pom.xml verify` | Docker. Compose can be stopped. |
+| Backend unit and integration | `mvn -f backend/pom.xml verify` | JDK 25, Maven 3.9+, Docker |
 | Frontend types | `npm --prefix frontend run typecheck` | Frontend dependencies |
 | Vitest | `npm --prefix frontend test` | Frontend dependencies |
-| Playwright with controlled backends | `npm --prefix frontend run test:e2e` | Chromium |
-| Playwright with real services | `npm --prefix frontend run test:live` | Chromium and the live setup below |
+| Frontend build | `npm --prefix frontend run build` | Frontend dependencies |
+| Controlled Playwright | `npm --prefix frontend run test:e2e` | Chromium and free ports 5174, 5175, 18091 |
+| Full-stack Playwright | `npm --prefix frontend run test:live` | Chromium, backend prerequisites, Docker Compose, and free port 5173 |
 
-`npm run test:live` needs Docker, Java, and Maven, and a free port 5173. It
-starts isolated services with fresh credentials, runs every scenario on the
-three viewports, and removes the services at the end. It fails when a test
-fails or is skipped. See [the live suite](../frontend/README.md#tests-against-the-real-stack).
+The [live suite](../frontend/README.md#tests-against-the-real-stack) creates isolated
+services with fresh credentials and removes them after the run. A failed or skipped
+test fails the run.
 
-To watch a single desktop run, use
+To watch the desktop run, use
 `npm --prefix frontend run test:live -- --project=desktop-1280 --headed`.
-Both Playwright configurations retain traces on failure. Treat traces as
-sensitive because they can contain credentials, cookies, and response data.
+Both Playwright suites retain local failure traces. Treat them as sensitive because
+they can contain credentials, cookies, and response data.
 
 ## Continuous integration
 
-The [CI workflow](../.github/workflows/ci.yml) runs on pull requests and pushes
-to main. The `backend` job runs Maven verification. The `frontend` job runs type
-checking, Vitest, the build, and the controlled Playwright suite. The separate
-`live` job runs `npm run test:live`. It uploads no traces or logs, because they
-can contain credentials and session data. Postman checks run separately.
+The [CI workflow](../.github/workflows/ci.yml) runs on pull requests and pushes to `main`.
+
+| Job | Checks |
+|---|---|
+| `backend` | Maven verification |
+| `frontend` | Type checking, Vitest, production build, and controlled Playwright tests |
+| `live` | Full-stack Playwright tests with trace recording disabled |
+
+Run Postman checks separately.

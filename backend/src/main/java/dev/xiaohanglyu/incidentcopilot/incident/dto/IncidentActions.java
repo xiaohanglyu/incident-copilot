@@ -10,8 +10,12 @@ import dev.xiaohanglyu.incidentcopilot.incident.domain.IncidentTransition;
  *
  * @param canEditDetails whether they may correct the reported details
  * @param transitions the lifecycle actions to show in the header; empty for a reader
+ * @param canViewInvestigationHistory whether they may read the incident's investigation conversations
+ * @param canSendInvestigationMessage whether they may send an investigation message now, as the
+ *        assigned investigator in OPEN or INVESTIGATING
  */
-public record IncidentActions(boolean canEditDetails, List<Action> transitions) {
+public record IncidentActions(boolean canEditDetails, List<Action> transitions, boolean canViewInvestigationHistory,
+        boolean canSendInvestigationMessage) {
 
     public IncidentActions {
         transitions = List.copyOf(transitions);

@@ -35,8 +35,15 @@ const TRANSITIONS: Record<IncidentStatus, TransitionAction[]> = {
   CANCELLED: [],
 }
 
+/** The investigation chat has its own tests; here the workspace shows no conversation. */
+const WITHOUT_CHAT = { canViewInvestigationHistory: false, canSendInvestigationMessage: false }
+
 function actionsFor(status: IncidentStatus): Incident['actions'] {
-  return { canEditDetails: status === 'OPEN' || status === 'INVESTIGATING', transitions: TRANSITIONS[status] }
+  return {
+    canEditDetails: status === 'OPEN' || status === 'INVESTIGATING',
+    transitions: TRANSITIONS[status],
+    ...WITHOUT_CHAT,
+  }
 }
 
 function incident(overrides: Partial<Incident> = {}): Incident {
@@ -252,7 +259,7 @@ describe('Incident workspace', () => {
   })
 
   it('offers a reader no actions', async () => {
-    const teammates = incident({ investigator: BOB, createdBy: BOB, actions: { canEditDetails: false, transitions: [] } })
+    const teammates = incident({ investigator: BOB, createdBy: BOB, actions: { canEditDetails: false, transitions: [], ...WITHOUT_CHAT } })
     await renderApp(`/projects/${PROJECT}/incidents/${INCIDENT}`, incidentBackend({ initial: teammates }))
 
     await screen.findByRole('heading', { name: 'Checkout returns 502' })
@@ -338,6 +345,7 @@ describe('Incident workspace', () => {
       actions: {
         canEditDetails: false,
         transitions: [TRANSITIONS.RESOLVED[0]!, { ...TRANSITIONS.RESOLVED[1]!, blockedBy: 'POSTMORTEM_REVIEW_REQUIRED' }],
+        ...WITHOUT_CHAT,
       },
     })
     await renderApp(`/projects/${PROJECT}/incidents/${INCIDENT}`, incidentBackend({ initial: pending }))

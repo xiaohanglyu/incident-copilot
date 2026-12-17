@@ -11,7 +11,7 @@ Let project teams manage incidents from initial report through closure without r
 
 ## Non-Goals
 
-- Investigation sessions and model selection (009) and AI conversations (010).
+- Investigation chat (009), streaming (009-001), and session management (010).
 - Progress indicators and a combined investigation timeline (024).
 - Remediation approvals, execution, and recovery checks (031–034).
 - Ticket import, stakeholder publishing, and postmortem review.
@@ -47,12 +47,12 @@ Let project teams manage incidents from initial report through closure without r
 
 **Lifecycle**
 
-Creation sets the status to `OPEN`. The server accepts only the following transitions.
+`OPEN` means the incident has been reported and assigned, but investigation has not started. The server accepts only the following transitions.
 
 ```mermaid
 stateDiagram-v2
     [*] --> OPEN : Create
-    OPEN --> INVESTIGATING : Start Investigation
+    OPEN --> INVESTIGATING : Start Investigation or first Send
     INVESTIGATING --> RESOLVED : Confirm Resolution
     RESOLVED --> INVESTIGATING : Reopen
     RESOLVED --> CLOSED : Close
@@ -62,9 +62,9 @@ stateDiagram-v2
     CANCELLED --> [*]
 ```
 
-| Current status | Header action | Next status | Condition |
+| Current status | Trigger | Next status | Condition |
 |---|---|---|---|
-| `OPEN` | Start Investigation | `INVESTIGATING` | No model required |
+| `OPEN` | Start Investigation or first Send | `INVESTIGATING` | Manual start needs no model. First Send requires the assigned investigator (009). |
 | `INVESTIGATING` | Confirm Resolution | `RESOLVED` | A user confirms recovery |
 | `RESOLVED` | Reopen | `INVESTIGATING` | A user supplies a nonblank reason |
 | `RESOLVED` | Close | `CLOSED` | Postmortem review is complete for the current resolution |
@@ -72,7 +72,7 @@ stateDiagram-v2
 | `INVESTIGATING` | Cancel | `CANCELLED` | Confirm with a reason before any remediation action starts execution |
 
 - `INVESTIGATING` covers diagnosis, mitigation, and recovery checks in any order.
-- Chat messages, model responses, and remediation results never change status automatically.
+- Only the first accepted user message can start an investigation through chat. Model responses and remediation results never change status.
 - Reopening invalidates any prior review for closure.
 - `CLOSED` and `CANCELLED` are terminal.
 
@@ -98,7 +98,7 @@ stateDiagram-v2
 | Edit details or change status (`MANAGE_INCIDENT_STATUS`) | All incidents | Project incidents | Assigned incidents only | No |
 
 - Allow detail edits only in `OPEN` and `INVESTIGATING`.
-- Start Investigation changes only the incident status. It creates no AI session and grants no investigation or approval rights.
+- The Start Investigation button changes only the incident status. It creates no AI session and grants no investigation or approval rights.
 - Only the assigned investigator may direct the investigation under `START_INVESTIGATION` or `CONTINUE_INVESTIGATION`.
 - Stakeholder summaries exclude internal events, free-text reports, conversations, and evidence.
 
@@ -116,7 +116,7 @@ Open the incident details page after creation. Support direct links to the same 
 | Right column | Show reported details and the investigator above the incident timeline. |
 | Phone | Keep actions in the header and stack the workspace, details, and timeline vertically. |
 
-- In `OPEN`, show that the investigation has not started.
+- In `OPEN`, offer manual start and explain that sending the first message also starts the investigation.
 - In `INVESTIGATING`, the investigator can start a new chat or resume any existing session.
 - In `RESOLVED`, `CLOSED`, and `CANCELLED`, show existing conversations read-only to authorized readers.
 - Reopen preserves all sessions and their individual model selections.

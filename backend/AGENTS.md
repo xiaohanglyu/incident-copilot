@@ -35,7 +35,7 @@
 - Use camelCase for method names.
 - Start method names with a verb.
 - Prefer the verb-object pattern when applicable.
-- Omit the object when it is obvious from the enclosing class.
+- Do not include the object in the method name when it is obvious from the enclosing class.
 - Use is, has, can, or should for boolean methods.
 - Avoid vague verbs such as handle, process, and do
   unless their meaning is clear from the domain.

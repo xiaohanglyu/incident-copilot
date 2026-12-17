@@ -12,6 +12,7 @@ import dev.xiaohanglyu.incidentcopilot.access.repository.GrantRepository;
 import dev.xiaohanglyu.incidentcopilot.access.security.AccessGuard;
 import dev.xiaohanglyu.incidentcopilot.access.security.AccessPolicy;
 import dev.xiaohanglyu.incidentcopilot.access.security.PermissionMatrix;
+import dev.xiaohanglyu.incidentcopilot.incident.domain.IncidentStatus;
 import dev.xiaohanglyu.incidentcopilot.incident.repository.IncidentRecord;
 import org.springframework.dao.DataAccessException;
 import org.springframework.security.access.AccessDeniedException;
@@ -26,7 +27,7 @@ import org.springframework.stereotype.Component;
  * project, as {@link AccessGuard} does for projects; anyone else gets 403.
  */
 @Component
-class IncidentAccess {
+public class IncidentAccess {
 
     private final AccessGuard accessGuard;
     private final GrantRepository grantRepository;
@@ -37,7 +38,7 @@ class IncidentAccess {
     }
 
     /** Which incidents of a project the actor may read. */
-    enum Visibility {
+    public enum Visibility {
         /** Every incident in the project. */
         PROJECT,
         /** Only incidents explicitly shared with the actor. */
@@ -45,11 +46,11 @@ class IncidentAccess {
     }
 
     /** The actor and the project, as one request sees them. */
-    record ProjectAccess(Grants grants, UUID projectId, AccountStatus projectStatus) {
+    public record ProjectAccess(Grants grants, UUID projectId, AccountStatus projectStatus) {
     }
 
     /** Reads the actor's grants and the project's status, or refuses an unknown project. */
-    ProjectAccess load(UUID actorId, UUID projectId) {
+    public ProjectAccess load(UUID actorId, UUID projectId) {
         Grants grants = accessGuard.grantsOf(actorId);
         AccountStatus projectStatus = projectStatus(projectId);
         if (projectStatus == null) {
@@ -61,7 +62,7 @@ class IncidentAccess {
         return new ProjectAccess(grants, projectId, projectStatus);
     }
 
-    Visibility requireReadable(ProjectAccess access) {
+    public Visibility requireReadable(ProjectAccess access) {
         ResourceFacts project = ResourceFacts.project(access.projectId(), access.projectStatus());
         if (AccessPolicy.isAllowed(access.grants(), Permission.VIEW_INCIDENT, project)) {
             return Visibility.PROJECT;
@@ -84,10 +85,44 @@ class IncidentAccess {
     }
 
     /** Whether the actor may edit the incident's details or change its status. */
-    boolean canManage(ProjectAccess access, IncidentRecord incident) {
+    public boolean canManage(ProjectAccess access, IncidentRecord incident) {
+        return isAllowed(access, Permission.MANAGE_INCIDENT_STATUS, incident);
+    }
+
+    /**
+     * Whether the actor may read the incident's investigation conversations. As with
+     * incidents, a disabled project stays readable to admins only.
+     */
+    public boolean canViewInvestigationHistory(ProjectAccess access, IncidentRecord incident) {
+        if (isAllowed(access, Permission.VIEW_INVESTIGATION_HISTORY, incident)) {
+            return true;
+        }
+        return access.projectStatus() == AccountStatus.DISABLED
+                && AccessPolicy.isAllowedEverywhere(access.grants(), Permission.VIEW_INVESTIGATION_HISTORY);
+    }
+
+    /**
+     * Whether the actor may send the message that creates the default session. In OPEN it
+     * also starts the investigation, so it needs the right to change the status too.
+     */
+    public boolean canSendFirstMessage(ProjectAccess access, IncidentRecord incident) {
+        boolean canStart = isAllowed(access, Permission.START_INVESTIGATION, incident)
+                && canContinueInvestigation(access, incident);
+        if (incident.status() == IncidentStatus.OPEN) {
+            return canStart && canManage(access, incident);
+        }
+        return canStart;
+    }
+
+    /** Whether the actor may send in an existing session: only the assigned investigator. */
+    public boolean canContinueInvestigation(ProjectAccess access, IncidentRecord incident) {
+        return isAllowed(access, Permission.CONTINUE_INVESTIGATION, incident);
+    }
+
+    private static boolean isAllowed(ProjectAccess access, Permission permission, IncidentRecord incident) {
         ResourceFacts facts = ResourceFacts.incident(access.projectId(), access.projectStatus(),
                 incident.investigator().id(), false, false);
-        return AccessPolicy.isAllowed(access.grants(), Permission.MANAGE_INCIDENT_STATUS, facts);
+        return AccessPolicy.isAllowed(access.grants(), permission, facts);
     }
 
     void requireManageable(ProjectAccess access, IncidentRecord incident) {

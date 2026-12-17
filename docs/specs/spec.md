@@ -16,5 +16,8 @@ Follow the template exactly. Remove placeholder comments and use "None" for empt
 - Keep the goal to one sentence.
 - Keep each spec self-contained and focused on its scope.
 - Keep each acceptance criterion independently verifiable.
-- Do not repeat rules
+- Ask the user for approval before editing a completed spec, including editorial changes.
+- In feature specs, state exclusions directly. Do not cite later feature or sub-spec IDs.
+- Keep release sequencing in the version overview.
+- Do not repeat rules.
 - Do not add unnecessary cross-references.

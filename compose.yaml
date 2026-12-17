@@ -13,8 +13,7 @@ services:
       - "${DB_PORT:-5432}:5432"
     volumes:
       # PostgreSQL 18 images keep each major version's data under /var/lib/postgresql/18,
-      # so the volume is mounted one level up. The 17.2 volume, postgres-data, is left
-      # alone: see "Upgrade from PostgreSQL 17.2" in docs/database.md.
+      # so the volume is mounted one level up.
       - postgres-data-18:/var/lib/postgresql
     healthcheck:
       # A plain string runs through the shell, the same as CMD-SHELL.
