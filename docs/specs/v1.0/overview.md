@@ -26,10 +26,11 @@ Keep each change small enough to review with its tests in one pull request.
 | 001-002 | [Backend Package Structure](001-002-backend-package-structure.md) | Done |
 | 001-003 | [PostgreSQL 18 and UUID v7](001-003-postgresql-18-and-uuid-v7.md) | Done |
 | 001-004 | [Singular Database Table Names](001-004-singular-database-table-names.md) | Done |
-| 001-005 | [Consolidate Flyway Migrations](001-005-consolidate-flyway-migrations.md) | Draft |
+| 001-005 | [Consolidate Flyway Migrations](001-005-consolidate-flyway-migrations.md) | Done |
 | 002 | [Authentication](002-authentication.md) — Support OIDC sign-in, first-login provisioning, shared sessions, and sign-out. | Done |
 | 002-001 | [Authentication Postman Tests](002-001-authentication-postman.md) | Done |
 | 002-002 | [Configurable OIDC Provider](002-002-configurable-oidc-provider.md) | Done |
+| 002-003 | [Frontend Authentication Pages](002-003-frontend-authentication-pages.md) | Draft |
 | 003 | [Access Management](003-access-management.md) — Manage users, projects, memberships, and scoped roles. | Done |
 | 003-001 | [Add Project Members by Email or UUID](003-001-add-project-members.md) | Done |
 | 004 | [Frontend Foundation](004-frontend-foundation.md) — Provide a responsive shell, routing, and a shared API client. | Done |
@@ -49,8 +50,8 @@ Keep each change small enough to review with its tests in one pull request.
 | ID | Feature | Status |
 | -- | ------- | ------ |
 | 008 | [Incident Management](008-incident-management.md) — Report and find incidents, manage status from the workspace header, and review the event history. | Done |
-| 009 | [Investigation Chat](009-investigation-chat.md) — Select a model, receive complete replies, and resume a saved multi-turn conversation. | Draft |
-| 009-001 | [Investigation Streaming](009-001-investigation-streaming.md) — Stream replies, stop generation, and preserve incomplete answers. | Draft |
+| 009 | [Investigation Chat](009-investigation-chat.md) — Select a model, receive complete replies, and resume a saved multi-turn conversation. | Done |
+| 009-001 | [Investigation Streaming](009-001-investigation-streaming.md) — Stream replies, stop generation, and preserve incomplete answers. | Done |
 | 009-002 | [Investigation Reply Rendering](009-002-investigation-reply-rendering.md) — Render Markdown, code, tables, and math in streamed and saved assistant replies. | Draft |
 | 010 | [Investigation Session Management](010-investigation-session-management.md) — Create, list, rename, and switch chats with independent model selections. | Draft |
 | 011 | Model Observability — Trace each call with its status, latency, token usage, and errors. | Draft |
