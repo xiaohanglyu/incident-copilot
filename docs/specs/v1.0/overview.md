@@ -53,53 +53,52 @@ Keep each change small enough to review with its tests in one pull request.
 | 009 | [Investigation Chat](009-investigation-chat.md) — Select a model, receive complete replies, and resume a saved multi-turn conversation. | Done |
 | 009-001 | [Investigation Streaming](009-001-investigation-streaming.md) — Stream replies, stop generation, and preserve incomplete answers. | Done |
 | 009-002 | [Investigation Reply Rendering](009-002-investigation-reply-rendering.md) — Render Markdown, code, tables, and math in streamed and saved assistant replies. | Done |
-| 010 | [Investigation Session Management](010-investigation-session-management.md) — Create, list, rename, and switch chats with independent model selections. | Draft |
-| 011 | Model Observability — Trace each call with its status, latency, token usage, and errors. | Draft |
-| 012 | Token Budget — Count input with the selected tokenizer and reserve space for output and safety margins. | Draft |
-| 041 | Incident Memory — Let the investigator save, confirm, correct, and invalidate findings with source references for reuse across sessions. | Draft |
-| 013 | Context Management — Fit instructions, current incident details, relevant confirmed memories, and recent turns from this session into the token budget. | Draft |
-| 014 | Context Compaction — Summarize older turns within each session while preserving facts, decisions, and references. | Draft |
+| 010 | [Investigation Session Management](010-investigation-session-management.md) — Create, list, rename, and switch chats with independent model selections. | Done |
 
-**Phase 3 — Tool & Fault Lab**
+**Phase 3 — Agent Core**
 
 | ID | Feature | Status |
 | -- | ------- | ------ |
-| 015 | Fault Lab Foundation — Run isolated services and dependencies in a resettable environment. | Draft |
-| 016 | Failure Scenarios — Reproduce failures with known causes and independent recovery criteria. | Draft |
-| 017 | Tool Registry — Define input schemas, permissions, and risk levels for each tool. | Draft |
-| 018 | Tool Execution — Run authorized read-only tools with timeouts and structured results. | Draft |
-| 019 | MCP Integration — Discover external tools and apply the same execution rules. | Draft |
-| 020 | Observability Tools — Query Fault Lab logs, metrics, and traces. | Draft |
+| 011 | [Context Management](011-context-management.md) — Combine global instructions, current incident details, completed turns from this session, and the current prompt. | Draft |
+| 012 | Tool Registry — Define input schemas, permissions, and risk levels for each tool. | Draft |
+| 013 | Tool Execution — Run authorized read-only tools with timeouts and structured results. | Draft |
+| 014 | Agent Loop — Choose tools, evaluate results, and stop on completion, interruption, or limits. | Draft |
+| 015 | MCP Integration — Discover external tools and apply the same execution rules. | Draft |
 
-**Phase 4 — AI Investigation**
+**Phase 4 — Fault Lab & AI Investigation**
 
 | ID | Feature | Status |
 | -- | ------- | ------ |
-| 021 | Agent Loop — Choose tools, evaluate results, and stop on completion, interruption, or limits. | Draft |
-| 022 | Evidence Management — Keep evidence and link findings to their sources. | Draft |
-| 042 | Memory Extraction — Suggest findings from new turns and linked evidence for investigator review. Flag duplicates and conflicting claims. | Draft |
-| 023 | Large Content Processing — Split, filter, and summarize large tool results without losing source references. | Draft |
-| 024 | Investigation Timeline — Show progress from incident events, investigation steps, and decisions in chronological order. | Draft |
-| 025 | Impact Assessment — Identify affected services, users, and business functions from evidence. | Draft |
-| 026 | Root Cause Analysis — Test competing hypotheses against evidence and report uncertainty. | Draft |
+| 016 | Fault Lab Foundation — Run isolated services and dependencies in a resettable environment. | Draft |
+| 017 | Failure Scenarios — Reproduce failures with known causes and independent recovery criteria. | Draft |
+| 018 | Observability Tools — Query Fault Lab logs, metrics, and traces. | Draft |
+| 019 | Evidence Management — Keep evidence and link findings to their sources. | Draft |
+| 020 | Incident Memory — Let the investigator save, confirm, correct, and invalidate findings with source references for reuse across sessions. | Draft |
+| 021 | Memory Extraction — Suggest findings from new turns and linked evidence for investigator review. Flag duplicates and conflicting claims. | Draft |
+| 022 | Token Budget — Count input with the selected tokenizer and fit the assembled context within the space left after reserving output tokens and a safety margin. | Draft |
+| 023 | Context Compaction — Summarize older turns within each session while preserving facts, decisions, and references. | Draft |
+| 024 | Large Content Processing — Split, filter, and summarize large tool results without losing source references. | Draft |
+| 025 | Investigation Timeline — Show progress from incident events, investigation steps, and decisions in chronological order. | Draft |
+| 026 | Impact Assessment — Identify affected services, users, and business functions from evidence. | Draft |
+| 027 | Root Cause Analysis — Test competing hypotheses against evidence and report uncertainty. | Draft |
 
 **Phase 5 — Knowledge Integration**
 
 | ID | Feature | Status |
 | -- | ------- | ------ |
-| 027 | Document Management — Maintain project documents and operational knowledge. | Draft |
-| 028 | Knowledge Retrieval — Retrieve authorized excerpts relevant to the incident. | Draft |
-| 029 | Skill Management — Maintain and apply reusable investigation instructions. | Draft |
-| 030 | Ticket Integration — Review and correct incident details retrieved by ticket ID. | Draft |
+| 028 | Document Management — Maintain project documents and operational knowledge. | Draft |
+| 029 | Knowledge Retrieval — Retrieve authorized excerpts relevant to the incident. | Draft |
+| 030 | Skill Management — Maintain and apply reusable investigation instructions. | Draft |
+| 031 | Ticket Integration — Review and correct incident details retrieved by ticket ID. | Draft |
 
 **Phase 6 — Remediation**
 
 | ID | Feature | Status |
 | -- | ------- | ------ |
-| 031 | Remediation Proposal — Define the action lifecycle and capture the rationale, evidence, risks, expected result, rollback, and verification steps. | Draft |
-| 032 | Action Approval — Let only the assigned investigator approve or reject each pending action. | Draft |
-| 033 | Action Execution — Execute approved actions in the Fault Lab and record each outcome independently. | Draft |
-| 034 | Recovery Verification — Compare fresh evidence with the scenario's recovery criteria. | Draft |
+| 032 | Remediation Proposal — Define the action lifecycle and capture the rationale, evidence, risks, expected result, rollback, and verification steps. | Draft |
+| 033 | Action Approval — Let only the assigned investigator approve or reject each pending action. | Draft |
+| 034 | Action Execution — Execute approved actions in the Fault Lab and record each outcome independently. | Draft |
+| 035 | Recovery Verification — Compare fresh evidence with the scenario's recovery criteria. | Draft |
 
 **Cancellation after execution (late MVP)**
 
@@ -113,17 +112,18 @@ Phase 6 extends the initial cancellation rule in 008 once action execution and r
 
 | ID | Feature | Status |
 | -- | ------- | ------ |
-| 035 | Investigation Report — Generate findings with supporting evidence. | Draft |
-| 036 | Stakeholder View — Show shared incident summaries, published updates, and authorized reports. | Draft |
-| 037 | Postmortem — Draft a postmortem on resolution and support editing, review, and publication. | Draft |
+| 036 | Investigation Report — Generate findings with supporting evidence. | Draft |
+| 037 | Stakeholder View — Show shared incident summaries, published updates, and authorized reports. | Draft |
+| 038 | Postmortem — Draft a postmortem on resolution and support editing, review, and publication. | Draft |
 
 **Phase 8 — Administration**
 
 | ID | Feature | Status |
 | -- | ------- | ------ |
-| 038 | System Configuration — Manage external integrations and operational limits. | Draft |
-| 039 | Usage & Cost — Review aggregate model usage and estimated costs and manage quotas. | Draft |
-| 040 | Audit Logging — Search sensitive operations, approvals, and administrative changes. | Draft |
+| 039 | System Configuration — Manage external integrations and operational limits. | Draft |
+| 040 | Model Observability — Trace each call with its status, latency, token usage, and errors. | Draft |
+| 041 | Usage & Cost — Review aggregate model usage and estimated costs and manage quotas. | Draft |
+| 042 | Audit Logging — Search sensitive operations, approvals, and administrative changes. | Draft |
 
 ## Out of Scope
 
@@ -240,6 +240,11 @@ Phase 6 extends the initial cancellation rule in 008 once action execution and r
 - [ ] Each sensitive operation records an audit event from its first release.
 
 ## Open Questions
+
+**Possible future features**
+
+- [ ] Should admins be able to set a temperature for each model that supports it?
+- [ ] Should project owners be able to customize the investigation system prompt by adding project-specific instructions to the global prompt?
 
 **Product**
 

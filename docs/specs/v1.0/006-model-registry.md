@@ -3,8 +3,7 @@
 ## Background
 
 The registry is read-only and shared across projects. Availability
-describes configuration only. Use [Project Chat](007-model-invocation-and-project-chat.md)
-to verify a live connection.
+describes configuration only.
 
 ## Goal
 
@@ -15,11 +14,7 @@ limits on phones and desktops.
 
 - Provide no editing or credential controls.
 - No hot reload.
-- 007 invokes a selected model from Project Chat. 009 stores the
-  current model ID on each investigation session. 011 records the stable IDs and a
-  snapshot of the provider, model name, limits, tokenizer, and actual usage
-  for each call. 012 uses the selected model's limits and tokenizer for
-  budgeting.
+- The registry does not invoke models, store session selections, record call details, or budget tokens.
 
 ## Requirements
 

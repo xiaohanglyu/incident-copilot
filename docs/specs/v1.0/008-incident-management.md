@@ -12,8 +12,8 @@ Let project teams manage incidents from initial report through closure without r
 ## Non-Goals
 
 - Investigation chat (009), streaming (009-001), and session management (010).
-- Progress indicators and a combined investigation timeline (024).
-- Remediation approvals, execution, and recovery checks (031–034).
+- Progress indicators and a combined investigation timeline.
+- Remediation approvals, execution, and recovery checks.
 - Ticket import, stakeholder publishing, and postmortem review.
 - Project transfers, reassignment, and multiple investigators.
 - Cross-project correlation and incident deletion.
@@ -120,7 +120,7 @@ Open the incident details page after creation. Support direct links to the same 
 - In `INVESTIGATING`, the investigator can start a new chat or resume any existing session.
 - In `RESOLVED`, `CLOSED`, and `CANCELLED`, show existing conversations read-only to authorized readers.
 - Reopen preserves all sessions and their individual model selections.
-- In `RESOLVED`, show Review Postmortem when available (037). Explain why Close is unavailable until review is confirmed.
+- In `RESOLVED`, show Review Postmortem when available. Explain why Close is unavailable until review is confirmed.
 - Ask for a reason when confirming Cancel.
 - Keep incident events separate from conversation history and evidence.
 - Show loading, empty, no-match, access-denied, and retryable error states.
@@ -232,7 +232,7 @@ Check access before revealing incident details. Return `ApiError` with the reque
 
 - Unit test validation and status transitions.
 - Integration test migrations, number collisions, transactions, access, and pagination.
-- With 033, test concurrent cancellation and execution against the same incident.
+- Test concurrent cancellation and remediation action execution against the same incident.
 - Add shared Postman checks for the API.
 - Use Vitest and controlled Playwright for forms, lists, responsive layouts, and header actions.
 - Use separate users in live Playwright to verify creation, status updates, and cross-project denials.

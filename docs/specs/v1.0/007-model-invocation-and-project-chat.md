@@ -17,11 +17,9 @@ the text the user submits.
 ## Non-Goals
 
 - Project Chat neither saves messages nor creates incidents or investigation sessions.
-- 009 adds persistent investigation conversations.
-- 011 records call metadata and usage. 
-- 012 adds input budgeting. 
-- Project data retrieval and multi-turn。
-- Project Chat remain outside 007.
+- Project Chat does not record call metadata or token usage.
+- It does not calculate an input token budget.
+- It does not retrieve project data or support multi-turn conversations.
 
 ## Requirements
 
