@@ -106,6 +106,21 @@ public class InvestigationMessageRepository {
     }
 
     /**
+     * Saves the text a streamed reply has so far, keeping it pending.
+     *
+     * @return false, changing nothing, when the reply had already ended
+     */
+    public boolean checkpointReply(UUID messageId, String content) {
+        return jdbcClient.sql("""
+                UPDATE investigation_message SET content = :content, updated_at = now()
+                WHERE id = :id AND status = 'PENDING'
+                """)
+                .param("id", messageId)
+                .param("content", content)
+                .update() == 1;
+    }
+
+    /**
      * Fails the session's pending reply if it was admitted longer ago than the deadline,
      * so a reply abandoned by a crash or restart no longer blocks the next message.
      *

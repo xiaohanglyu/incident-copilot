@@ -3,7 +3,7 @@ import { createProject, expect, test, uniqueName } from './fixtures'
 const PROVIDER_URL = process.env.LIVE_MODEL_PROVIDER_URL ?? ''
 
 type Incident = { id: string; status: string; version: number }
-type ProviderRequest = { model: string; messages: { role: string; content: string }[] }
+type ProviderRequest = { model: string; stream: boolean; outcome: string; messages: { role: string; content: string }[] }
 
 /** What the test provider received with this marker in any message. */
 async function providerRequests(marker: string): Promise<ProviderRequest[]> {
@@ -41,6 +41,7 @@ test('the investigator starts an investigation by chatting, follows up with hist
   await workspace.getByRole('button', { name: 'Send' }).click()
   await expect(workspace.getByText(`Echo: Second ${marker}`)).toBeVisible()
   const followUp = (await providerRequests(`Second ${marker}`)).at(-1)!
+  expect(followUp.stream, 'streamed by default').toBe(true)
   expect(followUp.messages.map((message) => `${message.role}:${message.content}`)).toEqual([
     `user:First ${marker}`,
     `assistant:Echo: First ${marker}`,
@@ -64,4 +65,40 @@ test('the investigator starts an investigation by chatting, follows up with hist
     version: session.version,
   })
   expect(refused.status()).toBe(403)
+})
+
+test('the investigator stops a streamed reply, and the kept text stays out of the next prompt', async ({ signInAs, restore }, testInfo) => {
+  expect(PROVIDER_URL, 'the runner sets LIVE_MODEL_PROVIDER_URL').not.toBe('')
+  const bob = await signInAs('bob')
+  const alice = await signInAs('alice')
+  const project = await createProject(alice, restore, uniqueName('Investigation stop', testInfo), [bob])
+  const marker = uniqueName('stop', testInfo).replaceAll(' ', '-')
+  const incident = await bob.api.expect<Incident>(201, 'POST', `/api/v1/projects/${project.id}/incidents`, {
+    title: 'Checkout requests time out',
+    description: 'Customers cannot pay.',
+    severity: 'SEV2',
+  })
+
+  await bob.page.goto(`/projects/${project.id}/incidents/${incident.id}`)
+  const workspace = bob.page.getByRole('region', { name: 'Investigation' })
+  await workspace.getByLabel('Model').selectOption({ label: 'Live Test Chat' })
+  await workspace.getByLabel('Message', { exact: true }).fill(`[slow] ${marker}`)
+  await workspace.getByRole('button', { name: 'Send and Start Investigation' }).click()
+
+  // The reply shows word by word, then Stop ends it at the provider too.
+  await expect(workspace.getByText(/word3 /)).toBeVisible()
+  await workspace.getByRole('button', { name: 'Stop' }).click()
+  await expect.poll(async () => (await providerRequests(marker)).at(-1)?.outcome).toBe('hung-up')
+
+  await bob.page.reload()
+  const stopped = workspace.getByRole('listitem', { name: 'Reply' })
+  await expect(stopped).toContainText('word0 word1 word2 word3')
+  await expect(stopped).toContainText('Stopped before it finished.')
+  await expect(bob.page.getByText('Investigating', { exact: true }).first()).toBeVisible()
+
+  await workspace.getByLabel('Message', { exact: true }).fill(`After ${marker}`)
+  await workspace.getByRole('button', { name: 'Send' }).click()
+  await expect(workspace.getByText(`Echo: After ${marker}`)).toBeVisible()
+  const next = (await providerRequests(`After ${marker}`)).at(-1)!
+  expect(next.messages.map((message) => `${message.role}:${message.content}`)).toEqual([`user:After ${marker}`])
 })

@@ -43,6 +43,11 @@ public final class IncidentTestUsers {
             return browser.sendJson("POST", path, jsonBody, csrfHeader, csrfToken);
         }
 
+        /** Posts asking for a server-sent event stream, and returns once the stream ends. */
+        public HttpResponse<String> stream(String path, String jsonBody) {
+            return browser.sendJson("POST", path, jsonBody, "Accept", "text/event-stream", csrfHeader, csrfToken);
+        }
+
         public HttpResponse<String> patch(String path, String jsonBody) {
             return browser.sendJson("PATCH", path, jsonBody, csrfHeader, csrfToken);
         }

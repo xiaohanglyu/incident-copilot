@@ -19,15 +19,16 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.SignalType;
 
 /**
- * Writes a streamed reply as server-sent events: a {@code delta} per piece of text, then
- * one {@code done}, or one {@code error} carrying the same body an error response would.
+ * Writes a streamed reply as server-sent events, for Project Chat and investigation chat:
+ * a {@code delta} per piece of text, then one {@code done}, or one {@code error} carrying
+ * the same body an error response would.
  *
  * <p>A comment goes out every half second while the model is quiet, so a client that has
  * gone away is noticed: the write fails and the model call is cancelled. The servlet
  * container's error or timeout callbacks cancel it too. The emitter's own timeout is a
  * backstop: the model call's deadline ends the stream first.
  */
-final class ChatEventStream extends BaseSubscriber<String> {
+public final class ChatEventStream extends BaseSubscriber<String> {
 
     private static final Duration EMITTER_MARGIN = Duration.ofSeconds(10);
     private static final Duration HEARTBEAT = Duration.ofMillis(500);
@@ -47,7 +48,7 @@ final class ChatEventStream extends BaseSubscriber<String> {
      * @param requestId the request's ID, read on the request thread: the MDC does not
      *        follow the reply to the threads that deliver it
      */
-    static SseEmitter open(Flux<String> deltas, Duration deadline, String requestId) {
+    public static SseEmitter open(Flux<String> deltas, Duration deadline, String requestId) {
         SseEmitter emitter = new SseEmitter(deadline.plus(EMITTER_MARGIN).toMillis());
         ChatEventStream stream = new ChatEventStream(emitter, requestId);
 

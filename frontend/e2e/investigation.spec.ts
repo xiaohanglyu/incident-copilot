@@ -86,6 +86,45 @@ test('a timeout keeps the draft and the investigation, and nothing is sent again
   expect(backend.investigationSends).toHaveLength(1)
 })
 
+test('the investigator stops a streamed reply and finds what was kept after a reload', async ({ page }, testInfo) => {
+  const { backend, onCall, commerce } = setUp()
+  backend.signIn(onCall)
+  await backend.install(page)
+  await reportIncident(page, commerce.id, testInfo)
+
+  const workspace = page.getByRole('region', { name: 'Investigation' })
+  await expect(workspace.getByLabel('Show the reply as it is written')).toBeChecked()
+  await workspace.getByLabel('Model').selectOption('local-gemma')
+  await workspace.getByLabel('Message', { exact: true }).fill('Why do checkout requests time out?')
+  backend.chatAnswer = { text: 'The connection pool is exhausted.', ending: 'done' }
+  await press(workspace.getByRole('button', { name: 'Send and Start Investigation' }), testInfo)
+  await expect(workspace.getByText('The connection pool is exhausted.')).toBeVisible()
+
+  const incident = backend.incidents[0]!
+  const session = backend.investigationSessions[0]!
+  const release = backend.hold(
+    `POST /api/v1/projects/${commerce.id}/incidents/${incident.id}/investigation-sessions/${session.id}/messages`,
+  )
+  await workspace.getByLabel('Message', { exact: true }).fill('Which queries hold connections?')
+  await press(workspace.getByRole('button', { name: 'Send' }), testInfo)
+  await expect(workspace.getByText('Waiting for the first words…')).toBeVisible()
+  await expectNoHorizontalScroll(page)
+  await press(workspace.getByRole('button', { name: 'Stop' }), testInfo)
+  await expect(workspace.getByRole('button', { name: 'Stop' })).toHaveCount(0)
+
+  // The server ends the stopped reply with the text it had saved.
+  backend.chatAnswer = { text: 'Look at the queries that', ending: 'interrupted' }
+  release()
+  await expect.poll(() => session.messages.length).toBe(4)
+  await page.reload()
+
+  const stopped = workspace.getByRole('listitem', { name: 'Reply' }).last()
+  await expect(stopped).toContainText('Look at the queries that')
+  await expect(stopped).toContainText('Stopped before it finished.')
+  await workspace.getByLabel('Message', { exact: true }).fill('Try again')
+  await expect(workspace.getByRole('button', { name: 'Send' })).toBeEnabled()
+})
+
 test("a project owner reads the investigator's conversation but has no way to send", async ({ page }, testInfo) => {
   const { backend, owner, onCall, commerce } = setUp()
   backend.signIn(onCall)

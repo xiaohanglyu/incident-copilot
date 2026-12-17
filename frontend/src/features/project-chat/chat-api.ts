@@ -77,6 +77,20 @@ export async function streamReply(
   onText: (text: string) => void,
 ): Promise<void> {
   const response = await session.open(MESSAGES(projectId), { method: 'POST', body: message, signal, accept: 'text/event-stream' })
+  await readStreamedReply(response, signal, onText)
+}
+
+/**
+ * Reads a reply stream: passes each `delta` to `onText`, resolves on `done`, and rejects
+ * with the server's error on `error`, as cancelled when the signal aborts, and as
+ * interrupted when the stream ends without either. Project Chat and investigation chat
+ * share this format.
+ */
+export async function readStreamedReply(
+  response: Response,
+  signal: AbortSignal,
+  onText: (text: string) => void,
+): Promise<void> {
   if (!response.body || !response.headers.get('Content-Type')?.startsWith('text/event-stream')) {
     throw invalidResponse('not an event stream')
   }

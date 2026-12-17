@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Info, LoaderCircle, Send } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { Info, LoaderCircle, Send, Square } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react'
 import { toRequestError, type RequestError } from '@/api/request-error'
 import { FormField } from '@/components/form-field'
 import { ErrorState, LoadingState } from '@/components/states'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { useRefreshGrants } from '@/features/access/use-access'
@@ -18,6 +20,8 @@ import {
   investigationKeys,
   sendFirstMessage,
   sendMessage,
+  streamFirstMessage,
+  streamMessage,
   type InvestigationMessage,
   type InvestigationSession,
 } from './investigation-api'
@@ -36,7 +40,7 @@ export function InvestigationChat({ incident }: { incident: Incident }) {
         Investigation
       </h3>
       {incident.actions.canViewInvestigationHistory ? (
-        <Conversation incident={incident} />
+        <Conversation key={incident.id} incident={incident} />
       ) : (
         <p className="text-sm text-muted-foreground">{withoutAccessText(incident)}</p>
       )}
@@ -57,12 +61,25 @@ function noConversationText(incident: Incident) {
   return 'No conversation was recorded for this incident.'
 }
 
-/** The draft and the last failed Send, kept here so they survive the first Send creating the session. */
+/** A streamed reply on its way: the prompt that was sent and the text so far. */
+type LiveReply = { prompt: string; modelId: string; text: string }
+
+/**
+ * The draft, the last failed Send and the reply on its way. They are kept here so they
+ * survive the first Send creating the session, and so leaving the conversation stops the
+ * reply: what arrives for a conversation no longer shown is dropped.
+ */
 type Draft = {
   prompt: string
   setPrompt: (prompt: string) => void
   failure: RequestError | null
   setFailure: (failure: RequestError | null) => void
+  isStreaming: boolean
+  setStreaming: (isStreaming: boolean) => void
+  live: LiveReply | null
+  setLive: Dispatch<SetStateAction<LiveReply | null>>
+  /** Aborts the Send in flight, if any. */
+  controller: { current: AbortController | null }
 }
 
 function Conversation({ incident }: { incident: Incident }) {
@@ -70,7 +87,13 @@ function Conversation({ incident }: { incident: Incident }) {
   const user = useCurrentUser()
   const [prompt, setPrompt] = useState('')
   const [failure, setFailure] = useState<RequestError | null>(null)
-  const draft: Draft = { prompt, setPrompt, failure, setFailure }
+  const [isStreaming, setStreaming] = useState(true)
+  const [live, setLive] = useState<LiveReply | null>(null)
+  const controller = useRef<AbortController | null>(null)
+  const draft: Draft = { prompt, setPrompt, failure, setFailure, isStreaming, setStreaming, live, setLive, controller }
+
+  useEffect(() => () => controller.current?.abort(), [])
+
   const defaultSession = useQuery({
     queryKey: investigationKeys.session(user.id, incident.projectId, incident.id),
     queryFn: ({ signal }) => fetchDefaultSession(session, incident.projectId, incident.id, signal),
@@ -106,9 +129,13 @@ function FirstMessageForm({ incident, draft }: { incident: Incident; draft: Draf
     queryKey: chatKeys.models(user.id, incident.projectId),
     queryFn: ({ signal }) => fetchChatModels(session, incident.projectId, signal),
   })
-  const send = useSendMessage(incident, draft, () =>
-    sendFirstMessage(session, incident.projectId, incident.id, { modelId, prompt, incidentVersion: incident.version }),
-  )
+  const send = useSendMessage(incident, draft, modelId, (signal, onText) => {
+    const message = { modelId, prompt, incidentVersion: incident.version }
+    return draft.isStreaming
+      ? streamFirstMessage(session, incident.projectId, incident.id, message, signal, onText)
+      : sendFirstMessage(session, incident.projectId, incident.id, message, signal)
+  })
+  const isPending = send.isPending || draft.live !== null
   const isOpen = incident.status === 'OPEN'
 
   if (models.status === 'pending') return <LoadingState label="Loading models…" />
@@ -124,7 +151,7 @@ function FirstMessageForm({ incident, draft }: { incident: Incident; draft: Draf
   }
 
   const labels = modelLabels(models.data)
-  const canSend = modelId !== '' && prompt.trim() !== '' && !send.isPending
+  const canSend = modelId !== '' && prompt.trim() !== '' && !isPending
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -153,7 +180,7 @@ function FirstMessageForm({ incident, draft }: { incident: Incident; draft: Draf
       ) : (
         <div className="max-w-md">
           <FormField label="Model">
-            <NativeSelect value={modelId} disabled={send.isPending} onChange={(event) => setModelId(event.target.value)}>
+            <NativeSelect value={modelId} disabled={isPending} onChange={(event) => setModelId(event.target.value)}>
               <option value="">Choose a model…</option>
               {models.data.map((model) => (
                 <option key={model.id} value={model.id}>
@@ -165,13 +192,16 @@ function FirstMessageForm({ incident, draft }: { incident: Incident; draft: Draf
           </FormField>
         </div>
       )}
+      {draft.live && (
+        <ol aria-label="Conversation" className="flex min-w-0 flex-col gap-2">
+          <LiveTurn live={draft.live} />
+        </ol>
+      )}
       <Composer
-        prompt={prompt}
-        onPromptChange={draft.setPrompt}
-        isPending={send.isPending}
+        draft={draft}
+        isPending={isPending}
         canSend={canSend}
         submitLabel={isOpen ? 'Send and Start Investigation' : 'Send'}
-        failure={draft.failure}
       />
     </form>
   )
@@ -190,16 +220,22 @@ function SavedConversation({
   const user = useCurrentUser()
   const { prompt } = draft
   const messages = useInvestigationMessages(incident.projectId, incident.id, investigationSession.id)
-  const send = useSendMessage(incident, draft, () =>
-    sendMessage(session, incident.projectId, incident.id, investigationSession.id, {
-      prompt,
-      version: investigationSession.version,
-    }),
-  )
-  const hasPendingReply = messages.messages.some((message) => message.status === 'PENDING')
+  const send = useSendMessage(incident, draft, investigationSession.modelId, (signal, onText) => {
+    const message = { prompt, version: investigationSession.version }
+    const { projectId, id } = incident
+    return draft.isStreaming
+      ? streamMessage(session, projectId, id, investigationSession.id, message, signal, onText)
+      : sendMessage(session, projectId, id, investigationSession.id, message, signal)
+  })
+  const pending = messages.messages.find((message) => message.status === 'PENDING')
+  // While a reply streams in, its saved pair is shown live instead.
+  const shown = draft.live && pending
+    ? messages.messages.filter((message) => message.sequence !== pending.sequence && message.sequence !== pending.sequence - 1)
+    : messages.messages
+  const isPending = send.isPending || draft.live !== null || pending !== undefined
   const isActive = incident.status === 'INVESTIGATING'
   const canWrite = incident.actions.canSendInvestigationMessage && isActive && investigationSession.modelAvailable
-  const canSend = canWrite && prompt.trim() !== '' && !send.isPending && !hasPendingReply
+  const canSend = canWrite && prompt.trim() !== '' && !isPending
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -244,23 +280,17 @@ function SavedConversation({
             </Button>
           )}
           <ol aria-label="Conversation" className="flex min-w-0 flex-col gap-2">
-            {messages.messages.map((message) => (
+            {shown.map((message) => (
               <MessageItem key={message.id} message={message} author={creator} />
             ))}
+            {draft.live && <LiveTurn live={draft.live} />}
           </ol>
         </div>
       )}
 
       {canWrite ? (
         <form className="flex min-w-0 flex-col gap-3" onSubmit={submit}>
-          <Composer
-            prompt={prompt}
-            onPromptChange={draft.setPrompt}
-            isPending={send.isPending || hasPendingReply}
-            canSend={canSend}
-            submitLabel="Send"
-            failure={draft.failure}
-          />
+          <Composer draft={draft} isPending={isPending} canSend={canSend} submitLabel="Send" />
         </form>
       ) : (
         incident.actions.canSendInvestigationMessage === false &&
@@ -284,7 +314,9 @@ function MessageItem({ message, author }: { message: InvestigationMessage; autho
       <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
         {isUser ? author : `Reply from ${message.modelId ?? 'the model'}`}
       </span>
-      {message.status === 'COMPLETE' && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.content}</p>}
+      {(message.status === 'COMPLETE' || (message.status !== 'PENDING' && message.content !== '')) && (
+        <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.content}</p>
+      )}
       {message.status === 'PENDING' && (
         <p className="flex items-center gap-2 text-muted-foreground">
           <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
@@ -292,50 +324,101 @@ function MessageItem({ message, author }: { message: InvestigationMessage; autho
         </p>
       )}
       {message.status === 'FAILED' && (
-        <p className="text-destructive">No reply: the model failed or did not answer in time. You can send again.</p>
+        <p className="text-destructive">
+          {message.content === ''
+            ? 'No reply: the model failed or did not answer in time. You can send again.'
+            : 'The reply failed before it finished. You can send again.'}
+        </p>
       )}
       {message.status === 'INTERRUPTED' && (
-        <p className="text-muted-foreground">No reply: the investigation ended before the model answered.</p>
+        <p className="text-muted-foreground">
+          {message.content === ''
+            ? 'No reply: it was stopped, or the investigation ended, before the model answered.'
+            : 'Stopped before it finished.'}
+        </p>
       )}
     </li>
   )
 }
 
+/** The turn being sent: the prompt, and the reply text as it arrives. Plain text, never HTML. */
+function LiveTurn({ live }: { live: LiveReply }) {
+  return (
+    <>
+      <li className="flex min-w-0 flex-col gap-1 rounded-md border bg-muted/40 p-3 text-sm" aria-label="Message from You">
+        <span className="text-xs text-muted-foreground">You</span>
+        <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{live.prompt}</p>
+      </li>
+      <li className="flex min-w-0 flex-col gap-1 rounded-md border bg-white p-3 text-sm" aria-label="Reply" aria-busy="true">
+        <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">Reply from {live.modelId}</span>
+        {live.text === '' ? (
+          <p className="flex items-center gap-2 text-muted-foreground">
+            <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+            Waiting for the first words…
+          </p>
+        ) : (
+          <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{live.text}</p>
+        )}
+      </li>
+    </>
+  )
+}
+
 function Composer({
-  prompt,
-  onPromptChange,
+  draft,
   isPending,
   canSend,
   submitLabel,
-  failure,
 }: {
-  prompt: string
-  onPromptChange: (prompt: string) => void
+  draft: Draft
   isPending: boolean
   canSend: boolean
   submitLabel: string
-  failure: RequestError | null
 }) {
+  const streamingId = useId()
+  const { failure, live } = draft
   return (
     <>
       <FormField label="Message">
-        <Textarea rows={4} value={prompt} disabled={isPending} onChange={(event) => onPromptChange(event.target.value)} />
+        <Textarea
+          rows={4}
+          value={draft.prompt}
+          disabled={isPending}
+          onChange={(event) => draft.setPrompt(event.target.value)}
+        />
       </FormField>
       {failure && (
         <div role="alert" className="text-sm [overflow-wrap:anywhere] text-destructive">
           <ServerError message={failureMessage(failure)} requestId={failure.requestId} />
         </div>
       )}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {isPending && (
-          <span role="status" className="text-sm text-muted-foreground">
-            Waiting for the reply…
-          </span>
-        )}
-        <Button type="submit" disabled={!canSend}>
-          <Send aria-hidden="true" />
-          {submitLabel}
-        </Button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Checkbox
+            id={streamingId}
+            checked={draft.isStreaming}
+            disabled={isPending}
+            onChange={(event) => draft.setStreaming(event.target.checked)}
+          />
+          <Label htmlFor={streamingId}>Show the reply as it is written</Label>
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {isPending && (
+            <span role="status" className="text-sm text-muted-foreground">
+              {live ? 'Writing the reply…' : 'Waiting for the reply…'}
+            </span>
+          )}
+          {live && (
+            <Button type="button" variant="outline" onClick={() => draft.controller.current?.abort()}>
+              <Square aria-hidden="true" />
+              Stop
+            </Button>
+          )}
+          <Button type="submit" disabled={!canSend}>
+            <Send aria-hidden="true" />
+            {submitLabel}
+          </Button>
+        </div>
       </div>
     </>
   )
@@ -353,10 +436,15 @@ function failureMessage(failure: RequestError) {
 
 /**
  * A Send that is never retried. Whatever happens, the incident and its conversation are
- * reloaded before another Send is offered, so a conflict or a lost response shows what
- * was actually saved.
+ * reloaded before another Send is offered, so a conflict, a lost response or a Stop shows
+ * what was actually saved. A streamed reply is shown live until that reload is done.
  */
-function useSendMessage(incident: Incident, draft: Draft, send: () => Promise<InvestigationMessage>) {
+function useSendMessage(
+  incident: Incident,
+  draft: Draft,
+  modelId: string,
+  send: (signal: AbortSignal, onText: (text: string) => void) => Promise<unknown>,
+) {
   const queryClient = useQueryClient()
   const user = useCurrentUser()
   const refreshGrants = useRefreshGrants()
@@ -368,18 +456,35 @@ function useSendMessage(incident: Incident, draft: Draft, send: () => Promise<In
     ])
 
   return useMutation({
-    mutationFn: send,
+    mutationFn: async () => {
+      const controller = new AbortController()
+      draft.controller.current = controller
+      if (draft.isStreaming) draft.setLive({ prompt: draft.prompt, modelId, text: '' })
+
+      try {
+        await send(controller.signal, (text) => {
+          // A reply for a conversation no longer shown is dropped.
+          if (!controller.signal.aborted) draft.setLive((live) => live && { ...live, text: live.text + text })
+        })
+      } finally {
+        if (draft.controller.current === controller) draft.controller.current = null
+      }
+    },
     retry: false,
     onMutate: () => draft.setFailure(null),
     onSuccess: async () => {
       draft.setPrompt('')
       await refresh()
+      draft.setLive(null)
     },
     onError: async (error) => {
       const failure = toRequestError(error)
-      draft.setFailure(failure)
-      if (failure.kind === 'forbidden') void refreshGrants()
+      // Stop is not a failure: the saved conversation shows where the reply stopped.
+      if (failure.kind === 'cancelled') draft.setPrompt('')
+      else draft.setFailure(failure)
+      if (failure.kind === 'forbidden' || failure.apiError?.code === 'REPLY_INTERRUPTED') void refreshGrants()
       await refresh()
+      draft.setLive(null)
     },
   })
 }

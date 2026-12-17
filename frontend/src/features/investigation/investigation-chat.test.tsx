@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest'
 import type { Grants } from '@/features/access/grants'
 import type { Incident, IncidentStatus } from '@/features/incidents/incident-api'
 import { renderApp } from '@/test/render-app'
-import { alice, apiError, json, page, testBackend, type TestRequest } from '@/test/test-backend'
+import { act } from 'react'
+import { alice, apiError, eventStream, json, page, testBackend, type TestRequest } from '@/test/test-backend'
 import type { InvestigationMessage, InvestigationSession } from './investigation-api'
 
 const PROJECT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -88,22 +89,44 @@ type ChatBackendOptions = {
   failSend?: (request: TestRequest) => Response | Promise<Response> | null
   /** Saves the pair and starts the investigation as the server does, then answers 504. */
   timesOutAfterSaving?: boolean
+  /** Streams the reply through this instead of answering at once. */
+  streamSend?: (request: TestRequest, stream: ReturnType<typeof eventStream>, save: (content: string, status: InvestigationMessage['status']) => void) => void
 }
 
+const wantsStream = (request: TestRequest) => (request.headers.accept ?? request.headers.Accept ?? '').includes('text/event-stream')
+
 /** An incident with a conversation that behaves as the server does, recording every Send. */
-function chatBackend({ initial, session = null, messages = [], failSend, timesOutAfterSaving = false }: ChatBackendOptions) {
+function chatBackend({ initial, session = null, messages = [], failSend, timesOutAfterSaving = false, streamSend }: ChatBackendOptions) {
   let current = initial
   let stored = session
   const saved = [...messages]
   const sends: TestRequest[] = []
 
-  function answer(prompt: string, modelId: string) {
+  /** Saves the pair as the server does: the reply pending until it ends. */
+  function answer(request: TestRequest, prompt: string, modelId: string) {
     const next = saved.length + 1
     saved.push(
       { id: `m${next}`, sequence: next, role: 'USER', content: prompt, status: 'COMPLETE', modelId: null, createdAt: '2026-12-16T10:00:00Z' },
-      { id: `m${next + 1}`, sequence: next + 1, role: 'ASSISTANT', content: `Answer to: ${prompt}`, status: 'COMPLETE', modelId, createdAt: '2026-12-16T10:00:01Z' },
+      { id: `m${next + 1}`, sequence: next + 1, role: 'ASSISTANT', content: '', status: 'PENDING', modelId, createdAt: '2026-12-16T10:00:01Z' },
     )
-    return json(saved.at(-1))
+    const save = (content: string, status: InvestigationMessage['status']) => {
+      saved[next] = { ...saved[next]!, content, status }
+    }
+    if (!wantsStream(request)) {
+      save(`Answer to: ${prompt}`, 'COMPLETE')
+      return json(saved[next])
+    }
+
+    const stream = eventStream(request.signal)
+    if (streamSend) {
+      streamSend(request, stream, save)
+    } else {
+      stream.write(`event: delta\ndata: ${JSON.stringify({ text: `Answer to: ${prompt}` })}\n\n`)
+      save(`Answer to: ${prompt}`, 'COMPLETE')
+      stream.write('event: done\ndata: {}\n\n')
+      stream.close()
+    }
+    return stream.response
   }
 
   const backend = testBackend({
@@ -130,7 +153,7 @@ function chatBackend({ initial, session = null, messages = [], failSend, timesOu
           saved.push(...pair(saved.length + 1, body.prompt, '', 'FAILED'))
           return apiError(504, 'MODEL_TIMEOUT', 'The model timed out.')
         }
-        return answer(body.prompt, body.modelId)
+        return answer(request, body.prompt, body.modelId)
       },
       [`POST ${sessionsPath}/${SESSION}/messages`]: async (request) => {
         sends.push(request)
@@ -141,11 +164,19 @@ function chatBackend({ initial, session = null, messages = [], failSend, timesOu
           return apiError(409, 'INVESTIGATION_SESSION_VERSION_CONFLICT', 'The conversation changed.')
         }
         stored = { ...stored, version: stored.version + 1 }
-        return answer(body.prompt, stored.modelId)
+        return answer(request, body.prompt, stored.modelId)
       },
     },
   })
-  return { ...backend, sends, current: () => current }
+  return {
+    ...backend,
+    sends,
+    current: () => current,
+    /** The sender loses history access, as when removed from the project. */
+    revoke: () => {
+      current = { ...current, actions: { ...current.actions, canViewInvestigationHistory: false, canSendInvestigationMessage: false } }
+    },
+  }
 }
 
 const workspace = () => screen.getByRole('region', { name: 'Investigation' })
@@ -257,7 +288,161 @@ describe('Investigation chat', () => {
     )
 
     expect(await screen.findByText(/No reply: the model failed or did not answer in time/)).toBeInTheDocument()
-    expect(screen.getByText('No reply: the investigation ended before the model answered.')).toBeInTheDocument()
+    expect(screen.getByText('No reply: it was stopped, or the investigation ended, before the model answered.')).toBeInTheDocument()
+  })
+
+  it('labels a reply that stopped or failed part way, keeping its text', async () => {
+    await renderApp(
+      `/projects/${PROJECT}/incidents/${INCIDENT}`,
+      chatBackend({
+        initial: incident('INVESTIGATING', {}, 2),
+        session: savedSession({ version: 2 }),
+        messages: [...pair(1, 'Stop me', 'Half an answer', 'INTERRUPTED'), ...pair(3, 'Fail me', 'Some of it', 'FAILED')],
+      }),
+    )
+
+    const stopped = (await screen.findByText('Half an answer')).closest('li')!
+    expect(stopped).toHaveTextContent('Stopped before it finished.')
+    const failed = screen.getByText('Some of it').closest('li')!
+    expect(failed).toHaveTextContent('The reply failed before it finished. You can send again.')
+  })
+
+  it('shows the reply as it is written, without duplicating it once saved', async () => {
+    let stream!: ReturnType<typeof eventStream>
+    let save!: (content: string, status: InvestigationMessage['status']) => void
+    const backend = chatBackend({
+      initial: incident('INVESTIGATING', {}, 2),
+      session: savedSession(),
+      messages: pair(1, 'Why slow?', 'The database.'),
+      streamSend: (_request, opened, saveReply) => {
+        stream = opened
+        save = saveReply
+      },
+    })
+    await renderApp(`/projects/${PROJECT}/incidents/${INCIDENT}`, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    expect(await within(area).findByLabelText('Show the reply as it is written')).toBeChecked()
+    await userEvent.type(await within(area).findByLabelText('Message'), 'What next?')
+    await userEvent.click(within(area).getByRole('button', { name: 'Send' }))
+
+    expect(await within(area).findByText('Waiting for the first words…')).toBeInTheDocument()
+    expect(within(area).getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+    await act(async () => stream.write('event: delta\ndata: {"text":"<b>Check</b> the "}\n\n'))
+    expect(await within(area).findByText('<b>Check</b> the')).toBeInTheDocument()
+    await act(async () => stream.write('event: delta\ndata: {"text":"pool."}\n\n'))
+    expect(await within(area).findByText('<b>Check</b> the pool.')).toBeInTheDocument()
+    expect(within(area).getByRole('button', { name: 'Send' })).toBeDisabled()
+
+    await act(async () => {
+      save('<b>Check</b> the pool.', 'COMPLETE')
+      stream.write('event: done\ndata: {}\n\n')
+      stream.close()
+    })
+
+    await waitFor(() => expect(within(area).queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument())
+    expect(within(area).getAllByText('<b>Check</b> the pool.')).toHaveLength(1)
+    expect(within(area).getAllByRole('listitem', { name: 'Reply' })).toHaveLength(2)
+    expect(within(area).getByLabelText('Message')).toHaveValue('')
+    expect(backend.sends[0]!.headers.Accept).toContain('text/event-stream')
+  })
+
+  it('stops the reply, keeps the saved part, and lets the investigator send again', async () => {
+    let stream!: ReturnType<typeof eventStream>
+    const backend = chatBackend({
+      initial: incident('INVESTIGATING', {}, 2),
+      session: savedSession(),
+      messages: pair(1, 'Why slow?', 'The database.'),
+      streamSend: (request, opened, save) => {
+        stream = opened
+        opened.write('event: delta\ndata: {"text":"Half an "}\n\n')
+        save('Half an ', 'PENDING')
+        request.signal?.addEventListener('abort', () => save('Half an ', 'INTERRUPTED'))
+      },
+    })
+    await renderApp(`/projects/${PROJECT}/incidents/${INCIDENT}`, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    await userEvent.type(await within(area).findByLabelText('Message'), 'Stop me')
+    await userEvent.click(within(area).getByRole('button', { name: 'Send' }))
+    expect(await within(area).findByText('Half an')).toBeInTheDocument()
+
+    await userEvent.click(within(area).getByRole('button', { name: 'Stop' }))
+
+    expect(await within(area).findByText('Stopped before it finished.')).toBeInTheDocument()
+    expect(within(area).queryByRole('alert')).not.toBeInTheDocument()
+    await act(async () => stream.write('event: delta\ndata: {"text":"late text"}\n\n'))
+    expect(within(area).queryByText(/late text/)).not.toBeInTheDocument()
+    expect(within(area).getByLabelText('Message')).toHaveValue('')
+
+    await userEvent.type(within(area).getByLabelText('Message'), 'Again')
+    expect(within(area).getByRole('button', { name: 'Send' })).toBeEnabled()
+  })
+
+  it('ends the stream with the server error and shows the saved outcome', async () => {
+    const backend = chatBackend({
+      initial: incident('INVESTIGATING', {}, 2),
+      session: savedSession(),
+      messages: pair(1, 'Why slow?', 'The database.'),
+      streamSend: (_request, stream, save) => {
+        stream.write('event: delta\ndata: {"text":"Still "}\n\n')
+        save('Still ', 'FAILED')
+        stream.write('event: error\ndata: {"code":"MODEL_TIMEOUT","message":"The model timed out.","requestId":"r-1"}\n\n')
+        stream.close()
+      },
+    })
+    await renderApp(`/projects/${PROJECT}/incidents/${INCIDENT}`, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    await userEvent.type(await within(area).findByLabelText('Message'), 'What next?')
+    await userEvent.click(within(area).getByRole('button', { name: 'Send' }))
+
+    expect(await within(area).findByRole('alert')).toHaveTextContent('The model did not answer in time. You can send again.')
+    expect(await within(area).findByText('The reply failed before it finished. You can send again.')).toBeInTheDocument()
+    expect(within(area).getByLabelText('Message')).toHaveValue('What next?')
+  })
+
+  it('waits for the whole reply when the investigator turns streaming off', async () => {
+    const backend = chatBackend({ initial: incident('INVESTIGATING', {}, 2), session: savedSession(), messages: pair(1, 'Why slow?', 'The database.') })
+    await renderApp(`/projects/${PROJECT}/incidents/${INCIDENT}`, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    await userEvent.click(await within(area).findByLabelText('Show the reply as it is written'))
+    await userEvent.type(within(area).getByLabelText('Message'), 'What next?')
+    await userEvent.click(within(area).getByRole('button', { name: 'Send' }))
+
+    expect(await within(area).findByText('Answer to: What next?')).toBeInTheDocument()
+    expect(backend.sends[0]!.headers.Accept).toBe('application/json')
+  })
+
+  it('clears the live reply and the conversation when access is lost', async () => {
+    let lose!: () => void
+    const backend = chatBackend({
+      initial: incident('INVESTIGATING', {}, 2),
+      session: savedSession(),
+      messages: pair(1, 'Why slow?', 'The database.'),
+      streamSend: (_request, stream, save) => {
+        stream.write('event: delta\ndata: {"text":"Secret partial"}\n\n')
+        lose = () => {
+          save('Secret partial', 'INTERRUPTED')
+          stream.write('event: error\ndata: {"code":"REPLY_INTERRUPTED","message":"The reply was interrupted.","requestId":"r-2"}\n\n')
+          stream.close()
+        }
+      },
+    })
+    await renderApp(`/projects/${PROJECT}/incidents/${INCIDENT}`, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    await userEvent.type(await within(area).findByLabelText('Message'), 'What next?')
+    await userEvent.click(within(area).getByRole('button', { name: 'Send' }))
+    expect(await within(area).findByText('Secret partial')).toBeInTheDocument()
+
+    backend.revoke()
+    await act(async () => lose())
+
+    expect(await within(workspace()).findByText('Only the investigator and project owners can read this conversation.')).toBeInTheDocument()
+    expect(screen.queryByText('Secret partial')).not.toBeInTheDocument()
+    expect(screen.queryByText('The database.')).not.toBeInTheDocument()
   })
 
   it("lets a project owner read a teammate's conversation without a way to send", async () => {

@@ -102,7 +102,7 @@ export type MockInvestigationMessage = {
   sequence: number
   role: 'USER' | 'ASSISTANT'
   content: string
-  status: 'COMPLETE' | 'FAILED'
+  status: 'COMPLETE' | 'FAILED' | 'INTERRUPTED'
   modelId: string | null
   createdAt: string
 }
@@ -435,7 +435,8 @@ export class MockBackend {
     )
     if (sessionMatch) {
       const [, projectId, incidentId, sessionId, messages] = sessionMatch
-      return this.answerInvestigation(me, projectId!, incidentId!, sessionId!, Boolean(messages), method, search, input)
+      const accept = headers['accept'] ?? ''
+      return this.answerInvestigation(me, projectId!, incidentId!, sessionId!, Boolean(messages), method, search, input, accept)
     }
 
     const incidentMatch = path.match(/^\/api\/v1\/projects\/([^/]+)\/incidents(?:\/([^/]+)(\/status|\/timeline)?)?$/)
@@ -709,6 +710,7 @@ export class MockBackend {
     method: string,
     search: URLSearchParams,
     input: Record<string, unknown>,
+    accept: string,
   ): Reply {
     const access = this.incidentAccess(me, projectId)
     if (!access.target || !access.readsAll) return error(403, 'FORBIDDEN', 'The request was refused.')
@@ -761,18 +763,30 @@ export class MockBackend {
     }
 
     const next = session!.messages.length + 1
-    const failed = this.chatAnswer.ending === 'timeout'
+    const { text, ending } = this.chatAnswer
+    const isStream = accept.includes('text/event-stream')
+    // A stream keeps what it sent before a timeout or an interruption; a whole reply keeps nothing.
+    const status = ending === 'timeout' ? 'FAILED' : ending === 'interrupted' && isStream ? 'INTERRUPTED' : 'COMPLETE'
     const reply: MockInvestigationMessage = {
       id: uuid('message'),
       sequence: next + 1,
       role: 'ASSISTANT',
-      content: failed ? '' : this.chatAnswer.text,
-      status: failed ? 'FAILED' : 'COMPLETE',
+      content: status === 'COMPLETE' || isStream ? text : '',
+      status,
       modelId: session!.modelId,
       createdAt: now,
     }
     session!.messages.push({ id: uuid('message'), sequence: next, role: 'USER', content: prompt, status: 'COMPLETE', modelId: null, createdAt: now }, reply)
-    return failed ? error(504, 'MODEL_TIMEOUT', 'The model timed out.') : { status: 200, body: reply }
+
+    if (!isStream) return status === 'FAILED' ? error(504, 'MODEL_TIMEOUT', 'The model timed out.') : { status: 200, body: reply }
+    const pieces = text.match(/\S+\s*/g) ?? []
+    const deltas = pieces.map((piece) => `event: delta\ndata: ${JSON.stringify({ text: piece })}\n\n`).join('')
+    const endings = {
+      done: 'event: done\ndata: {}\n\n',
+      timeout: `event: error\ndata: ${JSON.stringify({ code: 'MODEL_TIMEOUT', message: 'The model timed out.', requestId: 'mock-timeout' })}\n\n`,
+      interrupted: '',
+    }
+    return { status: 200, eventStream: `: keep-alive\n\n${deltas}${endings[ending]}` }
   }
 
   private sessionView(session: MockInvestigationSession) {

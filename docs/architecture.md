@@ -29,7 +29,7 @@ groups code by domain, then by responsibility within each domain.
 | `access` | Users, projects, memberships, role assignments, and permission checks |
 | `incident` | Incident reports, search, status transitions, investigator access, and event history |
 | `investigation` | Incident conversations, message history, and reply processing |
-| `chat` | Single-prompt Project Chat with a complete or streamed reply and no saved conversation |
+| `chat` | Single-prompt Project Chat with a complete or streamed reply and no saved conversation, and the event stream format both chats use |
 | `model` | Configured providers and models, connection checks, and model calls for both chat features |
 | `common` | Shared errors, request identifiers, logging, and pagination |
 
@@ -71,7 +71,7 @@ Paths are relative to [frontend/src/](../frontend/src/).
 | React and TypeScript | Typed components share UI behavior across project and incident screens. |
 | React Router | Nested routes keep the active project in the URL across its pages. |
 | TanStack Query | Shared query keys let views refresh affected server data after a change. |
-| Fetch API and server-sent events | Project Chat can stream a reply over the same authenticated POST that submits the prompt. |
+| Fetch API and server-sent events | Project Chat and investigation chat can stream a reply over the same authenticated POST that submits the prompt. |
 | Tailwind CSS, shadcn/ui, and Lucide | Shared styles, controls, and icons keep screens consistent. |
 | Vite | The development proxy keeps API and sign-in requests on the frontend origin. |
 
@@ -93,7 +93,7 @@ Paths are relative to [frontend/src/](../frontend/src/).
 flowchart LR
     Browser[Browser] <-->|Sign-in redirects| IdP[OIDC provider]
     Browser -->|Session cookie plus CSRF token for writes| API[Spring Boot]
-    API -->|JSON or Project Chat event stream| Browser
+    API -->|JSON or a chat event stream| Browser
     API -->|Code exchange and identity checks| IdP
     API <-->|Pending sign-ins and sessions| Redis[(Redis)]
     API <-->|Accounts, projects, incidents and investigation history| DB[(PostgreSQL)]
@@ -105,6 +105,12 @@ flowchart LR
 
 The model call runs outside the database transaction. Only completed exchanges
 from the same session contribute to the next prompt.
+
+A streamed reply uses the same pending row. About every 250 ms the server checks
+that the sender may still send, saves the text so far, and only then sends that
+text on. So a reload never shows less than the reader saw. Stop or a disconnect
+ends the reply `INTERRUPTED`, and a provider error or timeout ends it `FAILED`.
+Both keep the saved text.
 
 ```mermaid
 sequenceDiagram

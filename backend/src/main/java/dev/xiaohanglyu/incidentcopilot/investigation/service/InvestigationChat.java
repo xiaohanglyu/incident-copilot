@@ -40,6 +40,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
+import reactor.core.publisher.Flux;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -109,9 +110,35 @@ public class InvestigationChat {
      * OPEN this also starts the investigation, as the sender.
      */
     public InvestigationMessageView sendFirstMessage(UUID actorId, UUID projectId, UUID incidentId, JsonNode body) {
+        AdmittedMessage admitted = admitFirstMessage(actorId, projectId, incidentId, body);
+        return InvestigationMessageView.from(investigationReplies.replyTo(admitted));
+    }
+
+    /**
+     * As {@link #sendFirstMessage}, but the reply arrives as text pieces. The message is
+     * admitted before this returns, so a rejected Send fails here, before any stream.
+     */
+    public Flux<String> streamFirstMessage(UUID actorId, UUID projectId, UUID incidentId, JsonNode body) {
+        return investigationReplies.streamReply(admitFirstMessage(actorId, projectId, incidentId, body));
+    }
+
+    /** Sends a message in an existing session, with the session's own model. */
+    public InvestigationMessageView sendMessage(UUID actorId, UUID projectId, UUID incidentId, UUID sessionId,
+            JsonNode body) {
+        AdmittedMessage admitted = admitMessage(actorId, projectId, incidentId, sessionId, body);
+        return InvestigationMessageView.from(investigationReplies.replyTo(admitted));
+    }
+
+    /** As {@link #sendMessage}, but the reply arrives as text pieces after the message is admitted. */
+    public Flux<String> streamMessage(UUID actorId, UUID projectId, UUID incidentId, UUID sessionId,
+            JsonNode body) {
+        return investigationReplies.streamReply(admitMessage(actorId, projectId, incidentId, sessionId, body));
+    }
+
+    private AdmittedMessage admitFirstMessage(UUID actorId, UUID projectId, UUID incidentId, JsonNode body) {
         FirstMessageRequest request = FirstMessageRequest.from(body);
 
-        AdmittedMessage admitted = transactionTemplate.execute(transaction -> {
+        return transactionTemplate.execute(transaction -> {
             ProjectAccess access = projectWideAccess(actorId, projectId);
             IncidentRecord incident = lockIncident(projectId, incidentId);
             if (!incidentAccess.canSendFirstMessage(access, incident)) {
@@ -137,16 +164,13 @@ public class InvestigationChat {
 
             return admit(actorId, incident, sessionId, model, request.prompt());
         });
-
-        return InvestigationMessageView.from(investigationReplies.replyTo(admitted));
     }
 
-    /** Sends a message in an existing session, with the session's own model. */
-    public InvestigationMessageView sendMessage(UUID actorId, UUID projectId, UUID incidentId, UUID sessionId,
+    private AdmittedMessage admitMessage(UUID actorId, UUID projectId, UUID incidentId, UUID sessionId,
             JsonNode body) {
         FollowUpMessageRequest request = FollowUpMessageRequest.from(body);
 
-        AdmittedMessage admitted = transactionTemplate.execute(transaction -> {
+        return transactionTemplate.execute(transaction -> {
             ProjectAccess access = projectWideAccess(actorId, projectId);
             IncidentRecord incident = lockIncident(projectId, incidentId);
             if (!incidentAccess.canContinueInvestigation(access, incident)) {
@@ -169,8 +193,6 @@ public class InvestigationChat {
             }
             return admit(actorId, incident, session.id(), model, request.prompt());
         });
-
-        return InvestigationMessageView.from(investigationReplies.replyTo(admitted));
     }
 
     /** Commits the message pair and builds the call from the turns completed before it. */

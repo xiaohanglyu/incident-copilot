@@ -1,7 +1,9 @@
 import type { Requester } from '@/api/api-client'
 import { asObject, invalidResponse, nullableString, pageOf, requiredString, type Decoder } from '@/api/decoders'
 import { incidentKeys, type UserReference } from '@/features/incidents/incident-api'
+import { readStreamedReply } from '@/features/project-chat/chat-api'
 import { projectPath } from '@/features/projects/project-api'
+import type { Session } from '@/features/session/session'
 
 export const MESSAGE_ROLES = ['USER', 'ASSISTANT'] as const
 export const MESSAGE_STATUSES = ['PENDING', 'COMPLETE', 'FAILED', 'INTERRUPTED'] as const
@@ -97,6 +99,16 @@ export const investigationKeys = {
 
 const sessionsPath = (projectId: string, incidentId: string) =>
   `${projectPath(projectId)}/incidents/${encodeURIComponent(incidentId)}/investigation-sessions`
+const firstMessagePath = (projectId: string, incidentId: string) =>
+  `${sessionsPath(projectId, incidentId)}/default/messages`
+const messagesPath = (projectId: string, incidentId: string, sessionId: string) =>
+  `${sessionsPath(projectId, incidentId)}/${encodeURIComponent(sessionId)}/messages`
+
+/** The first Send: it creates the default session with this model. */
+export type FirstMessage = { modelId: string; prompt: string; incidentVersion: number }
+
+/** A later Send, against the session version the sender last saw. */
+export type FollowUpMessage = { prompt: string; version: number }
 
 /** The incident's default session, or null when nobody has sent a message yet. */
 export async function fetchDefaultSession(
@@ -122,10 +134,10 @@ export function fetchMessages(
   size: number,
   signal?: AbortSignal,
 ) {
-  return requester.request(
-    `${sessionsPath(projectId, incidentId)}/${encodeURIComponent(sessionId)}/messages?page=${page}&size=${size}`,
-    { signal, decode: pageOf(decodeInvestigationMessage) },
-  )
+  return requester.request(`${messagesPath(projectId, incidentId, sessionId)}?page=${page}&size=${size}`, {
+    signal,
+    decode: pageOf(decodeInvestigationMessage),
+  })
 }
 
 /** Creates the default session with this model and sends its first message. */
@@ -133,13 +145,32 @@ export function sendFirstMessage(
   requester: Requester,
   projectId: string,
   incidentId: string,
-  message: { modelId: string; prompt: string; incidentVersion: number },
+  message: FirstMessage,
+  signal?: AbortSignal,
 ) {
-  return requester.request(`${sessionsPath(projectId, incidentId)}/default/messages`, {
+  return requester.request(firstMessagePath(projectId, incidentId), {
     method: 'POST',
     body: message,
+    signal,
     decode: decodeInvestigationMessage,
   })
+}
+
+/**
+ * As {@link sendFirstMessage}, but passes each piece of the reply to `onText` as it
+ * arrives. Resolves once the whole reply is saved; aborting the signal is Stop.
+ */
+export async function streamFirstMessage(
+  session: Session,
+  projectId: string,
+  incidentId: string,
+  message: FirstMessage,
+  signal: AbortSignal,
+  onText: (text: string) => void,
+): Promise<void> {
+  const path = firstMessagePath(projectId, incidentId)
+  const response = await session.open(path, { method: 'POST', body: message, signal, accept: 'text/event-stream' })
+  await readStreamedReply(response, signal, onText)
 }
 
 /** Sends a message in an existing session, with the session's own model. */
@@ -148,11 +179,28 @@ export function sendMessage(
   projectId: string,
   incidentId: string,
   sessionId: string,
-  message: { prompt: string; version: number },
+  message: FollowUpMessage,
+  signal?: AbortSignal,
 ) {
-  return requester.request(`${sessionsPath(projectId, incidentId)}/${encodeURIComponent(sessionId)}/messages`, {
+  return requester.request(messagesPath(projectId, incidentId, sessionId), {
     method: 'POST',
     body: message,
+    signal,
     decode: decodeInvestigationMessage,
   })
+}
+
+/** As {@link sendMessage}, but passes each piece of the reply to `onText` as it arrives. */
+export async function streamMessage(
+  session: Session,
+  projectId: string,
+  incidentId: string,
+  sessionId: string,
+  message: FollowUpMessage,
+  signal: AbortSignal,
+  onText: (text: string) => void,
+): Promise<void> {
+  const path = messagesPath(projectId, incidentId, sessionId)
+  const response = await session.open(path, { method: 'POST', body: message, signal, accept: 'text/event-stream' })
+  await readStreamedReply(response, signal, onText)
 }
