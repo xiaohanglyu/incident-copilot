@@ -161,7 +161,7 @@ class InvestigationChatIT {
         assertThat(modelProvider.requests()).hasSize(1);
         JsonNode providerBody = modelProvider.requests().getFirst().body();
         assertThat(providerBody.get("model").asString()).isEqualTo("fake-chat-v1");
-        assertThat(roles(providerBody)).containsExactly("user:" + FIRST_PROMPT);
+        assertThat(turns(providerBody)).containsExactly("user:" + FIRST_PROMPT);
         assertThat(providerBody.toString()).doesNotContain(team.project().toString(), team.onCall().id().toString());
     }
 
@@ -249,7 +249,7 @@ class InvestigationChatIT {
         modelProvider.reset();
         assertThat(sendFollowUp(team.onCall(), team, incident, session, "What should I check next?", 2)
                 .statusCode()).isEqualTo(200);
-        assertThat(roles(modelProvider.requests().getFirst().body()))
+        assertThat(turns(modelProvider.requests().getFirst().body()))
                 .containsExactly("user:What should I check next?");
     }
 
@@ -268,7 +268,7 @@ class InvestigationChatIT {
         modelProvider.answer(new Reply(List.of("Third answer."), Duration.ZERO));
         assertThat(sendFollowUp(team.onCall(), team, incident, session, "What next?", 2).statusCode()).isEqualTo(200);
 
-        assertThat(roles(modelProvider.requests().getLast().body())).containsExactly("user:" + FIRST_PROMPT,
+        assertThat(turns(modelProvider.requests().getLast().body())).containsExactly("user:" + FIRST_PROMPT,
                 "assistant:First answer.", "user:And the pool?", "assistant:Second answer.", "user:What next?");
         assertThat(defaultSession(team, incident).get("version").asLong()).isEqualTo(3);
     }
@@ -292,7 +292,7 @@ class InvestigationChatIT {
 
         JsonNode page = json(team.onCall().get(messages(team, incident, session)));
         assertThat(page.get("content").get(2).get("status").asString()).isEqualTo("FAILED");
-        assertThat(roles(modelProvider.requests().getFirst().body())).containsExactly("user:" + FIRST_PROMPT,
+        assertThat(turns(modelProvider.requests().getFirst().body())).containsExactly("user:" + FIRST_PROMPT,
                 "assistant:" + DEFAULT_REPLY, "user:Anyone there?");
         assertThat(output.getOut()).contains("Abandoned investigation replies expired: sessionId=" + sessionId);
     }
@@ -428,7 +428,7 @@ class InvestigationChatIT {
         assertThat(sendFollowUp(team.onCall(), team, incident, session, "They are back. Why?", 1).statusCode())
                 .isEqualTo(200);
         assertThat(defaultSession(team, incident).get("id")).isEqualTo(session.get("id"));
-        assertThat(roles(modelProvider.requests().getFirst().body())).containsExactly("user:" + FIRST_PROMPT,
+        assertThat(turns(modelProvider.requests().getFirst().body())).containsExactly("user:" + FIRST_PROMPT,
                 "assistant:" + DEFAULT_REPLY, "user:They are back. Why?");
     }
 
@@ -562,12 +562,21 @@ class InvestigationChatIT {
         return events;
     }
 
-    /** The provider's messages as {@code role:content}, in the order it received them. */
-    private static List<String> roles(JsonNode providerBody) {
-        List<String> roles = new ArrayList<>();
-        providerBody.get("messages").forEach(message -> roles.add(message.get("role").asString() + ":"
-                + message.get("content").asString()));
-        return roles;
+    /**
+     * The provider's messages after the system prompt and the incident block (spec 011), as
+     * {@code role:content}, in the order it received them.
+     */
+    private static List<String> turns(JsonNode providerBody) {
+        JsonNode messages = providerBody.get("messages");
+        assertThat(messages.get(0).get("role").asString()).isEqualTo("system");
+        assertThat(messages.get(1).get("role").asString()).isEqualTo("user");
+        assertThat(messages.get(1).get("content").asString()).contains("<incident>");
+        List<String> turns = new ArrayList<>();
+        for (int index = 2; index < messages.size(); index++) {
+            JsonNode message = messages.get(index);
+            turns.add(message.get("role").asString() + ":" + message.get("content").asString());
+        }
+        return turns;
     }
 
     private long sessionCount(JsonNode incident) {

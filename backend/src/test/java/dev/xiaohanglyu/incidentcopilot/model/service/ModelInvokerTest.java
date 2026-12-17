@@ -21,6 +21,7 @@ import dev.xiaohanglyu.incidentcopilot.model.exception.ModelErrors;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
 import org.springframework.ai.chat.model.ChatModel;
@@ -57,7 +58,7 @@ class ModelInvokerTest {
     @Test
     void sendsTheEarlierTurnsInOrderBeforeTheNewPrompt() {
         ModelInvoker invoker = invoker(prompt -> reply("Check the pool.", "STOP"), prompt -> Flux.empty());
-        ModelCall call = new ModelCall(MODEL, List.of(new ConversationTurn(TurnRole.USER, "Why slow?"),
+        ModelCall call = new ModelCall(MODEL, null, List.of(new ConversationTurn(TurnRole.USER, "Why slow?"),
                 new ConversationTurn(TurnRole.ASSISTANT, "The database.")), "What next?", UUID.randomUUID(),
                 UUID.randomUUID());
 
@@ -69,6 +70,29 @@ class ModelInvokerTest {
         assertThat(messages.get(1)).isInstanceOf(AssistantMessage.class);
         assertThat(messages.get(2)).isInstanceOf(UserMessage.class);
         assertThat(call.toString()).doesNotContain("Why slow?", "The database.", "What next?");
+    }
+
+    @Test
+    void sendsTheSystemPromptFirstInBothModes() {
+        ModelInvoker invoker = invoker(prompt -> reply("Check the pool.", "STOP"),
+                prompt -> Flux.just(reply("Check the pool.", "STOP")));
+        ModelCall call = new ModelCall(MODEL, "Separate facts from hypotheses.",
+                List.of(new ConversationTurn(TurnRole.USER, "Incident data")), "What next?", UUID.randomUUID(),
+                UUID.randomUUID());
+
+        invoker.complete(call);
+        invoker.stream(call).collectList().block();
+
+        assertThat(prompts).hasSize(2);
+        for (Prompt prompt : prompts) {
+            List<Message> messages = prompt.getInstructions();
+            assertThat(messages).extracting(Message::getText)
+                    .containsExactly("Separate facts from hypotheses.", "Incident data", "What next?");
+            assertThat(messages.get(0)).isInstanceOf(SystemMessage.class);
+            assertThat(messages.get(1)).isInstanceOf(UserMessage.class);
+            assertThat(messages.get(2)).isInstanceOf(UserMessage.class);
+        }
+        assertThat(call.toString()).doesNotContain("Separate facts", "Incident data");
     }
 
     @Test

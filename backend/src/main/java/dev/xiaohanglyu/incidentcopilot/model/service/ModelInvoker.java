@@ -15,6 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
@@ -27,9 +28,9 @@ import reactor.core.publisher.SignalType;
 /**
  * Sends one prompt to one model, as a complete reply or as a stream of text.
  *
- * <p>The provider receives the call's earlier turns, if any, then the new user message:
- * no system instructions, tools, or caller identity. Every call has the configured deadline, covering the whole
- * stream. A call that fails, times out, or is cancelled is never retried or sent to
+ * <p>The provider receives the call's system prompt and earlier turns, if any, then the new
+ * user message: no tools or caller identity. Every call has the configured deadline,
+ * covering the whole stream. A call that fails, times out, or is cancelled is never retried or sent to
  * another model.
  *
  * <p>Each call is logged with its model, project, user, outcome, and duration, never
@@ -103,6 +104,9 @@ public class ModelInvoker {
 
     private static Prompt promptOf(ModelCall call) {
         List<Message> messages = new ArrayList<>();
+        if (call.systemPrompt() != null) {
+            messages.add(new SystemMessage(call.systemPrompt()));
+        }
         for (ConversationTurn turn : call.earlierTurns()) {
             messages.add(switch (turn.role()) {
                 case USER -> new UserMessage(turn.content());

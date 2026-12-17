@@ -111,6 +111,11 @@ incident-copilot:
       # The deadline for an admin's provider connection test, from connecting to reading
       # the model list. Past it the test reports TIMEOUT.
       timeout: ${MODEL_CONNECTION_TEST_TIMEOUT:10s}
+    investigation:
+      # The instructions sent first in every investigation call, in every project. A
+      # file: location replaces the bundled text. Read once at startup: a change needs a
+      # restart, and a missing, unreadable, or blank prompt stops the backend.
+      system-prompt: ${INVESTIGATION_SYSTEM_PROMPT:classpath:prompts/investigation.md}
 
   access:
     # The OIDC subject, under OIDC_ISSUER_URI, that becomes the first admin when it signs

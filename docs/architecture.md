@@ -28,7 +28,7 @@ groups code by domain, then by responsibility within each domain.
 | `authentication` | OIDC sign-in, user identity, session handling, logout, and CSRF protection |
 | `access` | Users, projects, memberships, role assignments, and permission checks |
 | `incident` | Incident reports, search, status transitions, investigator access, and event history |
-| `investigation` | Incident conversations, message history, and reply processing |
+| `investigation` | Incident conversations, message history, model context, and reply processing |
 | `chat` | Single-prompt Project Chat with a complete or streamed reply and no saved conversation, and the event stream format both chats use |
 | `model` | Configured providers and models, connection checks, and model calls for both chat features |
 | `common` | Shared errors, request identifiers, logging, and pagination |
@@ -105,8 +105,10 @@ flowchart LR
 
 ### Investigation messages
 
-The model call runs outside the database transaction. Only completed exchanges
-from the same session contribute to the next prompt.
+The model call runs outside the database transaction. The server builds each
+call: the global system prompt, the incident as it stands, the completed
+exchanges from the same session, and the new prompt. Only the investigator's
+messages and the replies are saved.
 
 A streamed reply uses the same pending row. About every 250 ms the server checks
 that the sender may still send, saves the text so far, and only then sends that
@@ -129,7 +131,7 @@ sequenceDiagram
     else Request accepted
         API->>DB: Read session history
         API->>DB: Commit incident and session changes with the message pair
-        API->>Model: Send completed turns and current prompt
+        API->>Model: Send system prompt, incident, completed turns, and current prompt
         Model-->>API: Reply or failure
         API->>DB: Finalize the reply only if still pending
         API-->>UI: Return saved reply or error

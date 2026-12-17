@@ -109,7 +109,7 @@ Check the [application settings](../backend/src/main/resources/application.yml) 
 | Runtime | Leave the `local` profile disabled. Keep `SESSION_COOKIE_SECURE=true` and `HEALTH_SHOW_DETAILS=never`. |
 | Data and sessions | Supply database credentials and point all backend instances at the same Redis service. Review connection pools and timeouts. |
 | Identity | Set the [OIDC endpoints](specs/v1.0/002-002-configurable-oidc-provider.md), client credentials, audience, and initial admin subject. Register the public callback `/login/oauth2/code/{registrationId}` and the exact post-logout URI, which defaults to `/signed-out` on the public origin. Set `AUTH_POST_LOGOUT_REDIRECT_URI` or `AUTH_SIGN_IN_ERROR_URI` only to change these frontend pages. |
-| AI chat | Verify the [configured providers](../backend/src/main/resources/models.yml) and supply any required keys through the deployment environment. |
+| AI chat | Verify the [configured providers](../backend/src/main/resources/models.yml) and supply any required keys through the deployment environment. To replace the [bundled investigation prompt](../backend/src/main/resources/prompts/investigation.md), set `INVESTIGATION_SYSTEM_PROMPT` to a `file:` location. The backend reads it at startup and does not start if it is missing or blank. |
 
 - Serve the app over HTTPS on one origin. Build with `npm run build` in `frontend/` and serve `frontend/dist/`. Route [backend paths](../frontend/vite.config.ts) to Spring Boot and use `index.html` for client-side routes.
 - Before switching issuers, invalidate existing sessions and plan account mapping. Matching email addresses do not transfer roles.

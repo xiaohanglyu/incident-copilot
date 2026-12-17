@@ -1,6 +1,5 @@
 package dev.xiaohanglyu.incidentcopilot.investigation.service;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -19,8 +18,6 @@ import dev.xiaohanglyu.incidentcopilot.incident.service.IncidentAccess.Visibilit
 import dev.xiaohanglyu.incidentcopilot.incident.service.IncidentManagement;
 import dev.xiaohanglyu.incidentcopilot.investigation.domain.InvestigationMessage;
 import dev.xiaohanglyu.incidentcopilot.investigation.domain.InvestigationSession;
-import dev.xiaohanglyu.incidentcopilot.investigation.domain.MessageRole;
-import dev.xiaohanglyu.incidentcopilot.investigation.domain.MessageStatus;
 import dev.xiaohanglyu.incidentcopilot.investigation.dto.FirstMessageRequest;
 import dev.xiaohanglyu.incidentcopilot.investigation.dto.FollowUpMessageRequest;
 import dev.xiaohanglyu.incidentcopilot.investigation.dto.InvestigationMessageView;
@@ -28,8 +25,6 @@ import dev.xiaohanglyu.incidentcopilot.investigation.dto.InvestigationSessionVie
 import dev.xiaohanglyu.incidentcopilot.investigation.exception.InvestigationErrors;
 import dev.xiaohanglyu.incidentcopilot.investigation.repository.InvestigationMessageRepository;
 import dev.xiaohanglyu.incidentcopilot.investigation.repository.InvestigationSessionRepository;
-import dev.xiaohanglyu.incidentcopilot.model.domain.ConversationTurn;
-import dev.xiaohanglyu.incidentcopilot.model.domain.ConversationTurn.TurnRole;
 import dev.xiaohanglyu.incidentcopilot.model.domain.ModelCall;
 import dev.xiaohanglyu.incidentcopilot.model.domain.ModelDefinition;
 import dev.xiaohanglyu.incidentcopilot.model.exception.ModelErrors;
@@ -65,6 +60,7 @@ public class InvestigationChat {
     private final InvestigationSessionRepository sessionRepository;
     private final InvestigationMessageRepository messageRepository;
     private final InvestigationReplies investigationReplies;
+    private final InvestigationContext investigationContext;
     private final ModelRegistry modelRegistry;
     private final ModelInvoker modelInvoker;
     private final TransactionTemplate transactionTemplate;
@@ -72,13 +68,15 @@ public class InvestigationChat {
     InvestigationChat(IncidentAccess incidentAccess, IncidentRepository incidentRepository,
             IncidentManagement incidentManagement, InvestigationSessionRepository sessionRepository,
             InvestigationMessageRepository messageRepository, InvestigationReplies investigationReplies,
-            ModelRegistry modelRegistry, ModelInvoker modelInvoker, TransactionTemplate transactionTemplate) {
+            InvestigationContext investigationContext, ModelRegistry modelRegistry, ModelInvoker modelInvoker,
+            TransactionTemplate transactionTemplate) {
         this.incidentAccess = incidentAccess;
         this.incidentRepository = incidentRepository;
         this.incidentManagement = incidentManagement;
         this.sessionRepository = sessionRepository;
         this.messageRepository = messageRepository;
         this.investigationReplies = investigationReplies;
+        this.investigationContext = investigationContext;
         this.modelRegistry = modelRegistry;
         this.modelInvoker = modelInvoker;
         this.transactionTemplate = transactionTemplate;
@@ -157,6 +155,8 @@ public class InvestigationChat {
 
             if (incident.status() == IncidentStatus.OPEN) {
                 incidentManagement.startInvestigationByFirstMessage(actorId, incident);
+                // The model sees the incident as this Send left it: under investigation.
+                incident = incidentRepository.find(projectId, incidentId).orElseThrow();
             }
             UUID sessionId = sessionRepository.insert(incidentId, true, InvestigationSessionRepository.DEFAULT_TITLE,
                     model.id(), actorId);
@@ -196,7 +196,10 @@ public class InvestigationChat {
         });
     }
 
-    /** Commits the message pair and builds the call from the turns completed before it. */
+    /**
+     * Commits the message pair and builds the call from the incident as it stands and the
+     * turns completed before it.
+     */
     private AdmittedMessage admit(UUID actorId, IncidentRecord incident, UUID sessionId, ModelDefinition model,
             String prompt) {
         investigationReplies.expireAbandonedReplies(sessionId);
@@ -204,31 +207,12 @@ public class InvestigationChat {
             throw InvestigationErrors.replyPending();
         }
 
-        List<ConversationTurn> earlierTurns = completedTurnsOf(messageRepository.listAll(sessionId));
+        List<InvestigationMessage> history = messageRepository.listAll(sessionId);
         UUID replyId = messageRepository.insertPair(sessionId, prompt, model.id());
         log.info("Investigation message accepted: sessionId={} messageId={} userId={}", sessionId, replyId, actorId);
 
-        ModelCall call = new ModelCall(model, earlierTurns, prompt, incident.projectId(), actorId);
+        ModelCall call = investigationContext.buildCall(model, incident, history, prompt, actorId);
         return new AdmittedMessage(incident.projectId(), incident.id(), sessionId, replyId, call);
-    }
-
-    /**
-     * The pairs whose reply completed, in order. A failed, interrupted, or pending reply
-     * leaves out both its messages, so the model never sees a question without its answer.
-     */
-    static List<ConversationTurn> completedTurnsOf(List<InvestigationMessage> messages) {
-        List<ConversationTurn> turns = new ArrayList<>();
-        for (int index = 0; index + 1 < messages.size(); index++) {
-            InvestigationMessage question = messages.get(index);
-            InvestigationMessage answer = messages.get(index + 1);
-            if (question.role() == MessageRole.USER && answer.role() == MessageRole.ASSISTANT
-                    && answer.sequence() == question.sequence() + 1 && answer.status() == MessageStatus.COMPLETE) {
-                turns.add(new ConversationTurn(TurnRole.USER, question.content()));
-                turns.add(new ConversationTurn(TurnRole.ASSISTANT, answer.content()));
-                index++;
-            }
-        }
-        return turns;
     }
 
     /** The incident, if the actor may read its investigation history. */

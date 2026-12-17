@@ -250,7 +250,7 @@ class InvestigationStreamingIT {
 
         modelProvider.reset();
         team.onCall().stream(messages(team, incident, session), followUpBody("What next?", 2));
-        assertThat(roles(modelProvider.requests().getFirst().body())).containsExactly("user:" + FIRST_PROMPT,
+        assertThat(turns(modelProvider.requests().getFirst().body())).containsExactly("user:" + FIRST_PROMPT,
                 "assistant:Answer one.", "user:What next?");
     }
 
@@ -276,7 +276,7 @@ class InvestigationStreamingIT {
         HttpResponse<String> next = team.onCall().stream(messages(team, incident, defaultSession(team, incident)),
                 followUpBody("Try again", 1));
         assertThat(events(next.body()).getLast().name()).isEqualTo("done");
-        assertThat(roles(modelProvider.requests().getLast().body())).containsExactly("user:Try again");
+        assertThat(turns(modelProvider.requests().getLast().body())).containsExactly("user:Try again");
     }
 
     @Test
@@ -433,12 +433,21 @@ class InvestigationStreamingIT {
         return events;
     }
 
-    /** The provider's messages as {@code role:content}, in the order it received them. */
-    private static List<String> roles(JsonNode providerBody) {
-        List<String> roles = new ArrayList<>();
-        providerBody.get("messages").forEach(message -> roles.add(message.get("role").asString() + ":"
-                + message.get("content").asString()));
-        return roles;
+    /**
+     * The provider's messages after the system prompt and the incident block (spec 011), as
+     * {@code role:content}, in the order it received them.
+     */
+    private static List<String> turns(JsonNode providerBody) {
+        JsonNode messages = providerBody.get("messages");
+        assertThat(messages.get(0).get("role").asString()).isEqualTo("system");
+        assertThat(messages.get(1).get("role").asString()).isEqualTo("user");
+        assertThat(messages.get(1).get("content").asString()).contains("<incident>");
+        List<String> turns = new ArrayList<>();
+        for (int index = 2; index < messages.size(); index++) {
+            JsonNode message = messages.get(index);
+            turns.add(message.get("role").asString() + ":" + message.get("content").asString());
+        }
+        return turns;
     }
 
     private record Event(String name, String data) {

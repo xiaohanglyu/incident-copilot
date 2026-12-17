@@ -11,6 +11,19 @@ async function providerRequests(marker: string): Promise<ProviderRequest[]> {
   return all.filter((request) => request.messages.some((message) => message.content.includes(marker)))
 }
 
+/**
+ * The messages after the system prompt and the incident block, as role:content. The
+ * server adds both to every investigation call (spec 011).
+ */
+function conversationOf(request: ProviderRequest): string[] {
+  const [system, incident, ...rest] = request.messages
+  expect(system?.role).toBe('system')
+  expect(incident?.role).toBe('user')
+  expect(incident?.content).toContain('<incident>')
+  expect(incident?.content).toContain('"title" : "Checkout requests time out"')
+  return rest.map((message) => `${message.role}:${message.content}`)
+}
+
 test('the investigator starts an investigation by chatting, follows up with history, and an owner only reads', async ({ signInAs, restore }, testInfo) => {
   expect(PROVIDER_URL, 'the runner sets LIVE_MODEL_PROVIDER_URL').not.toBe('')
   const bob = await signInAs('bob')
@@ -42,7 +55,7 @@ test('the investigator starts an investigation by chatting, follows up with hist
   await expect(workspace.getByText(`Echo: Second ${marker}`)).toBeVisible()
   const followUp = (await providerRequests(`Second ${marker}`)).at(-1)!
   expect(followUp.stream, 'streamed by default').toBe(true)
-  expect(followUp.messages.map((message) => `${message.role}:${message.content}`)).toEqual([
+  expect(conversationOf(followUp)).toEqual([
     `user:First ${marker}`,
     `assistant:Echo: First ${marker}`,
     `user:Second ${marker}`,
@@ -100,7 +113,7 @@ test('the investigator stops a streamed reply, and the kept text stays out of th
   await workspace.getByRole('button', { name: 'Send' }).click()
   await expect(workspace.getByText(`Echo: After ${marker}`)).toBeVisible()
   const next = (await providerRequests(`After ${marker}`)).at(-1)!
-  expect(next.messages.map((message) => `${message.role}:${message.content}`)).toEqual([`user:After ${marker}`])
+  expect(conversationOf(next)).toEqual([`user:After ${marker}`])
 })
 
 test('a New Chat sends only its own messages, keeps its own model, and its link reopens it', async ({ signInAs, restore }, testInfo) => {
@@ -133,7 +146,7 @@ test('a New Chat sends only its own messages, keeps its own model, and its link 
   await workspace.getByRole('button', { name: 'Send' }).click()
   await expect(workspace.getByText(`Echo: Second chat ${marker}`)).toBeVisible()
   const first = (await providerRequests(`Second chat ${marker}`)).at(-1)!
-  expect(first.messages.map((message) => `${message.role}:${message.content}`)).toEqual([`user:Second chat ${marker}`])
+  expect(conversationOf(first)).toEqual([`user:Second chat ${marker}`])
 
   // The link reopens the second chat after a reload; the default chat is still there.
   await bob.page.reload()
