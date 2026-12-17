@@ -6,7 +6,7 @@ Help on-call engineers manage incidents with or without AI, verify recovery in t
 
 ## Features
 
-Each main ID covers one capability. Use a numbered sub-spec for changes to a completed feature.
+Each main ID covers one capability. Phase order determines delivery order. Use a numbered sub-spec for changes to a completed feature.
 Keep each change small enough to review with its tests in one pull request.
 
 **Lifecycle ownership**
@@ -51,10 +51,12 @@ Keep each change small enough to review with its tests in one pull request.
 | 008 | [Incident Management](008-incident-management.md) — Report and find incidents, manage status from the workspace header, and review the event history. | Done |
 | 009 | [Investigation Chat](009-investigation-chat.md) — Select a model, receive complete replies, and resume a saved multi-turn conversation. | Draft |
 | 009-001 | [Investigation Streaming](009-001-investigation-streaming.md) — Stream replies, stop generation, and preserve incomplete answers. | Draft |
+| 009-002 | [Investigation Reply Rendering](009-002-investigation-reply-rendering.md) — Render Markdown, code, tables, and math in streamed and saved assistant replies. | Draft |
 | 010 | [Investigation Session Management](010-investigation-session-management.md) — Create, list, rename, and switch chats with independent model selections. | Draft |
 | 011 | Model Observability — Trace each call with its status, latency, token usage, and errors. | Draft |
 | 012 | Token Budget — Count input with the selected tokenizer and reserve space for output and safety margins. | Draft |
-| 013 | Context Management — Fit instructions, incident details, and recent messages from the current session into the token budget. | Draft |
+| 041 | Incident Memory — Let the investigator save, confirm, correct, and invalidate findings with source references for reuse across sessions. | Draft |
+| 013 | Context Management — Fit instructions, current incident details, relevant confirmed memories, and recent turns from this session into the token budget. | Draft |
 | 014 | Context Compaction — Summarize older turns within each session while preserving facts, decisions, and references. | Draft |
 
 **Phase 3 — Tool & Fault Lab**
@@ -74,6 +76,7 @@ Keep each change small enough to review with its tests in one pull request.
 | -- | ------- | ------ |
 | 021 | Agent Loop — Choose tools, evaluate results, and stop on completion, interruption, or limits. | Draft |
 | 022 | Evidence Management — Keep evidence and link findings to their sources. | Draft |
+| 042 | Memory Extraction — Suggest findings from new turns and linked evidence for investigator review. Flag duplicates and conflicting claims. | Draft |
 | 023 | Large Content Processing — Split, filter, and summarize large tool results without losing source references. | Draft |
 | 024 | Investigation Timeline — Show progress from incident events, investigation steps, and decisions in chronological order. | Draft |
 | 025 | Impact Assessment — Identify affected services, users, and business functions from evidence. | Draft |
@@ -192,6 +195,23 @@ Phase 6 extends the initial cancellation rule in 008 once action execution and r
 - [ ] The agent identifies missing evidence and suggests the next check when the cause is uncertain.
 - [ ] The investigator can confirm or reject a proposed cause.
 
+**Incident Memory**
+
+- [ ] A new chat can use the current incident description without asking the investigator to repeat it.
+- [ ] The investigator can save a finding from a message without changing the original report.
+- [ ] Each memory links to its source and preserves the observation time when known.
+- [ ] Another session on the same incident can use a confirmed finding without receiving the source conversation.
+- [ ] Memory retrieval respects the caller's access to the underlying sources.
+- [ ] A session never receives memories from a different incident.
+- [ ] Only the assigned investigator can confirm, correct, or invalidate a memory.
+- [ ] Corrections preserve the original entry and link to it.
+- [ ] Superseded and invalidated entries are excluded from subsequent memory retrieval.
+- [ ] Summarizing a session does not change shared memories.
+- [ ] AI suggestions remain outside shared model context until confirmed.
+- [ ] Reprocessing the same turns does not create duplicate suggestions.
+- [ ] Conflicting suggestions leave confirmed findings unchanged pending review.
+- [ ] An extraction failure does not interrupt chat.
+
 **Fault Lab and recovery**
 
 - [ ] An admin can reset the Fault Lab and replay the same failure.
@@ -231,6 +251,8 @@ Phase 6 extends the initial cancellation rule in 008 once action execution and r
 - [ ] How should the agent determine which skills to use?
 - [ ] What evidence is sufficient to confirm a root cause?
 - [ ] How should competing hypotheses be ranked?
+- [ ] When should new investigation turns trigger memory extraction?
+- [ ] How should confirmed memories be ranked when the token budget is limited?
 - [ ] How should long investigation conversations be summarized?
 - [ ] What limits should apply to investigation time, tool calls, and model usage?
 
@@ -243,6 +265,7 @@ Phase 6 extends the initial cancellation rule in 008 once action execution and r
 
 **Data and Security**
 
+- [ ] How should sensitive details be filtered before findings are shared across sessions?
 - [ ] How long should investigation records be retained?
 - [ ] Should evidence be stored as snapshots, references, or both?
 - [ ] Which information must be redacted before model submission?

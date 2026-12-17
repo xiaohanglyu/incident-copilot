@@ -138,7 +138,9 @@ class AccessManagementIT {
         handlerMapping.getHandlerMethods().forEach((mapping, handler) -> {
             boolean isApi = mapping.getPatternValues().stream().anyMatch(pattern -> pattern.startsWith("/api/"));
             Method method = handler.getMethod();
-            if (isApi && !method.isAnnotationPresent(PreAuthorize.class)) {
+            boolean hasRule = method.isAnnotationPresent(PreAuthorize.class)
+                    || method.getDeclaringClass().isAnnotationPresent(PreAuthorize.class);
+            if (isApi && !hasRule) {
                 handlersWithoutRule.add(method.toString());
             }
         });

@@ -73,6 +73,8 @@ Paths are relative to [frontend/src/](../frontend/src/).
 | TanStack Query | Shared query keys let views refresh affected server data after a change. |
 | Fetch API and server-sent events | Project Chat and investigation chat can stream a reply over the same authenticated POST that submits the prompt. |
 | Tailwind CSS, shadcn/ui, and Lucide | Shared styles, controls, and icons keep screens consistent. |
+| react-markdown and remark-gfm | Headings, lists, and tables make long investigation replies easier to scan. |
+| remark-math, rehype-katex, and KaTeX | The browser renders equations alongside the text that explains them. |
 | Vite | The development proxy keeps API and sign-in requests on the frontend origin. |
 
 ### Build and verification

@@ -4,6 +4,7 @@
 
 - Use short, direct sentences.
 - State each rule once.
+- Match the existing writing style, formatting, terminology, and level of detail of the surrounding content.
 - Do not include unnecessary implementation details.
 
 ## Documentation Updates
