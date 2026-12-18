@@ -46,6 +46,8 @@ erDiagram
     incident ||--o{ investigation_session : "is investigated in"
     app_user ||--o{ investigation_session : creates
     investigation_session ||--o{ investigation_message : contains
+    app_user ||--o{ tool_execution : attempts
+    investigation_session o|--o{ tool_execution : scopes
 ```
 
 | Table | Primary key | Purpose |
@@ -60,6 +62,7 @@ erDiagram
 | `incident_event` | `id` | Records one change per incident version. |
 | `investigation_session` | `id` | Stores an incident conversation’s title, selected model, creator, and version. |
 | `investigation_message` | `id` | Stores a user message or assistant reply in session order. |
+| `tool_execution` | `id` | Records one tool attempt and its outcome by request ID without inputs or results. |
 
 - **Identity.** `(issuer, subject)` is unique. Multiple accounts can share an email address.
 - **Roles.** Both assignment tables reference `role(code, scope)` through `(role_code, role_scope)`.
@@ -80,6 +83,9 @@ erDiagram
 - **Messages.** Sequence numbers must be positive and unique within a session.
   User messages must be complete and have no model ID. Assistant replies require a model ID.
   Conditional updates prevent late replies from overwriting a final status.
+- **Tool executions.** Rejected attempts omit unverified identifiers. Composite keys
+  keep the project, incident, and session consistent. Only a running attempt can
+  receive a final outcome.
 
 ## Schema Changes
 

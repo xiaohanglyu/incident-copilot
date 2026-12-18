@@ -1,10 +1,9 @@
 package dev.xiaohanglyu.incidentcopilot.tool.service;
 
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-import dev.xiaohanglyu.incidentcopilot.access.domain.Permission;
 import dev.xiaohanglyu.incidentcopilot.access.service.ProjectAdministration;
 import dev.xiaohanglyu.incidentcopilot.common.exception.ApiException;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
@@ -12,9 +11,6 @@ import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import dev.xiaohanglyu.incidentcopilot.tool.config.ToolProperties;
 import dev.xiaohanglyu.incidentcopilot.tool.domain.CopilotTool;
 import dev.xiaohanglyu.incidentcopilot.tool.domain.CopilotToolDefinition;
-import dev.xiaohanglyu.incidentcopilot.tool.domain.RiskLevel;
-import dev.xiaohanglyu.incidentcopilot.tool.domain.ToolPermission;
-import dev.xiaohanglyu.incidentcopilot.tool.domain.ToolPermissionTarget;
 import dev.xiaohanglyu.incidentcopilot.tool.dto.ToolView;
 import org.junit.jupiter.api.Test;
 
@@ -27,16 +23,15 @@ import static org.mockito.Mockito.when;
 
 class ToolRegistryTest {
 
-    private static final String NO_INPUT = """
-            {"type": "object", "properties": {}, "additionalProperties": false}""";
+    record Empty() {}
 
     private final ProjectAdministration projectAdministration = mock(ProjectAdministration.class);
 
     @Test
     void listsEveryToolSortedByNameWithItsAvailability() {
-        ToolRegistry registry = registry(List.of("bravo"), "charlie", "alpha", "bravo");
+        ToolCatalog catalog = catalog(List.of("bravo"), "charlie", "alpha", "bravo");
 
-        PageResponse<ToolView> page = registry.listTools(new PageQuery(0, 10));
+        PageResponse<ToolView> page = catalog.listTools(new PageQuery(0, 10));
 
         assertThat(page.content()).extracting(ToolView::name).containsExactly("alpha", "bravo", "charlie");
         assertThat(page.content()).extracting(ToolView::available).containsExactly(true, false, true);
@@ -46,11 +41,11 @@ class ToolRegistryTest {
 
     @Test
     void leavesUnavailableToolsOutOfProjectContentAndTotals() {
-        ToolRegistry registry = registry(List.of("alpha", "charlie"), "alpha", "bravo", "charlie", "delta");
+        ToolCatalog catalog = catalog(List.of("alpha", "charlie"), "alpha", "bravo", "charlie", "delta");
         UUID projectId = UUID.randomUUID();
 
-        PageResponse<ToolView> first = registry.listProjectTools(projectId, new PageQuery(0, 1));
-        PageResponse<ToolView> second = registry.listProjectTools(projectId, new PageQuery(1, 1));
+        PageResponse<ToolView> first = catalog.listProjectTools(projectId, new PageQuery(0, 1));
+        PageResponse<ToolView> second = catalog.listProjectTools(projectId, new PageQuery(1, 1));
 
         assertThat(first.content()).extracting(ToolView::name).containsExactly("bravo");
         assertThat(second.content()).extracting(ToolView::name).containsExactly("delta");
@@ -61,9 +56,9 @@ class ToolRegistryTest {
 
     @Test
     void listsNothingForAProjectWhenEveryToolIsUnavailable() {
-        ToolRegistry registry = registry(List.of("alpha", "bravo"), "alpha", "bravo");
+        ToolCatalog catalog = catalog(List.of("alpha", "bravo"), "alpha", "bravo");
 
-        PageResponse<ToolView> page = registry.listProjectTools(UUID.randomUUID(), new PageQuery(0, 10));
+        PageResponse<ToolView> page = catalog.listProjectTools(UUID.randomUUID(), new PageQuery(0, 10));
 
         assertThat(page.content()).isEmpty();
         assertThat(page.totalElements()).isZero();
@@ -76,7 +71,7 @@ class ToolRegistryTest {
         ApiException notFound = ApiException.invalidRequest("stand-in");
         when(projectAdministration.find(projectId)).thenThrow(notFound);
 
-        assertThatThrownBy(() -> registry(List.of(), "alpha").listProjectTools(projectId, new PageQuery(0, 10)))
+        assertThatThrownBy(() -> catalog(List.of(), "alpha").listProjectTools(projectId, new PageQuery(0, 10)))
                 .isSameAs(notFound);
     }
 
@@ -102,39 +97,34 @@ class ToolRegistryTest {
     }
 
     @Test
-    void refusesADefinitionWithAnOpenOrUnsupportedSchema() {
-        for (String schema : List.of("""
-                {"type": "object", "properties": {}}""", """
-                {"type": "object", "properties": {}, "additionalProperties": true}""", """
-                {"type": "array", "properties": {}, "additionalProperties": false}""", """
-                {"type": "object", "properties": {"a": {"type": "string", "enum": ["x"]}},
-                 "additionalProperties": false}""", """
-                {"type": "object", "properties": {"a": {"type": "object"}}, "additionalProperties": false}""", """
-                {"type": "object", "properties": {"a": {"type": "string", "format": "email"}},
-                 "additionalProperties": false}""", """
-                {"type": "object", "properties": {}, "required": ["a"], "additionalProperties": false}""")) {
-            assertThatThrownBy(() -> definition("alpha", schema)).as(schema)
-                    .isInstanceOf(IllegalArgumentException.class);
-        }
+    void rejectsAbstractInputTypesAtRegistration() {
+        assertThatThrownBy(() -> new ToolSchemas().generate(Record.class))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void refusesANameThatIsNotLowerSnakeCase() {
         for (String name : List.of("Calculate", "get-time", "1st", "")) {
-            assertThatThrownBy(() -> definition(name, NO_INPUT)).as(name).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> definition(name)).as(name).isInstanceOf(IllegalArgumentException.class);
         }
     }
 
-    private ToolRegistry registry(List<String> disabled, String... names) {
-        List<CopilotTool> tools = Arrays.stream(names)
-                .map(name -> definition(name, NO_INPUT))
-                .<CopilotTool>map(definition -> () -> definition)
-                .toList();
-        return new ToolRegistry(tools, new ToolProperties(disabled), projectAdministration);
+    private ToolCatalog catalog(List<String> disabled, String... names) {
+        return new ToolCatalog(registry(disabled, names), projectAdministration);
     }
 
-    private static CopilotToolDefinition definition(String name, String schema) {
-        return CopilotToolDefinition.builtIn(name, "Does " + name + ".", RiskLevel.READ_ONLY, schema, List.of(
-                new ToolPermission(Permission.CONTINUE_INVESTIGATION, ToolPermissionTarget.CURRENT_INCIDENT)));
+    private ToolRegistry registry(List<String> disabled, String... names) {
+        List<CopilotTool<?, ?>> tools = new ArrayList<>();
+        for (String name : names) {
+            CopilotTool<Empty, String> tool = mock();
+            when(tool.inputType()).thenReturn(Empty.class);
+            when(tool.definition()).thenReturn(definition(name));
+            tools.add(tool);
+        }
+        return new ToolRegistry(tools, new ToolProperties(disabled), new ToolSchemas());
+    }
+
+    private static CopilotToolDefinition definition(String name) {
+        return CopilotToolDefinition.builtIn(name, "Does " + name + ".", CopilotToolDefinition.GENERAL);
     }
 }

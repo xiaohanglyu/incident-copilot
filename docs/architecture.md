@@ -31,7 +31,7 @@ groups code by domain, then by responsibility within each domain.
 | `investigation` | Incident conversations, message history, model context, and reply processing |
 | `chat` | Single-prompt Project Chat with a complete or streamed reply and no saved conversation, and the event stream format both chats use |
 | `model` | Configured providers and models, connection checks, and model calls for both chat features |
-| `tool` | Built-in tool definitions, their input schemas and required permissions, and the global and project tool catalogs |
+| `tool` | Built-in tool contracts, global and project catalogs, and audited read-only execution within investigation sessions |
 | `common` | Shared errors, request identifiers, logging, and pagination |
 
 ## Frontend structure
@@ -47,7 +47,7 @@ Paths are relative to [frontend/src/](../frontend/src/).
 | `features/projects/`, `features/members/` | Project selection, project details, and membership management |
 | `features/incidents/`, `features/investigation/` | Incident lists, reports, details, and investigation conversations |
 | `features/model-registry/`, `features/project-chat/` | Provider and model inspection, connection checks, and Project Chat |
-| `features/tools/` | Global and project tool catalogs |
+| `features/tools/` | Global and project tool catalogs and manual tests in a selected investigation session |
 | `api/` | Session-aware requests, CSRF headers, response decoding, and error handling |
 | `components/`, `lib/` | Reusable controls, form fields, query states, and UI utilities |
 | `fixtures/`, `test/` | Development-only UI examples and shared test support |
@@ -64,6 +64,7 @@ Paths are relative to [frontend/src/](../frontend/src/).
 | Spring Session with Redis | Backend instances share pending sign-ins and login sessions. |
 | PostgreSQL and Spring JDBC | Explicit SQL and transactions keep incident changes and their audit events consistent. |
 | Flyway | Versioned migrations make schema changes reproducible across environments. |
+| Jackson, Jakarta Validation and Victools | Tool input records define how arguments are decoded, validated and published as JSON Schema. |
 | Spring AI | Both chat features use a shared interface to call OpenAI-compatible providers. |
 
 ### Frontend
@@ -104,6 +105,13 @@ flowchart LR
     API -->|Prompts and conversation context| Provider[Model provider]
     Provider -->|Replies| API
 ```
+
+### Manual tool tests
+
+The backend checks the assigned investigator and session before resolving the tool.
+It records the attempt, runs the handler with a deadline, and saves the outcome
+before returning the result. Incident tools reuse the caller’s incident queries.
+A test sends no model request and writes no messages or incident events.
 
 ### Investigation messages
 

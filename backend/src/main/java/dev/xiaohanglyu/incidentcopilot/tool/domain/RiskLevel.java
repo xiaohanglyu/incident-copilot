@@ -4,5 +4,6 @@ package dev.xiaohanglyu.incidentcopilot.tool.domain;
 public enum RiskLevel {
 
     /** Reads data and changes nothing. */
-    READ_ONLY
+    READ_ONLY,
+    WRITE
 }

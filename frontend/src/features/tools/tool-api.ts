@@ -10,6 +10,9 @@ export type ToolInput = {
   types: string[]
   isRequired: boolean
   description: string | null
+  minimum?: number
+  maximum?: number
+  maxLength?: number
 }
 
 /** A permission the caller needs for the tool to run, and what it is checked against. */
@@ -39,7 +42,12 @@ function decodeInputs(json: unknown): ToolInput[] {
       throw invalidResponse(`type of ${name}`)
     }
     const description = typeof property.description === 'string' ? property.description : null
-    return { name, types, isRequired: required.includes(name), description }
+    return {
+      name, types, isRequired: required.includes(name), description,
+      minimum: typeof property.minimum === 'number' ? property.minimum : undefined,
+      maximum: typeof property.maximum === 'number' ? property.maximum : undefined,
+      maxLength: typeof property.maxLength === 'number' ? property.maxLength : undefined,
+    }
   })
 }
 
@@ -92,3 +100,25 @@ const TARGET_LABELS: Record<string, string> = {
 export const sourceLabel = (source: string) => SOURCE_LABELS[source] ?? source
 export const riskLabel = (riskLevel: string) => RISK_LABELS[riskLevel] ?? riskLevel
 export const targetLabel = (target: string) => TARGET_LABELS[target] ?? `on ${target}`
+
+export type ToolScope = { projectId: string; incidentId: string; sessionId: string }
+
+export function executeTool(requester: Requester, scope: ToolScope, toolName: string, inputs: Record<string, string | number>) {
+  const project = encodeURIComponent(scope.projectId)
+  const incident = encodeURIComponent(scope.incidentId)
+  const session = encodeURIComponent(scope.sessionId)
+  const path = `/api/v1/projects/${project}/incidents/${incident}/investigation-sessions/${session}/tool-executions`
+  return requester.request(path, {
+    method: 'POST',
+    body: { toolName, arguments: inputs },
+    decode: (json) => {
+      const execution = asObject(json, 'tool execution')
+      const duration = execution.durationMs
+      if (execution.toolName !== toolName || execution.status !== 'SUCCEEDED' || !('data' in execution)
+          || typeof duration !== 'number' || !Number.isSafeInteger(duration) || duration < 0) {
+        throw invalidResponse('tool execution')
+      }
+      return { executionId: requiredString(execution, 'executionId'), durationMs: duration, data: execution.data }
+    },
+  })
+}

@@ -18,3 +18,5 @@ Each folder signs in automatically. Some checks create or modify local projects 
 
 Chat checks send real prompts to the first available model. Start its server before running them.
 If no model is available, those checks are skipped.
+Tool tests reuse an investigation session and require `calculate` to be enabled.
+They skip when no model is available to create the session. They send no prompts.

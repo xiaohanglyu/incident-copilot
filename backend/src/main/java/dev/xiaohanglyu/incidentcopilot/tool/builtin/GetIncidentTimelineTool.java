@@ -1,51 +1,52 @@
 package dev.xiaohanglyu.incidentcopilot.tool.builtin;
 
-import java.util.List;
+import java.util.UUID;
 
-import dev.xiaohanglyu.incidentcopilot.access.domain.Permission;
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
+import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
+import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentEventView;
+import dev.xiaohanglyu.incidentcopilot.incident.service.IncidentManagement;
 import dev.xiaohanglyu.incidentcopilot.tool.domain.CopilotTool;
 import dev.xiaohanglyu.incidentcopilot.tool.domain.CopilotToolDefinition;
-import dev.xiaohanglyu.incidentcopilot.tool.domain.RiskLevel;
-import dev.xiaohanglyu.incidentcopilot.tool.domain.ToolPermission;
-import dev.xiaohanglyu.incidentcopilot.tool.domain.ToolPermissionTarget;
+import dev.xiaohanglyu.incidentcopilot.tool.domain.ToolContext;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.stereotype.Component;
 
 /** Reads the timeline of one incident of the current project. */
 @Component
-class GetIncidentTimelineTool implements CopilotTool {
+class GetIncidentTimelineTool implements CopilotTool<GetIncidentTimelineTool.Input, PageResponse<IncidentEventView>> {
+
+    record Input(
+            @JsonPropertyDescription(IncidentParameters.INCIDENT_ID) @NotNull UUID incidentId,
+            @JsonPropertyDescription(IncidentParameters.PAGE) @Min(IncidentParameters.FIRST_PAGE) Integer page,
+            @JsonPropertyDescription(IncidentParameters.SIZE)
+            @Min(IncidentParameters.MIN_SIZE) @Max(IncidentParameters.MAX_SIZE) Integer size) {}
 
     private static final CopilotToolDefinition DEFINITION = CopilotToolDefinition.builtIn("get_incident_timeline",
             "Returns the events of one incident in the current project, ordered by version, with their timestamps"
                     + " and status changes.",
-            RiskLevel.READ_ONLY, """
-                {
-                  "type": "object",
-                  "properties": {
-                    "incidentId": {
-                      "type": "string",
-                      "description": "The incident ID, as returned by search_incidents.",
-                      "format": "uuid"
-                    },
-                    "page": {
-                      "type": "integer",
-                      "description": "The zero-based page. Defaults to 0.",
-                      "minimum": 0
-                    },
-                    "size": {
-                      "type": "integer",
-                      "description": "Results per page, from 1 to 100. Defaults to 10.",
-                      "minimum": 1,
-                      "maximum": 100
-                    }
-                  },
-                  "required": ["incidentId"],
-                  "additionalProperties": false
-                }""",
-            List.of(new ToolPermission(Permission.CONTINUE_INVESTIGATION, ToolPermissionTarget.CURRENT_INCIDENT),
-                    new ToolPermission(Permission.VIEW_INCIDENT, ToolPermissionTarget.RETURNED_INCIDENTS)));
+            CopilotToolDefinition.INCIDENT);
+
+    private final IncidentManagement incidents;
+
+    GetIncidentTimelineTool(IncidentManagement incidents) {
+        this.incidents = incidents;
+    }
+
+    @Override
+    public Class<Input> inputType() {
+        return Input.class;
+    }
 
     @Override
     public CopilotToolDefinition definition() {
         return DEFINITION;
+    }
+
+    @Override
+    public PageResponse<IncidentEventView> execute(ToolContext context, Input input) {
+        return incidents.timeline(context.actorId(), context.projectId(), input.incidentId(), IncidentParameters.page(input.page(), input.size()));
     }
 }

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { Grants } from '@/features/access/grants'
 import { renderApp } from '@/test/render-app'
-import { adminGrants, alice, apiError, page, testBackend, type TestRequest } from '@/test/test-backend'
+import { adminGrants, alice, apiError, json, page, testBackend, type TestRequest } from '@/test/test-backend'
 
 const COMMERCE = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const BILLING = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
@@ -211,5 +211,72 @@ describe('Tools', () => {
     await waitFor(() => expect(rowOf('tool_10')).not.toBeNull())
     expect(rowOf('tool_00')).toBeNull()
     expect(backend.calls('GET', '/api/v1/tools').at(-1)![0]).toContain('page=1')
+  })
+})
+
+describe('Manual tool tests', () => {
+  const project = `/api/v1/projects/${COMMERCE}`
+  const sessions = `${project}/incidents/current/investigation-sessions`
+  const times = { createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }
+  const incident = {
+    id: 'current', title: 'Payment delays', incidentNumber: 'INC-01', investigator: alice,
+    status: 'INVESTIGATING', severity: 'SEV2', ...times,
+  }
+
+  async function openTest(handlers: Parameters<typeof toolsBackend>[1]) {
+    const backend = toolsBackend(owner(COMMERCE), {
+      [`GET ${project}`]: () => json(projectOf(COMMERCE, 'Commerce')),
+      [`GET ${project}/incidents`]: ({ search }) => page([incident], search),
+      [`GET ${sessions}`]: ({ search }) => page(['First', 'Second'].map((title) => ({
+        id: title, title, incidentId: 'current', modelId: 'model', modelAvailable: true,
+        createdBy: alice, isDefault: false, version: 1, ...times,
+      })), search),
+      ...handlers,
+    })
+    await renderApp(`/projects/${COMMERCE}/tools`, backend)
+    await userEvent.click(await screen.findByRole('button', { name: 'Show inputs and permissions of convert_timestamp' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Test Tool' }))
+    await userEvent.selectOptions(await screen.findByLabelText('Investigation incident'), 'current')
+    return backend
+  }
+
+  it('explains when the incident has no session', async () => {
+    await openTest({ [`GET ${sessions}`]: ({ search }) => page([], search) })
+    expect(await screen.findByText(/This incident has no sessions/)).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Run tool' })).not.toBeInTheDocument()
+  })
+
+  it('submits once, clears the form and discards a late result after switching sessions', async () => {
+    let finish!: (response: Response) => void
+    const pending = new Promise<Response>((resolve) => { finish = resolve })
+    const first = `${sessions}/First/tool-executions`
+    const second = `${sessions}/Second/tool-executions`
+    let submitted: unknown
+    const backend = await openTest({
+      [`POST ${first}`]: ({ body }) => { submitted = body; return pending },
+      [`POST ${second}`]: () => apiError(400, 'INVALID_ARGUMENTS', 'Check the time zone.'),
+    })
+    const picker = await screen.findByLabelText('Investigation session')
+    await userEvent.selectOptions(picker, 'First')
+    await userEvent.type(screen.getByRole('textbox', { name: /timestamp/ }), '0')
+    await userEvent.click(screen.getByRole('button', { name: 'Run tool' }))
+    expect(await screen.findByRole('button', { name: 'Running…' })).toBeDisabled()
+    expect(submitted).toEqual({ toolName: 'convert_timestamp', arguments: { timestamp: 0 } })
+    expect(backend.calls('POST', first)).toHaveLength(1)
+
+    await userEvent.selectOptions(picker, 'Second')
+    expect(screen.getByRole('textbox', { name: /timestamp/ })).toHaveValue('')
+    finish(json({ toolName: 'convert_timestamp', executionId: 'one', status: 'SUCCEEDED', durationMs: 3, data: 'stale' }))
+    await userEvent.type(screen.getByRole('textbox', { name: /timestamp/ }), '2026-01-01T00:00:00Z')
+    expect(screen.queryByText(/stale/)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Run tool' }))
+    const failure = await screen.findByRole('alert')
+    expect(failure).toHaveTextContent('Check the time zone.')
+    expect(failure).toHaveTextContent('req-INVALID_ARGUMENTS')
+    expect(backend.calls('POST', second)).toHaveLength(1)
+
+    await userEvent.selectOptions(picker, 'First')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: /timestamp/ })).toHaveValue('')
   })
 })

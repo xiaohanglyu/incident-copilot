@@ -5,7 +5,7 @@ import type { Grants } from '@/features/access/grants'
 import type { Incident, IncidentStatus } from '@/features/incidents/incident-api'
 import { renderApp } from '@/test/render-app'
 import { act } from 'react'
-import { alice, apiError, eventStream, json, page, testBackend, type TestRequest } from '@/test/test-backend'
+import { alice, apiError, deferred, eventStream, json, page, testBackend, type TestRequest } from '@/test/test-backend'
 import type { InvestigationMessage, InvestigationSession } from './investigation-api'
 import { sessionLabels } from './investigation-sessions'
 
@@ -88,13 +88,15 @@ type ChatBackendOptions = {
   session?: InvestigationSession | null
   messages?: InvestigationMessage[]
   /** Answers a Send instead of the model, such as a timeout. */
-  failSend?: (request: TestRequest) => Response | Promise<Response> | null
+  failSend?: (request: TestRequest) => Response | null | Promise<Response | null>
   /** Saves the pair and starts the investigation as the server does, then answers 504. */
   timesOutAfterSaving?: boolean
   /** More sessions besides the default, newest first. */
   others?: InvestigationSession[]
   /** Holds each incident read until it resolves, such as the reload after a Send. */
   incidentGate?: () => Promise<void>
+  /** Holds each read of a session by ID until it resolves, such as opening an uncached chat. */
+  sessionGate?: (sessionId: string) => Promise<void> | undefined
   /** Streams the reply through this instead of answering at once. */
   streamSend?: (request: TestRequest, stream: ReturnType<typeof eventStream>, save: (content: string, status: InvestigationMessage['status']) => void) => void
 }
@@ -102,7 +104,7 @@ type ChatBackendOptions = {
 const wantsStream = (request: TestRequest) => (request.headers.accept ?? request.headers.Accept ?? '').includes('text/event-stream')
 
 /** An incident with a conversation that behaves as the server does, recording every Send. */
-function chatBackend({ initial, session = null, messages = [], failSend, timesOutAfterSaving = false, incidentGate, streamSend, others = [] }: ChatBackendOptions) {
+function chatBackend({ initial, session = null, messages = [], failSend, timesOutAfterSaving = false, incidentGate, sessionGate, streamSend, others = [] }: ChatBackendOptions) {
   let current = initial
   let stored = session
   let extra = [...others]
@@ -114,7 +116,8 @@ function chatBackend({ initial, session = null, messages = [], failSend, timesOu
   function sessionHandlers(id: string) {
     const find = () => (stored?.id === id ? stored : extra.find((candidate) => candidate.id === id))
     return {
-      [`GET ${sessionsPath}/${id}`]: () => {
+      [`GET ${sessionsPath}/${id}`]: async () => {
+        await sessionGate?.(id)
         const found = find()
         return found ? json(found) : apiError(404, 'INVESTIGATION_SESSION_NOT_FOUND', 'Investigation session not found.')
       },
@@ -803,5 +806,213 @@ describe('Investigation sessions', () => {
     expect(within(area).getByRole('button', { name: 'Change model' })).toBeDisabled()
     expect(within(area).getByText('Finish or stop the reply to change chats.')).toBeInTheDocument()
     await act(async () => stream.close())
+  })
+})
+
+describe('Investigation session isolation', () => {
+  const chatPath = `/projects/${PROJECT}/incidents/${INCIDENT}`
+  const lockWaits = () => savedSession({ id: NEW_SESSION, title: 'Lock waits', isDefault: false })
+  const turnStreamingOff = async (area: HTMLElement) => userEvent.click(await within(area).findByLabelText('Show the reply as it is written'))
+
+  it('opens a chat that is still loading with an empty composer', async () => {
+    const gate = deferred<void>()
+    const backend = chatBackend({
+      initial: incident('INVESTIGATING', {}, 2),
+      session: savedSession(),
+      messages: pair(1, 'Why slow?', 'The database.'),
+      others: [lockWaits()],
+      sessionGate: (id) => (id === NEW_SESSION ? gate.promise : undefined),
+    })
+    await renderApp(chatPath, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    await userEvent.type(await within(area).findByLabelText('Message'), 'Draft for the default chat')
+    await userEvent.selectOptions(within(area).getByLabelText('Chat'), NEW_SESSION)
+    expect(await within(area).findByText('Loading the conversation…')).toBeInTheDocument()
+
+    await act(async () => gate.resolve())
+
+    expect(await within(area).findByRole('heading', { name: 'Lock waits' })).toBeInTheDocument()
+    expect(within(area).getByLabelText('Message')).toHaveValue('')
+    expect(backend.sends).toHaveLength(0)
+  })
+
+  it("does not show one chat's error when a cached chat opens", async () => {
+    const backend = chatBackend({
+      initial: incident('INVESTIGATING', {}, 2),
+      session: savedSession(),
+      messages: pair(1, 'Why slow?', 'The database.'),
+      others: [lockWaits()],
+      failSend: () => apiError(504, 'MODEL_TIMEOUT', 'The model timed out.'),
+    })
+    await renderApp(`${chatPath}?sessionId=${NEW_SESSION}`, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    expect(await within(area).findByRole('heading', { name: 'Lock waits' })).toBeInTheDocument()
+    await userEvent.selectOptions(within(area).getByLabelText('Chat'), SESSION)
+    expect(await within(area).findByText('The database.')).toBeInTheDocument()
+    await userEvent.type(within(area).getByLabelText('Message'), 'What next?')
+    await userEvent.click(within(area).getByRole('button', { name: 'Send' }))
+    expect(await within(area).findByRole('alert')).toHaveTextContent('The model did not answer in time.')
+
+    await userEvent.selectOptions(within(area).getByLabelText('Chat'), NEW_SESSION)
+
+    expect(within(area).getByRole('heading', { name: 'Lock waits' })).toBeInTheDocument()
+    expect(within(area).queryByRole('alert')).not.toBeInTheDocument()
+    expect(within(area).getByLabelText('Message')).toHaveValue('')
+  })
+
+  it('keeps both chat controls disabled until a non-streamed Send finishes', async () => {
+    const held = deferred<void>()
+    const backend = chatBackend({
+      initial: incident('INVESTIGATING', {}, 2),
+      session: savedSession(),
+      others: [lockWaits()],
+      failSend: async () => {
+        await held.promise
+        return null
+      },
+    })
+    await renderApp(chatPath, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    await turnStreamingOff(area)
+    await userEvent.type(within(area).getByLabelText('Message'), 'What next?')
+    await userEvent.click(within(area).getByRole('button', { name: 'Send' }))
+
+    await waitFor(() => expect(backend.sends).toHaveLength(1))
+    expect(within(area).getByLabelText('Chat')).toBeDisabled()
+    expect(within(area).getByRole('button', { name: 'New Chat' })).toBeDisabled()
+    expect(within(area).getByText('Finish or stop the reply to change chats.')).toBeInTheDocument()
+
+    await act(async () => held.resolve())
+
+    expect(await within(area).findByText('Answer to: What next?')).toBeInTheDocument()
+    await waitFor(() => expect(within(area).getByLabelText('Chat')).toBeEnabled())
+    expect(within(area).getByRole('button', { name: 'New Chat' })).toBeEnabled()
+  })
+
+  it('keeps both chat controls disabled while a reply streams and frees them once Stop completes', async () => {
+    const backend = chatBackend({
+      initial: incident('INVESTIGATING', {}, 2),
+      session: savedSession(),
+      others: [lockWaits()],
+      streamSend: (request, stream, save) => {
+        stream.write('event: delta\ndata: {"text":"Half an "}\n\n')
+        save('Half an ', 'PENDING')
+        request.signal?.addEventListener('abort', () => save('Half an ', 'INTERRUPTED'))
+      },
+    })
+    await renderApp(chatPath, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    await userEvent.type(await within(area).findByLabelText('Message'), 'Stop me')
+    await userEvent.click(within(area).getByRole('button', { name: 'Send' }))
+    expect(await within(area).findByText('Half an')).toBeInTheDocument()
+    expect(within(area).getByLabelText('Chat')).toBeDisabled()
+    expect(within(area).getByRole('button', { name: 'New Chat' })).toBeDisabled()
+
+    await userEvent.click(within(area).getByRole('button', { name: 'Stop' }))
+
+    expect(await within(area).findByText('Stopped before it finished.')).toBeInTheDocument()
+    await waitFor(() => expect(within(area).getByLabelText('Chat')).toBeEnabled())
+    expect(within(area).getByRole('button', { name: 'New Chat' })).toBeEnabled()
+  })
+
+  it("keeps a new draft in another chat when a late non-streamed Send succeeds", async () => {
+    const held = deferred<void>()
+    const backend = chatBackend({
+      initial: incident('INVESTIGATING', {}, 2),
+      session: savedSession(),
+      others: [lockWaits()],
+      failSend: async () => {
+        await held.promise
+        return null
+      },
+    })
+    const { router } = await renderApp(chatPath, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    await turnStreamingOff(area)
+    await userEvent.type(within(area).getByLabelText('Message'), 'What next?')
+    await userEvent.click(within(area).getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(backend.sends).toHaveLength(1))
+
+    await act(async () => router.navigate(`${chatPath}?sessionId=${NEW_SESSION}`))
+    expect(await within(area).findByRole('heading', { name: 'Lock waits' })).toBeInTheDocument()
+    expect(within(area).getByLabelText('Message')).toHaveValue('')
+    expect(within(area).getByLabelText('Chat')).toBeEnabled()
+    await userEvent.type(within(area).getByLabelText('Message'), 'Draft for Lock waits')
+    const reads = backend.calls('GET', `${sessionsPath}/${NEW_SESSION}`).length
+
+    await act(async () => held.resolve())
+
+    // The Send's reload reaches the chat shown, so its outcome has been handled.
+    await waitFor(() => expect(backend.calls('GET', `${sessionsPath}/${NEW_SESSION}`).length).toBeGreaterThan(reads))
+    await act(async () => {})
+    expect(within(area).getByLabelText('Message')).toHaveValue('Draft for Lock waits')
+    expect(within(area).queryByText('Answer to: What next?')).not.toBeInTheDocument()
+
+    await userEvent.selectOptions(within(area).getByLabelText('Chat'), SESSION)
+    expect(await within(area).findByText('Answer to: What next?')).toBeInTheDocument()
+    expect(backend.sends).toHaveLength(1)
+  })
+
+  it("leaves another chat's draft and error state alone when a late Send fails", async () => {
+    const held = deferred<void>()
+    const backend = chatBackend({
+      initial: incident('INVESTIGATING', {}, 2),
+      session: savedSession(),
+      others: [lockWaits()],
+      failSend: async () => {
+        await held.promise
+        return apiError(504, 'MODEL_TIMEOUT', 'The model timed out.')
+      },
+    })
+    const { router } = await renderApp(chatPath, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    await turnStreamingOff(area)
+    await userEvent.type(within(area).getByLabelText('Message'), 'What next?')
+    await userEvent.click(within(area).getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(backend.sends).toHaveLength(1))
+
+    await act(async () => router.navigate(`${chatPath}?sessionId=${NEW_SESSION}`))
+    expect(await within(area).findByRole('heading', { name: 'Lock waits' })).toBeInTheDocument()
+    await userEvent.type(within(area).getByLabelText('Message'), 'Draft for Lock waits')
+    const reads = backend.calls('GET', `${sessionsPath}/${NEW_SESSION}`).length
+
+    await act(async () => held.resolve())
+
+    await waitFor(() => expect(backend.calls('GET', `${sessionsPath}/${NEW_SESSION}`).length).toBeGreaterThan(reads))
+    await act(async () => {})
+    expect(within(area).getByLabelText('Message')).toHaveValue('Draft for Lock waits')
+    expect(within(area).queryByRole('alert')).not.toBeInTheDocument()
+    expect(backend.sends).toHaveLength(1)
+  })
+
+  it('keeps the draft for a retry when a non-streamed first Send times out after creating the default chat', async () => {
+    const backend = chatBackend({ initial: incident('OPEN'), timesOutAfterSaving: true })
+    await renderApp(chatPath, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    await turnStreamingOff(area)
+    await userEvent.selectOptions(await within(area).findByLabelText('Model'), 'local-gemma')
+    await userEvent.type(within(area).getByLabelText('Message'), 'Why slow?')
+    await userEvent.click(within(area).getByRole('button', { name: 'Send and Start Investigation' }))
+
+    expect(await within(workspace()).findByText(/No reply: the model failed/)).toBeInTheDocument()
+    expect(within(workspace()).getByRole('alert')).toHaveTextContent('The model did not answer in time.')
+    expect(within(workspace()).getByLabelText('Message')).toHaveValue('Why slow?')
+    await waitFor(() => expect(within(workspace()).getByRole('button', { name: 'Send' })).toBeEnabled())
+    expect(backend.sends).toHaveLength(1)
+
+    await userEvent.click(within(workspace()).getByRole('button', { name: 'Send' }))
+
+    expect(await within(workspace()).findByText('Answer to: Why slow?')).toBeInTheDocument()
+    expect(backend.sends.map((send) => send.body)).toEqual([
+      { modelId: 'local-gemma', prompt: 'Why slow?', incidentVersion: 1 },
+      { prompt: 'Why slow?', version: 1 },
+    ])
   })
 })

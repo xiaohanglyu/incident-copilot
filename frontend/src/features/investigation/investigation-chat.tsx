@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Info, LoaderCircle, Send, Square } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { toRequestError, type RequestError } from '@/api/request-error'
 import { FormField } from '@/components/form-field'
@@ -66,50 +66,129 @@ function noConversationText(incident: Incident) {
   return 'No conversation was recorded for this incident.'
 }
 
+/** The chat shown while the link names none: the default chat, saved or not yet. */
+const DEFAULT_CHAT = 'default'
+
 /**
  * A streamed reply on its way: the prompt that was sent, the text so far, and the last
  * saved sequence before the Send, so the turn's saved pair stays hidden while it is shown live.
  */
 type LiveReply = { prompt: string; modelId: string; text: string; after: number }
 
+/** A Send on its way in one chat: Stop aborts it, and a streamed reply is shown live. */
+type ActiveReply = { controller: AbortController; live: LiveReply | null }
+
 /**
- * The draft, the last failed Send and the reply on its way. They are kept here so they
- * survive the first Send creating the session, and so leaving the conversation stops the
- * reply: what arrives for a conversation no longer shown is dropped.
+ * One Send, bound to the chat and the visit it started in. It changes that chat's reply,
+ * and the draft only while the same visit is shown: a late outcome never reaches another chat.
+ */
+type SendScope = {
+  signal: AbortSignal
+  showLive: (live: LiveReply) => void
+  addText: (text: string) => void
+  clearPrompt: () => void
+  fail: (failure: RequestError) => void
+  /** The Send is settled and the conversation reloaded: the chat is free again. */
+  end: () => void
+}
+
+/**
+ * The draft, the last failed Send and the reply on its way in the chat shown. They are
+ * kept here so they survive the first Send creating the default chat, and so leaving the
+ * conversation stops the reply.
  */
 type Draft = {
   prompt: string
   setPrompt: (prompt: string) => void
   failure: RequestError | null
-  setFailure: (failure: RequestError | null) => void
   isStreaming: boolean
   setStreaming: (isStreaming: boolean) => void
-  live: LiveReply | null
-  setLive: Dispatch<SetStateAction<LiveReply | null>>
-  /** Aborts the Send in flight, if any. */
-  controller: { current: AbortController | null }
+  /** The reply on its way in the chat shown, if any. */
+  reply: ActiveReply | null
+  /** Starts a Send in the chat shown. */
+  begin: () => SendScope
 }
+
+/** The draft of one visit to a chat. Every visit starts empty. */
+type Composition = { chatKey: string; visit: number; prompt: string; failure: RequestError | null }
 
 function Conversation({ incident }: { incident: Incident }) {
   const session = useSession()
   const user = useCurrentUser()
-  const [prompt, setPrompt] = useState('')
-  const [failure, setFailure] = useState<RequestError | null>(null)
-  const [isStreaming, setStreaming] = useState(true)
-  const [live, setLive] = useState<LiveReply | null>(null)
-  const controller = useRef<AbortController | null>(null)
-  const draft: Draft = { prompt, setPrompt, failure, setFailure, isStreaming, setStreaming, live, setLive, controller }
 
-  useEffect(() => () => controller.current?.abort(), [])
+  // ?sessionId= links to one chat; without it, the default chat opens.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const selectedId = searchParams.get('sessionId')
+  const chatKey = selectedId ?? DEFAULT_CHAT
+
+  const [composition, setComposition] = useState<Composition>({ chatKey, visit: 0, prompt: '', failure: null })
+  const [replies, setReplies] = useState<ReadonlyMap<string, ActiveReply>>(new Map())
+  const [isStreaming, setStreaming] = useState(true)
+  const controllers = useRef(new Set<AbortController>())
+
+  // Opening another chat leaves the draft behind at once, even while that chat loads.
+  // The first Send creating the default chat stays in the same visit.
+  if (composition.chatKey !== chatKey) {
+    setComposition({ chatKey, visit: composition.visit + 1, prompt: '', failure: null })
+  }
+
+  useEffect(() => {
+    const active = controllers.current
+    return () => active.forEach((controller) => controller.abort())
+  }, [])
+
+  function begin(): SendScope {
+    const { chatKey: key, visit } = composition
+    const controller = new AbortController()
+    const inVisit = (change: (current: Composition) => Composition) =>
+      setComposition((current) => (current.visit === visit ? change(current) : current))
+    const inReply = (change: (reply: ActiveReply) => ActiveReply | null) =>
+      setReplies((current) => {
+        const reply = current.get(key)
+        if (reply?.controller !== controller) return current
+        const next = new Map(current)
+        const changed = change(reply)
+        if (changed) next.set(key, changed)
+        else next.delete(key)
+        return next
+      })
+
+    controllers.current.add(controller)
+    setReplies((current) => new Map(current).set(key, { controller, live: null }))
+    inVisit((current) => ({ ...current, failure: null }))
+
+    return {
+      signal: controller.signal,
+      showLive: (live) => inReply((reply) => ({ ...reply, live })),
+      addText: (text) => {
+        // Text arriving after Stop is dropped.
+        if (controller.signal.aborted) return
+        inReply((reply) => ({ ...reply, live: reply.live && { ...reply.live, text: reply.live.text + text } }))
+      },
+      clearPrompt: () => inVisit((current) => ({ ...current, prompt: '' })),
+      fail: (failure) => inVisit((current) => ({ ...current, failure })),
+      end: () => {
+        controllers.current.delete(controller)
+        inReply(() => null)
+      },
+    }
+  }
+
+  const reply = replies.get(chatKey) ?? null
+  const draft: Draft = {
+    prompt: composition.prompt,
+    setPrompt: (prompt) => setComposition((current) => ({ ...current, prompt })),
+    failure: composition.failure,
+    isStreaming,
+    setStreaming,
+    reply,
+    begin,
+  }
 
   const defaultSession = useQuery({
     queryKey: investigationKeys.session(user.id, incident.projectId, incident.id),
     queryFn: ({ signal }) => fetchDefaultSession(session, incident.projectId, incident.id, signal),
   })
-
-  // ?sessionId= links to one chat; without it, the default chat opens.
-  const [searchParams, setSearchParams] = useSearchParams()
-  const selectedId = searchParams.get('sessionId')
   const canCreate = incident.actions.canSendInvestigationMessage && incident.status === 'INVESTIGATING'
   const sessions = useQuery({
     queryKey: investigationKeys.sessions(user.id, incident.projectId, incident.id),
@@ -122,16 +201,6 @@ function Conversation({ incident }: { incident: Incident }) {
   })
   const current = selectedId === null ? defaultSession : selected
   const shownId = current.data?.id ?? null
-
-  // Moving to another saved chat leaves the draft behind; the first Send creating the default does not.
-  const previousId = useRef(shownId)
-  useEffect(() => {
-    if (previousId.current !== null && shownId !== null && previousId.current !== shownId) {
-      setPrompt('')
-      setFailure(null)
-    }
-    previousId.current = shownId
-  }, [shownId])
 
   function select(sessionId: string | null) {
     setSearchParams((params) => {
@@ -149,7 +218,7 @@ function Conversation({ incident }: { incident: Incident }) {
       selectedId={shownId}
       onSelect={select}
       canCreate={canCreate}
-      isBusy={live !== null}
+      isBusy={reply !== null}
     />
   )
 
@@ -212,7 +281,7 @@ function FirstMessageForm({ incident, draft }: { incident: Incident; draft: Draf
       ? streamFirstMessage(session, incident.projectId, incident.id, message, signal, onText)
       : sendFirstMessage(session, incident.projectId, incident.id, message, signal)
   })
-  const isPending = send.isPending || draft.live !== null
+  const isPending = draft.reply !== null
   const isOpen = incident.status === 'OPEN'
 
   if (models.status === 'pending') return <LoadingState label="Loading models…" />
@@ -233,7 +302,7 @@ function FirstMessageForm({ incident, draft }: { incident: Incident; draft: Draf
   function submit(event: FormEvent) {
     event.preventDefault()
     if (!canSend) return
-    send.mutate(0, {
+    send.mutate({ after: 0, scope: draft.begin() }, {
       onError: (error) => {
         if (MODEL_ERRORS.has(toRequestError(error).apiError?.code ?? '')) {
           void queryClient.invalidateQueries({ queryKey: chatKeys.models(user.id, incident.projectId) })
@@ -269,9 +338,9 @@ function FirstMessageForm({ incident, draft }: { incident: Incident; draft: Draf
           </FormField>
         </div>
       )}
-      {draft.live && (
+      {draft.reply?.live && (
         <ol aria-label="Conversation" className="flex min-w-0 flex-col gap-2">
-          <LiveTurn live={draft.live} />
+          <LiveTurn live={draft.reply.live} />
         </ol>
       )}
       <Composer
@@ -306,9 +375,9 @@ function SavedConversation({
   })
   const pending = messages.messages.find((message) => message.status === 'PENDING')
   // While a reply is shown live, its saved pair stays hidden, even once the reload has it complete.
-  const { live } = draft
+  const live = draft.reply?.live ?? null
   const shown = live ? messages.messages.filter((message) => message.sequence <= live.after) : messages.messages
-  const isPending = send.isPending || draft.live !== null || pending !== undefined
+  const isPending = draft.reply !== null || pending !== undefined
   const isActive = incident.status === 'INVESTIGATING'
   const canWrite = incident.actions.canSendInvestigationMessage && isActive && investigationSession.modelAvailable
   const canSend = canWrite && prompt.trim() !== '' && !isPending
@@ -316,7 +385,7 @@ function SavedConversation({
   function submit(event: FormEvent) {
     event.preventDefault()
     if (!canSend) return
-    send.mutate(messages.messages.at(-1)?.sequence ?? 0)
+    send.mutate({ after: messages.messages.at(-1)?.sequence ?? 0, scope: draft.begin() })
   }
 
   const creator = investigationSession.createdBy.id === user.id ? 'You' : userLabel(investigationSession.createdBy)
@@ -366,7 +435,7 @@ function SavedConversation({
             {shown.map((message) => (
               <MessageItem key={message.id} message={message} author={creator} />
             ))}
-            {draft.live && <LiveTurn live={draft.live} />}
+            {live && <LiveTurn live={live} />}
           </ol>
         </div>
       )}
@@ -462,7 +531,8 @@ function Composer({
   submitLabel: string
 }) {
   const streamingId = useId()
-  const { failure, live } = draft
+  const { failure, reply } = draft
+  const live = reply?.live ?? null
   return (
     <>
       <FormField label="Message">
@@ -495,7 +565,7 @@ function Composer({
             </span>
           )}
           {live && (
-            <Button type="button" variant="outline" onClick={() => draft.controller.current?.abort()}>
+            <Button type="button" variant="outline" onClick={() => reply?.controller.abort()}>
               <Square aria-hidden="true" />
               Stop
             </Button>
@@ -520,10 +590,14 @@ function failureMessage(failure: RequestError) {
   return failure.message
 }
 
+/** A Send from the chat shown: the last saved sequence before it, and the chat and visit it belongs to. */
+type SendRequest = { after: number; scope: SendScope }
+
 /**
  * A Send that is never retried. Whatever happens, the incident and its conversation are
  * reloaded before another Send is offered, so a conflict, a lost response or a Stop shows
- * what was actually saved. A streamed reply is shown live until that reload is done.
+ * what was actually saved. The chat stays busy, and a streamed reply is shown live, until
+ * that reload is done, even if the investigator has moved to another chat meanwhile.
  */
 function useSendMessage(
   incident: Incident,
@@ -542,35 +616,24 @@ function useSendMessage(
     ])
 
   return useMutation({
-    mutationFn: async (after: number) => {
-      const controller = new AbortController()
-      draft.controller.current = controller
-      if (draft.isStreaming) draft.setLive({ prompt: draft.prompt, modelId, text: '', after })
-
-      try {
-        await send(controller.signal, (text) => {
-          // A reply for a conversation no longer shown is dropped.
-          if (!controller.signal.aborted) draft.setLive((live) => live && { ...live, text: live.text + text })
-        })
-      } finally {
-        if (draft.controller.current === controller) draft.controller.current = null
-      }
+    mutationFn: async ({ after, scope }: SendRequest) => {
+      if (draft.isStreaming) scope.showLive({ prompt: draft.prompt, modelId, text: '', after })
+      await send(scope.signal, scope.addText)
     },
     retry: false,
-    onMutate: () => draft.setFailure(null),
-    onSuccess: async () => {
-      draft.setPrompt('')
+    onSuccess: async (_message, { scope }) => {
+      scope.clearPrompt()
       await refresh()
-      draft.setLive(null)
+      scope.end()
     },
-    onError: async (error) => {
+    onError: async (error, { scope }) => {
       const failure = toRequestError(error)
       // Stop is not a failure: the saved conversation shows where the reply stopped.
-      if (failure.kind === 'cancelled') draft.setPrompt('')
-      else draft.setFailure(failure)
+      if (failure.kind === 'cancelled') scope.clearPrompt()
+      else scope.fail(failure)
       if (failure.kind === 'forbidden' || failure.apiError?.code === 'REPLY_INTERRUPTED') void refreshGrants()
       await refresh()
-      draft.setLive(null)
+      scope.end()
     },
   })
 }

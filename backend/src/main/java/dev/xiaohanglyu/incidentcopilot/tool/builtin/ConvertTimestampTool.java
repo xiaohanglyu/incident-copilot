@@ -1,45 +1,50 @@
 package dev.xiaohanglyu.incidentcopilot.tool.builtin;
 
-import java.util.List;
+import java.time.Instant;
 
-import dev.xiaohanglyu.incidentcopilot.access.domain.Permission;
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import dev.xiaohanglyu.incidentcopilot.tool.domain.CopilotTool;
 import dev.xiaohanglyu.incidentcopilot.tool.domain.CopilotToolDefinition;
-import dev.xiaohanglyu.incidentcopilot.tool.domain.RiskLevel;
-import dev.xiaohanglyu.incidentcopilot.tool.domain.ToolPermission;
-import dev.xiaohanglyu.incidentcopilot.tool.domain.ToolPermissionTarget;
+import dev.xiaohanglyu.incidentcopilot.tool.domain.ToolChecks;
+import dev.xiaohanglyu.incidentcopilot.tool.domain.ToolContext;
+import dev.xiaohanglyu.incidentcopilot.tool.domain.ToolTimestamp;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import org.springframework.stereotype.Component;
 
 /** Converts between Unix seconds and ISO 8601 timestamps. */
 @Component
-class ConvertTimestampTool implements CopilotTool {
+class ConvertTimestampTool implements CopilotTool<ConvertTimestampTool.Input, ConvertTimestampTool.Timestamp> {
+
+    record Input(
+            @JsonPropertyDescription("Unix seconds, such as 1767225600, or ISO 8601 with an offset, "
+                    + "such as 2026-01-01T00:00:00Z.")
+            @NotNull ToolTimestamp timestamp,
+            @JsonPropertyDescription(ToolTime.DESCRIPTION)
+            @Size(max = ToolTime.MAX_LENGTH)
+            @Pattern(groups = ToolChecks.Syntax.class, regexp = ToolTime.PATTERN) String timeZone) {}
 
     private static final CopilotToolDefinition DEFINITION = CopilotToolDefinition.builtIn("convert_timestamp",
             "Converts a timestamp given as integer Unix seconds or as ISO 8601 with an offset. Returns the same "
                     + "instant in Unix seconds and in ISO 8601 with the offset of the given IANA time zone, or UTC.",
-            RiskLevel.READ_ONLY, """
-                {
-                  "type": "object",
-                  "properties": {
-                    "timestamp": {
-                      "type": ["integer", "string"],
-                      "description": "Unix seconds, such as 1767225600, or ISO 8601 with an offset, such as 2026-01-01T00:00:00Z.",
-                      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]{1,9})?)?(Z|[+-][0-9]{2}:[0-9]{2})$"
-                    },
-                    "timeZone": {
-                      "type": "string",
-                      "description": "An IANA time zone name, such as Europe/Berlin. Defaults to UTC.",
-                      "pattern": "^[A-Za-z][A-Za-z0-9_+\\\\-]*(/[A-Za-z0-9_+\\\\-]+)*$",
-                      "maxLength": 64
-                    }
-                  },
-                  "required": ["timestamp"],
-                  "additionalProperties": false
-                }""",
-            List.of(new ToolPermission(Permission.CONTINUE_INVESTIGATION, ToolPermissionTarget.CURRENT_INCIDENT)));
+            CopilotToolDefinition.GENERAL);
+
+    record Timestamp(long unixSeconds, String iso8601) {}
+
+    @Override
+    public Class<Input> inputType() {
+        return Input.class;
+    }
 
     @Override
     public CopilotToolDefinition definition() {
         return DEFINITION;
+    }
+
+    @Override
+    public ConvertTimestampTool.Timestamp execute(ToolContext context, Input input) {
+        Instant instant = input.timestamp().instant();
+        return new Timestamp(instant.getEpochSecond(), ToolTime.format(instant, input.timeZone()));
     }
 }
