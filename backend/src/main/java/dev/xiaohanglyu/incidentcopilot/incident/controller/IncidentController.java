@@ -9,6 +9,7 @@ import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentEventView;
 import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentFilter;
+import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentInput;
 import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentSummary;
 import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentView;
 import dev.xiaohanglyu.incidentcopilot.incident.service.IncidentManagement;
@@ -29,6 +30,9 @@ import tools.jackson.databind.JsonNode;
 /**
  * Incidents within one project. {@link IncidentManagement} checks the actor's grants on
  * every call, because what a user may do depends on the incident as well as the project.
+ *
+ * <p>Request bodies are parsed here, before the service runs, so malformed input is a 400
+ * before any project or incident lookup.
  */
 @RestController
 @RequestMapping("/api/v1/projects/{projectId}/incidents")
@@ -44,7 +48,7 @@ class IncidentController {
     @PostMapping
     ResponseEntity<IncidentView> createIncident(@AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID projectId, @RequestBody JsonNode body) {
-        IncidentView incident = incidentManagement.create(actor.userId(), projectId, body);
+        IncidentView incident = incidentManagement.create(actor.userId(), projectId, IncidentInput.newIncident(body));
         return ResponseEntity.created(ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{incidentId}").buildAndExpand(incident.id()).toUri()).body(incident);
     }
@@ -66,13 +70,15 @@ class IncidentController {
     @PatchMapping("/{incidentId}")
     IncidentView updateIncident(@AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID projectId,
             @PathVariable UUID incidentId, @RequestBody JsonNode body) {
-        return incidentManagement.updateDetails(actor.userId(), projectId, incidentId, body);
+        return incidentManagement.updateDetails(actor.userId(), projectId, incidentId,
+                IncidentInput.detailsChange(body));
     }
 
     @PatchMapping("/{incidentId}/status")
     IncidentView changeStatus(@AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID projectId,
             @PathVariable UUID incidentId, @RequestBody JsonNode body) {
-        return incidentManagement.changeStatus(actor.userId(), projectId, incidentId, body);
+        return incidentManagement.changeStatus(actor.userId(), projectId, incidentId,
+                IncidentInput.statusChange(body));
     }
 
     @GetMapping("/{incidentId}/timeline")

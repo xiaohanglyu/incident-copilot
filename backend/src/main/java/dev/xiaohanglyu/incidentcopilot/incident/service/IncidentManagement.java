@@ -14,7 +14,6 @@ import dev.xiaohanglyu.incidentcopilot.incident.domain.IncidentTransition;
 import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentActions;
 import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentEventView;
 import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentFilter;
-import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentInput;
 import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentInput.DetailsChange;
 import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentInput.StatusChange;
 import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentSummary;
@@ -28,7 +27,6 @@ import dev.xiaohanglyu.incidentcopilot.incident.service.IncidentAccess.Visibilit
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.JsonNode;
 
 /**
  * Reports, finds, corrects, and moves incidents through their lifecycle.
@@ -62,8 +60,7 @@ public class IncidentManagement {
 
     /** Reports an OPEN incident, with the actor as its creator and investigator. */
     @Transactional
-    public IncidentView create(UUID actorId, UUID projectId, JsonNode body) {
-        IncidentDetails details = IncidentInput.newIncident(body);
+    public IncidentView create(UUID actorId, UUID projectId, IncidentDetails details) {
         ProjectAccess access = incidentAccess.load(actorId, projectId);
         incidentAccess.requireCreatable(access);
 
@@ -99,8 +96,7 @@ public class IncidentManagement {
 
     /** Corrects reported details, leaving identity, assignment, and status as they are. */
     @Transactional
-    public IncidentView updateDetails(UUID actorId, UUID projectId, UUID incidentId, JsonNode body) {
-        DetailsChange change = IncidentInput.detailsChange(body);
+    public IncidentView updateDetails(UUID actorId, UUID projectId, UUID incidentId, DetailsChange change) {
         ProjectAccess access = readableProject(actorId, projectId);
         IncidentRecord incident = find(projectId, incidentId);
         incidentAccess.requireManageable(access, incident);
@@ -122,8 +118,7 @@ public class IncidentManagement {
 
     /** Takes one lifecycle transition. Nothing else ever changes the status. */
     @Transactional
-    public IncidentView changeStatus(UUID actorId, UUID projectId, UUID incidentId, JsonNode body) {
-        StatusChange change = IncidentInput.statusChange(body);
+    public IncidentView changeStatus(UUID actorId, UUID projectId, UUID incidentId, StatusChange change) {
         ProjectAccess access = readableProject(actorId, projectId);
         IncidentRecord incident = find(projectId, incidentId);
         incidentAccess.requireManageable(access, incident);

@@ -7,6 +7,8 @@ import dev.xiaohanglyu.incidentcopilot.common.exception.ApiException;
 import dev.xiaohanglyu.incidentcopilot.incident.domain.IncidentDetails;
 import dev.xiaohanglyu.incidentcopilot.incident.domain.IncidentStatus;
 import dev.xiaohanglyu.incidentcopilot.incident.domain.Severity;
+import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentInput.DetailsChange;
+import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentInput.FieldChange;
 import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentInput.StatusChange;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -109,6 +111,43 @@ class IncidentInputTest {
     }
 
     @Test
+    void recordsWhichDetailsWereSuppliedApartFromTheirValues() {
+        DetailsChange change = IncidentInput.detailsChange(json("{\"version\":3,\"title\":\" New \",\"symptoms\":null}"));
+
+        assertThat(change.title()).isEqualTo(FieldChange.supplied("New"));
+        assertThat(change.symptoms()).isEqualTo(FieldChange.supplied(null));
+        assertThat(change.description()).isEqualTo(FieldChange.omitted());
+        assertThat(change.occurredAt().isSupplied()).isFalse();
+    }
+
+    @Test
+    void clearsOptionalDetailsSetToNullOrBlank() {
+        IncidentDetails updated = IncidentInput.detailsChange(json("""
+                {"version":3,"symptoms":"  ","additionalContext":null,"occurredAt":null,"affectedServices":null}
+                """)).applyTo(CURRENT);
+
+        assertThat(updated).isEqualTo(new IncidentDetails("Checkout errors", "Payments fail", Severity.SEV2,
+                List.of(), null, null, null));
+    }
+
+    @Test
+    void trimsAndDeduplicatesEditedServicesInFirstSeenOrder() {
+        IncidentDetails updated = IncidentInput
+                .detailsChange(json("{\"version\":3,\"affectedServices\":[\" payments \",\"checkout\",\"payments\"]}"))
+                .applyTo(CURRENT);
+
+        assertThat(updated.affectedServices()).containsExactly("payments", "checkout");
+    }
+
+    @Test
+    void usesTheCurrentValueOnlyWhenAFieldIsOmitted() {
+        FieldChange<String> omitted = FieldChange.omitted();
+
+        assertThat(omitted.applyTo("current")).isEqualTo("current");
+        assertThat(FieldChange.supplied((String) null).applyTo("current")).isNull();
+    }
+
+    @Test
     void readsTheExpectedVersionOfADetailChange() {
         assertThat(IncidentInput.detailsChange(json("{\"version\":7,\"title\":\"New\"}")).expectedVersion())
                 .isEqualTo(7);
@@ -126,7 +165,12 @@ class IncidentInputTest {
             "{\"version\":3,\"severity\":null}",
             "{\"version\":3,\"status\":\"RESOLVED\"}",
             "{\"version\":3,\"investigatorId\":\"00000000-0000-0000-0000-000000000000\"}",
-            "{\"version\":3,\"occurredAt\":\"16/12/2026\"}" })
+            "{\"version\":3,\"occurredAt\":\"16/12/2026\"}",
+            "{\"version\":3,\"occurredAt\":42}",
+            "{\"version\":3,\"unknown\":\"x\"}",
+            "{\"version\":3,\"affectedServices\":\"checkout\"}",
+            "{\"version\":3,\"symptoms\":42}",
+            "{\"version\":3,\"title\":\"New\",\"description\":null}" })
     void rejectsAnInvalidDetailChange(String body) {
         assertInvalid(() -> IncidentInput.detailsChange(json(body)));
     }
