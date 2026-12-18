@@ -6,9 +6,11 @@ import java.util.UUID;
 import dev.xiaohanglyu.incidentcopilot.access.dto.RolesRequest;
 import dev.xiaohanglyu.incidentcopilot.access.dto.StatusRequest;
 import dev.xiaohanglyu.incidentcopilot.access.dto.UserDetail;
+import dev.xiaohanglyu.incidentcopilot.access.dto.UserSearch;
 import dev.xiaohanglyu.incidentcopilot.access.dto.UserSummary;
 import dev.xiaohanglyu.incidentcopilot.access.service.UserAdministration;
 import dev.xiaohanglyu.incidentcopilot.authentication.AuthenticatedUser;
+import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -36,7 +38,8 @@ class UserController {
 
     @GetMapping
     PageResponse<UserSummary> listUsers(@RequestParam Map<String, String> parameters) {
-        return userAdministration.search(parameters);
+        PageQuery page = PageQuery.from(parameters, UserSearch.FILTERS);
+        return userAdministration.search(UserSearch.from(parameters), page);
     }
 
     @GetMapping("/{userId}")

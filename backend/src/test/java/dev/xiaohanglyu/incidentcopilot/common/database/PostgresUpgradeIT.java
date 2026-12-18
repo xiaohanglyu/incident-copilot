@@ -20,6 +20,7 @@ import dev.xiaohanglyu.incidentcopilot.access.dto.ProjectView;
 import dev.xiaohanglyu.incidentcopilot.access.repository.UserRepository;
 import dev.xiaohanglyu.incidentcopilot.access.security.AccessGuard;
 import dev.xiaohanglyu.incidentcopilot.access.service.ProjectAdministration;
+import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.support.PostgresImages;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
@@ -330,7 +331,7 @@ class PostgresUpgradeIT {
     }
 
     private List<UUID> projectIds(UUID actorId) {
-        return projectAdministration.list(actorId, Map.of("size", "100")).content().stream()
+        return projectAdministration.list(actorId, new PageQuery(0, 100)).content().stream()
                 .map(ProjectView::id).toList();
     }
 

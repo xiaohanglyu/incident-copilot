@@ -12,7 +12,7 @@ import dev.xiaohanglyu.incidentcopilot.common.exception.ApiException;
  */
 public record PageQuery(int page, int size) {
 
-    static final int DEFAULT_SIZE = 10;
+    public static final int DEFAULT_SIZE = 10;
     static final int MAX_SIZE = 100;
 
     public PageQuery {

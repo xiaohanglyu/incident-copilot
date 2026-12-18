@@ -4,11 +4,9 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import dev.xiaohanglyu.incidentcopilot.common.exception.ApiException;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import dev.xiaohanglyu.incidentcopilot.model.config.ModelProperties;
@@ -27,8 +25,6 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class ModelRegistry {
-
-    private static final String PROVIDER_FILTER = "providerId";
 
     private final List<ModelProvider> providers;
     private final List<ModelDefinition> models;
@@ -54,9 +50,8 @@ public class ModelRegistry {
     }
 
     /** All providers, enabled or not, by ID. */
-    public PageResponse<ProviderView> listProviders(Map<String, String> parameters) {
-        PageQuery query = PageQuery.from(parameters, Set.of());
-        return PageResponse.slice(providers.stream().map(ProviderView::from).toList(), query);
+    public PageResponse<ProviderView> listProviders(PageQuery page) {
+        return PageResponse.slice(providers.stream().map(ProviderView::from).toList(), page);
     }
 
     public ProviderView getProvider(String providerId) {
@@ -68,19 +63,13 @@ public class ModelRegistry {
         return models.stream().filter(model -> model.provider().id().equals(providerId)).toList();
     }
 
-    /** All models, enabled or not, by ID; only one provider's with {@code providerId}. */
-    public PageResponse<ModelView> listModels(Map<String, String> parameters) {
-        PageQuery query = PageQuery.from(parameters, Set.of(PROVIDER_FILTER));
-        String providerId = parameters.get(PROVIDER_FILTER);
-        if (providerId != null && providerId.isBlank()) {
-            throw ApiException.invalidRequest("providerId must not be blank.");
-        }
-
+    /** All models, enabled or not, by ID; only one provider's when {@code providerId} is not null. */
+    public PageResponse<ModelView> listModels(String providerId, PageQuery page) {
         List<ModelView> matching = models.stream()
                 .filter(model -> providerId == null || model.provider().id().equals(providerId))
                 .map(ModelView::from)
                 .toList();
-        return PageResponse.slice(matching, query);
+        return PageResponse.slice(matching, page);
     }
 
     public ModelView getModel(String modelId) {

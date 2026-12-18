@@ -1,10 +1,10 @@
 package dev.xiaohanglyu.incidentcopilot.model.service;
 
 import java.util.List;
-import java.util.Map;
 import java.util.stream.IntStream;
 
 import dev.xiaohanglyu.incidentcopilot.common.exception.ApiException;
+import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import dev.xiaohanglyu.incidentcopilot.model.config.ModelProperties;
 import dev.xiaohanglyu.incidentcopilot.model.config.ModelProperties.Model;
@@ -34,7 +34,7 @@ class ModelRegistryTest {
 
     @Test
     void listsEveryProviderSortedById() {
-        PageResponse<ProviderView> page = registry.listProviders(Map.of());
+        PageResponse<ProviderView> page = registry.listProviders(new PageQuery(0, 10));
 
         assertThat(page.content()).extracting(ProviderView::id).containsExactly("empty", "local", "missing", "off", "zeta");
         assertThat(page.totalElements()).isEqualTo(5);
@@ -55,7 +55,7 @@ class ModelRegistryTest {
 
     @Test
     void listsEveryModelSortedByIdWithItsAvailability() {
-        List<ModelView> models = registry.listModels(Map.of()).content();
+        List<ModelView> models = registry.listModels(null, new PageQuery(0, 10)).content();
 
         assertThat(models).extracting(ModelView::id)
                 .containsExactly("alpha-chat", "local-small", "missing-chat", "off-chat", "zeta-chat");
@@ -65,7 +65,7 @@ class ModelRegistryTest {
 
     @Test
     void filtersModelsByProviderBeforePaging() {
-        PageResponse<ModelView> page = registry.listModels(Map.of("providerId", "zeta", "size", "1", "page", "1"));
+        PageResponse<ModelView> page = registry.listModels("zeta", new PageQuery(1, 1));
 
         assertThat(page.content()).extracting(ModelView::id).containsExactly("zeta-chat");
         assertThat(page.totalElements()).isEqualTo(2);
@@ -74,8 +74,8 @@ class ModelRegistryTest {
 
     @Test
     void returnsAnEmptyPageForAProviderWithoutModelsOrAnUnknownProvider() {
-        assertThat(registry.listModels(Map.of("providerId", "empty")).content()).isEmpty();
-        assertThat(registry.listModels(Map.of("providerId", "nobody")).totalElements()).isZero();
+        assertThat(registry.listModels("empty", new PageQuery(0, 10)).content()).isEmpty();
+        assertThat(registry.listModels("nobody", new PageQuery(0, 10)).totalElements()).isZero();
     }
 
     @Test
@@ -94,20 +94,11 @@ class ModelRegistryTest {
     }
 
     @Test
-    void rejectsInvalidPagingAndUnknownFilters() {
-        assertInvalid(() -> registry.listModels(Map.of("size", "101")));
-        assertInvalid(() -> registry.listModels(Map.of("page", "-1")));
-        assertInvalid(() -> registry.listModels(Map.of("providerId", " ")));
-        assertInvalid(() -> registry.listProviders(Map.of("providerId", "zeta")));
-        assertInvalid(() -> registry.listProviders(Map.of("size", "0")));
-    }
-
-    @Test
     void returnsAnEmptyRegistryForAnEmptyConfiguration() {
         ModelRegistry empty = new ModelRegistry(new ModelProperties(null));
 
-        assertThat(empty.listProviders(Map.of()).content()).isEmpty();
-        assertThat(empty.listModels(Map.of()).totalPages()).isZero();
+        assertThat(empty.listProviders(new PageQuery(0, 10)).content()).isEmpty();
+        assertThat(empty.listModels(null, new PageQuery(0, 10)).totalPages()).isZero();
     }
 
     @Test
@@ -116,16 +107,11 @@ class ModelRegistryTest {
         ModelRegistry large = new ModelRegistry(new ModelProperties(List.of(
                 new Provider("p", "P", "OPENAI_COMPATIBLE", "https://p.example.com", null, true, many))));
 
-        PageResponse<ModelView> last = large.listModels(Map.of("size", "100", "page", "1"));
+        PageResponse<ModelView> last = large.listModels(null, new PageQuery(1, 100));
 
         assertThat(last.content()).hasSize(50);
         assertThat(last.content().getFirst().id()).isEqualTo("m-100");
-        assertThat(large.listModels(Map.of("page", "99")).content()).isEmpty();
-    }
-
-    private static void assertInvalid(Runnable request) {
-        assertThatThrownBy(request::run).isInstanceOfSatisfying(ApiException.class,
-                error -> assertThat(error.code()).isEqualTo(ApiException.INVALID_REQUEST));
+        assertThat(large.listModels(null, new PageQuery(99, 10)).content()).isEmpty();
     }
 
     private static Model model(String id, String name, boolean enabled) {

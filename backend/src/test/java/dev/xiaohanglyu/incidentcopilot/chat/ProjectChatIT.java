@@ -176,6 +176,8 @@ class ProjectChatIT {
         assertError(outsider.send(messagesPath(team.project()), body("controlled-chat", PROMPT)), 403, "FORBIDDEN");
         assertError(outsider.send(messagesPath(unknown), body("controlled-chat", PROMPT)), 403, "FORBIDDEN");
         assertError(team.admin().get(modelsPath(unknown)), 404, "PROJECT_NOT_FOUND");
+        assertError(team.admin().get(modelsPath(unknown) + "?size=500"), 404, "PROJECT_NOT_FOUND");
+        assertError(outsider.get(modelsPath(team.project()) + "?size=500"), 403, "FORBIDDEN");
         assertError(team.admin().send(messagesPath(unknown), body("controlled-chat", PROMPT)), 404,
                 "PROJECT_NOT_FOUND");
 

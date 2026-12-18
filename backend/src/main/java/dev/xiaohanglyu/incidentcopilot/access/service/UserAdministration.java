@@ -1,7 +1,6 @@
 package dev.xiaohanglyu.incidentcopilot.access.service;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -43,9 +42,8 @@ public class UserAdministration {
         this.accessGuard = accessGuard;
     }
 
-    public PageResponse<UserSummary> search(Map<String, String> parameters) {
-        PageQuery page = PageQuery.from(parameters, UserSearch.FILTERS);
-        return accountRepository.search(UserSearch.from(parameters), page);
+    public PageResponse<UserSummary> search(UserSearch search, PageQuery page) {
+        return accountRepository.search(search, page);
     }
 
     public UserDetail findDetail(UUID userId) {

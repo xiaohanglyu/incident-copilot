@@ -3,7 +3,6 @@ package dev.xiaohanglyu.incidentcopilot.access.service;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -46,13 +45,11 @@ public class AccessDiscovery {
                 .orElseThrow(() -> new InsufficientAuthenticationException("The session's user no longer exists"));
     }
 
-    public PageResponse<RoleAssignment> findRoles(UUID userId, Map<String, String> parameters) {
-        PageQuery page = PageQuery.from(parameters, Set.of());
+    public PageResponse<RoleAssignment> findRoles(UUID userId, PageQuery page) {
         return PageResponse.slice(sortedRoles(userId), page);
     }
 
-    public PageResponse<PermissionGrant> findPermissions(UUID userId, Map<String, String> parameters) {
-        PageQuery page = PageQuery.from(parameters, Set.of());
+    public PageResponse<PermissionGrant> findPermissions(UUID userId, PageQuery page) {
         Set<PermissionGrant> grants = new LinkedHashSet<>();
         for (RoleAssignment assignment : sortedRoles(userId)) {
             PermissionMatrix.permissionsOf(assignment.role()).forEach((permission, scope) ->
@@ -66,8 +63,7 @@ public class AccessDiscovery {
         return PageResponse.slice(sorted, page);
     }
 
-    public static PageResponse<RoleDefinition> findRoleDefinitions(Map<String, String> parameters) {
-        PageQuery page = PageQuery.from(parameters, Set.of());
+    public static PageResponse<RoleDefinition> findRoleDefinitions(PageQuery page) {
         List<RoleDefinition> definitions = java.util.Arrays.stream(Role.values())
                 .sorted(Comparator.comparing(Role::name))
                 .map(role -> new RoleDefinition(role, role.scope()))

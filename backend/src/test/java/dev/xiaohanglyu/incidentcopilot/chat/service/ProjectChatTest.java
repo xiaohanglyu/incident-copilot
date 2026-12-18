@@ -2,13 +2,13 @@ package dev.xiaohanglyu.incidentcopilot.chat.service;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import dev.xiaohanglyu.incidentcopilot.access.exception.AccessErrors;
 import dev.xiaohanglyu.incidentcopilot.access.service.ProjectAdministration;
 import dev.xiaohanglyu.incidentcopilot.chat.dto.ChatModelView;
 import dev.xiaohanglyu.incidentcopilot.common.exception.ApiException;
+import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.model.client.ProviderChatModels;
 import dev.xiaohanglyu.incidentcopilot.model.config.ModelInvocationProperties;
 import dev.xiaohanglyu.incidentcopilot.model.config.ModelProperties;
@@ -47,21 +47,13 @@ class ProjectChatTest {
 
     @Test
     void listsOnlyCallableModelsByIdBeforePaging() {
-        assertThat(projectChat.listModels(PROJECT, Map.of()).content()).containsExactly(
+        assertThat(projectChat.listModels(PROJECT, new PageQuery(0, 10)).content()).containsExactly(
                 new ChatModelView("primary-alpha", "primary-alpha display"),
                 new ChatModelView("primary-zeta", "primary-zeta display"));
 
-        assertThat(projectChat.listModels(PROJECT, Map.of("page", "1", "size", "1")).content())
+        assertThat(projectChat.listModels(PROJECT, new PageQuery(1, 1)).content())
                 .extracting(ChatModelView::id).containsExactly("primary-zeta");
-        assertThat(projectChat.listModels(PROJECT, Map.of("size", "1")).totalElements()).isEqualTo(2);
-    }
-
-    @Test
-    void refusesFiltersAndBadPages() {
-        for (Map<String, String> parameters : List.of(Map.of("providerId", "primary"), Map.of("size", "101"),
-                Map.of("page", "-1"))) {
-            assertCode(() -> projectChat.listModels(PROJECT, parameters), ApiException.INVALID_REQUEST);
-        }
+        assertThat(projectChat.listModels(PROJECT, new PageQuery(0, 1)).totalElements()).isEqualTo(2);
     }
 
     @Test
@@ -100,7 +92,7 @@ class ProjectChatTest {
         UUID unknown = UUID.randomUUID();
         when(projectAdministration.find(unknown)).thenThrow(AccessErrors.projectNotFound());
 
-        assertCode(() -> projectChat.listModels(unknown, Map.of("size", "500")), "PROJECT_NOT_FOUND");
+        assertCode(() -> projectChat.listModels(unknown, new PageQuery(0, 10)), "PROJECT_NOT_FOUND");
         assertCode(() -> projectChat.prepareCall(unknown, USER, JSON.readTree("{}")), "PROJECT_NOT_FOUND");
     }
 

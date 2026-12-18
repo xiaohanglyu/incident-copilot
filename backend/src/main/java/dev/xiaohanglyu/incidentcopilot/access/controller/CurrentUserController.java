@@ -1,12 +1,14 @@
 package dev.xiaohanglyu.incidentcopilot.access.controller;
 
 import java.util.Map;
+import java.util.Set;
 
 import dev.xiaohanglyu.incidentcopilot.access.dto.PermissionGrant;
 import dev.xiaohanglyu.incidentcopilot.access.dto.RoleAssignment;
 import dev.xiaohanglyu.incidentcopilot.access.dto.UserProfile;
 import dev.xiaohanglyu.incidentcopilot.access.service.AccessDiscovery;
 import dev.xiaohanglyu.incidentcopilot.authentication.AuthenticatedUser;
+import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -43,12 +45,13 @@ class CurrentUserController {
     @GetMapping("/roles")
     PageResponse<RoleAssignment> getCurrentRoles(@AuthenticationPrincipal AuthenticatedUser authenticatedUser,
             @RequestParam Map<String, String> parameters) {
-        return accessDiscovery.findRoles(authenticatedUser.userId(), parameters);
+        return accessDiscovery.findRoles(authenticatedUser.userId(), PageQuery.from(parameters, Set.of()));
     }
 
     @GetMapping("/permissions")
     PageResponse<PermissionGrant> getCurrentPermissions(
             @AuthenticationPrincipal AuthenticatedUser authenticatedUser, @RequestParam Map<String, String> parameters) {
-        return accessDiscovery.findPermissions(authenticatedUser.userId(), parameters);
+        PageQuery page = PageQuery.from(parameters, Set.of());
+        return accessDiscovery.findPermissions(authenticatedUser.userId(), page);
     }
 }

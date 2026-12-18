@@ -1,11 +1,13 @@
 package dev.xiaohanglyu.incidentcopilot.investigation.controller;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import dev.xiaohanglyu.incidentcopilot.authentication.AuthenticatedUser;
 import dev.xiaohanglyu.incidentcopilot.chat.controller.ChatEventStream;
 import dev.xiaohanglyu.incidentcopilot.common.filter.RequestId;
+import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import dev.xiaohanglyu.incidentcopilot.investigation.dto.InvestigationMessageView;
 import dev.xiaohanglyu.incidentcopilot.investigation.dto.InvestigationSessionView;
@@ -57,7 +59,8 @@ class InvestigationSessionController {
     @GetMapping
     PageResponse<InvestigationSessionView> listSessions(@AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID projectId, @PathVariable UUID incidentId, @RequestParam Map<String, String> parameters) {
-        return investigationSessions.list(actor.userId(), projectId, incidentId, parameters);
+        PageQuery page = PageQuery.from(parameters, Set.of());
+        return investigationSessions.list(actor.userId(), projectId, incidentId, page);
     }
 
     @PostMapping
@@ -105,7 +108,8 @@ class InvestigationSessionController {
     PageResponse<InvestigationMessageView> listMessages(@AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID projectId, @PathVariable UUID incidentId, @PathVariable UUID sessionId,
             @RequestParam Map<String, String> parameters) {
-        return investigationChat.listMessages(actor.userId(), projectId, incidentId, sessionId, parameters);
+        PageQuery page = PageQuery.from(parameters, Set.of());
+        return investigationChat.listMessages(actor.userId(), projectId, incidentId, sessionId, page);
     }
 
     @PostMapping(path = "/{sessionId}/messages", produces = MediaType.APPLICATION_JSON_VALUE)

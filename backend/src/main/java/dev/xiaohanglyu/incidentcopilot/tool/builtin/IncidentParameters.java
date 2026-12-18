@@ -1,7 +1,6 @@
 package dev.xiaohanglyu.incidentcopilot.tool.builtin;
 
-import java.util.HashMap;
-import java.util.Map;
+import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 
 final class IncidentParameters {
     static final String INCIDENT_ID = "The incident ID, as returned by search_incidents.";
@@ -13,14 +12,7 @@ final class IncidentParameters {
 
     private IncidentParameters() {}
 
-    static Map<String, String> page(Integer page, Integer size) {
-        Map<String, String> parameters = new HashMap<>();
-        if (page != null) {
-            parameters.put("page", page.toString());
-        }
-        if (size != null) {
-            parameters.put("size", size.toString());
-        }
-        return parameters;
+    static PageQuery page(Integer page, Integer size) {
+        return new PageQuery(page == null ? FIRST_PAGE : page, size == null ? PageQuery.DEFAULT_SIZE : size);
     }
 }

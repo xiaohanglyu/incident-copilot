@@ -279,6 +279,14 @@ class ToolCatalogIT {
     }
 
     @Test
+    void checksTheProjectCatalogQueryAfterAuthorizationButBeforeTheProjectLookup() {
+        Team team = users.team();
+
+        assertError(team.admin().get(projectTools(UUID.randomUUID()) + "?size=0"), 400, "INVALID_REQUEST");
+        assertError(team.stakeholder().get(projectTools(team.project()) + "?size=0"), 403, "FORBIDDEN");
+    }
+
+    @Test
     void showsAnEmptyProjectCatalogWhenEveryToolIsDisabled() {
         try (ConfigurableApplicationContext instance = startInstance(String.join(",", ALL_TOOLS))) {
             IncidentTestUsers onInstance = new IncidentTestUsers(portOf(instance), identityProvider, jdbcClient);

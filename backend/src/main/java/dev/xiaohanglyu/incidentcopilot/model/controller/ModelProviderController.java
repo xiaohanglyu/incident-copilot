@@ -1,7 +1,9 @@
 package dev.xiaohanglyu.incidentcopilot.model.controller;
 
 import java.util.Map;
+import java.util.Set;
 
+import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import dev.xiaohanglyu.incidentcopilot.model.dto.ConnectionTestResult;
 import dev.xiaohanglyu.incidentcopilot.model.dto.ProviderView;
@@ -36,7 +38,7 @@ class ModelProviderController {
 
     @GetMapping
     PageResponse<ProviderView> listProviders(@RequestParam Map<String, String> parameters) {
-        return modelRegistry.listProviders(parameters);
+        return modelRegistry.listProviders(PageQuery.from(parameters, Set.of()));
     }
 
     @GetMapping("/{providerId}")

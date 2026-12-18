@@ -1,11 +1,14 @@
 package dev.xiaohanglyu.incidentcopilot.tool.builtin;
 
+import java.util.Map;
 import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
+import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import dev.xiaohanglyu.incidentcopilot.incident.domain.IncidentStatus;
 import dev.xiaohanglyu.incidentcopilot.incident.domain.Severity;
+import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentFilter;
 import dev.xiaohanglyu.incidentcopilot.incident.service.IncidentManagement;
 import dev.xiaohanglyu.incidentcopilot.tool.domain.CopilotTool;
 import dev.xiaohanglyu.incidentcopilot.tool.domain.CopilotToolDefinition;
@@ -55,9 +58,9 @@ class SearchIncidentsTool implements CopilotTool<SearchIncidentsTool.Input, Page
 
     @Override
     public PageResponse<SearchIncidentsTool.Match> execute(ToolContext context, Input input) {
-        var parameters = IncidentParameters.page(input.page(), input.size());
-        parameters.put("query", input.query());
-        var page = incidents.list(context.actorId(), context.projectId(), parameters);
+        PageQuery pageQuery = IncidentParameters.page(input.page(), input.size());
+        IncidentFilter filter = IncidentFilter.from(Map.of("query", input.query()));
+        var page = incidents.list(context.actorId(), context.projectId(), filter, pageQuery);
 
         var matches = page.content().stream().map(incident -> new Match(incident.id(), incident.incidentNumber(),
                 incident.title(), incident.severity(), incident.status())).toList();

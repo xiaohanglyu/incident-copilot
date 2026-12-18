@@ -1,6 +1,7 @@
 package dev.xiaohanglyu.incidentcopilot.access.controller;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import dev.xiaohanglyu.incidentcopilot.access.dto.AddMemberRequest;
@@ -11,6 +12,7 @@ import dev.xiaohanglyu.incidentcopilot.access.dto.RolesRequest;
 import dev.xiaohanglyu.incidentcopilot.access.dto.StatusRequest;
 import dev.xiaohanglyu.incidentcopilot.access.service.ProjectAdministration;
 import dev.xiaohanglyu.incidentcopilot.authentication.AuthenticatedUser;
+import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -53,7 +55,7 @@ class ProjectController {
     @PreAuthorize("isAuthenticated()")
     PageResponse<ProjectView> listProjects(@AuthenticationPrincipal AuthenticatedUser actor,
             @RequestParam Map<String, String> parameters) {
-        return projectAdministration.list(actor.userId(), parameters);
+        return projectAdministration.list(actor.userId(), PageQuery.from(parameters, Set.of()));
     }
 
     @GetMapping("/{projectId}")
@@ -80,7 +82,7 @@ class ProjectController {
     @GetMapping("/{projectId}/members")
     @PreAuthorize("@accessGuard.hasProjectPermission(authentication, #projectId, 'MANAGE_PROJECT_MEMBERS')")
     PageResponse<MemberView> listMembers(@PathVariable UUID projectId, @RequestParam Map<String, String> parameters) {
-        return projectAdministration.listMembers(projectId, parameters);
+        return projectAdministration.listMembers(projectId, PageQuery.from(parameters, Set.of()));
     }
 
     @PostMapping("/{projectId}/members")

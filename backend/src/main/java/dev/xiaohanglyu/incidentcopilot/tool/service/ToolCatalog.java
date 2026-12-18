@@ -1,7 +1,5 @@
 package dev.xiaohanglyu.incidentcopilot.tool.service;
 
-import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 import dev.xiaohanglyu.incidentcopilot.access.service.ProjectAdministration;
@@ -25,20 +23,18 @@ public class ToolCatalog {
     }
 
     /** All registered tools, available or not, by name. */
-    public PageResponse<ToolView> listTools(Map<String, String> parameters) {
-        PageQuery query = PageQuery.from(parameters, Set.of());
+    public PageResponse<ToolView> listTools(PageQuery page) {
         return PageResponse.slice(registry.registrations().stream()
-                .map(entry -> ToolView.from(entry.definition(), entry.schema())).toList(), query);
+                .map(entry -> ToolView.from(entry.definition(), entry.schema())).toList(), page);
     }
 
     /** The tools available to the project, by name. An unknown project is a 404. */
-    public PageResponse<ToolView> listProjectTools(UUID projectId, Map<String, String> parameters) {
-        PageQuery query = PageQuery.from(parameters, Set.of());
+    public PageResponse<ToolView> listProjectTools(UUID projectId, PageQuery page) {
         projectAdministration.find(projectId);
 
         log.debug("Listing project tools: projectId={}", projectId);
         return PageResponse.slice(registry.registrations().stream()
                 .filter(entry -> entry.definition().available())
-                .map(entry -> ToolView.from(entry.definition(), entry.schema())).toList(), query);
+                .map(entry -> ToolView.from(entry.definition(), entry.schema())).toList(), page);
     }
 }

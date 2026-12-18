@@ -1,7 +1,9 @@
 package dev.xiaohanglyu.incidentcopilot.tool.controller;
 
 import java.util.Map;
+import java.util.Set;
 
+import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import dev.xiaohanglyu.incidentcopilot.tool.dto.ToolView;
 import dev.xiaohanglyu.incidentcopilot.tool.service.ToolCatalog;
@@ -25,6 +27,6 @@ class ToolController {
 
     @GetMapping
     PageResponse<ToolView> listTools(@RequestParam Map<String, String> parameters) {
-        return toolCatalog.listTools(parameters);
+        return toolCatalog.listTools(PageQuery.from(parameters, Set.of()));
     }
 }

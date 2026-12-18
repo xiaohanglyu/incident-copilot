@@ -1,7 +1,5 @@
 package dev.xiaohanglyu.incidentcopilot.investigation.service;
 
-import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
@@ -63,8 +61,7 @@ public class InvestigationSessions {
 
     /** A page of the incident's sessions, newest first. */
     public PageResponse<InvestigationSessionView> list(UUID actorId, UUID projectId, UUID incidentId,
-            Map<String, String> parameters) {
-        PageQuery page = PageQuery.from(parameters, Set.of());
+            PageQuery page) {
         investigationChat.readableIncident(actorId, projectId, incidentId);
 
         PageResponse<InvestigationSession> sessions = sessionRepository.listPage(incidentId, page);

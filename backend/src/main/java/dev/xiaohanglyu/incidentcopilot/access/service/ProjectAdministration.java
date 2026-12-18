@@ -2,7 +2,6 @@ package dev.xiaohanglyu.incidentcopilot.access.service;
 
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -88,8 +87,7 @@ public class ProjectAdministration {
     }
 
     /** Admins see every project; anyone else sees the active projects they hold a role in. */
-    public PageResponse<ProjectView> list(UUID actorId, Map<String, String> parameters) {
-        PageQuery page = PageQuery.from(parameters, Set.of());
+    public PageResponse<ProjectView> list(UUID actorId, PageQuery page) {
         if (AccessPolicy.isAllowedEverywhere(accessGuard.grantsOf(actorId), Permission.VIEW_PROJECT)) {
             return projectRepository.listAll(page);
         }
@@ -134,8 +132,7 @@ public class ProjectAdministration {
         projectRepository.updateStatus(projectId, status);
     }
 
-    public PageResponse<MemberView> listMembers(UUID projectId, Map<String, String> parameters) {
-        PageQuery page = PageQuery.from(parameters, Set.of());
+    public PageResponse<MemberView> listMembers(UUID projectId, PageQuery page) {
         find(projectId);
         return projectRepository.listMembers(projectId, page);
     }
