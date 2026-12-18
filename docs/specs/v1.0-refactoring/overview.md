@@ -1,8 +1,8 @@
-# Refactoring v1.0 - Backend
+# Refactoring v1.0 - Backend and Frontend
 
 ## Goal
 
-Bring the backend into line with current conventions while preserving existing application behavior.
+Align backend and frontend code with current conventions while preserving documented behavior.
 
 ## Features
 
@@ -38,10 +38,18 @@ Link each spec when drafted. Mark an item Done after verifying its acceptance cr
 | 008 | [Logging](008-logging.md) — Make key access management and incident state changes traceable without exposing sensitive data. | Medium | Draft |
 | 009 | [Test Maintainability](009-test-maintainability.md) — Share repeated test setup and cover business decisions in isolation. | Medium | Draft |
 
+**Phase 5 — Frontend conventions and asynchronous state**
+
+| ID | Feature | Priority | Status |
+| -- | ------- | -------- | ------ |
+| 010 | [Frontend Logging](010-frontend-logging.md) — Trace user actions and request outcomes without exposing private data. | Medium | Draft |
+| 011 | [List Query Keys](011-list-query-keys.md) — Share list key construction while preserving scoped cache invalidation. | Low | Draft |
+| 012 | [Investigation Session Isolation](012-investigation-session-isolation.md) — Keep drafts and late replies in their originating session. | High | Draft |
+| 013 | [Investigation Session Refresh](013-investigation-session-refresh.md) — Decouple session edits from background reads and recover from failed or stale reads. | Medium | Draft |
+
 ## Out of Scope
 
 - Product features, API changes, and database schema changes.
-- Bug fixes. Investigate stream cancellation during checkpoint writes and authentication failure logging separately.
 
 ## Release Criteria
 
