@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 
 import dev.xiaohanglyu.incidentcopilot.common.exception.ApiException;
 import dev.xiaohanglyu.incidentcopilot.incident.domain.IncidentDetails;
@@ -65,23 +66,13 @@ public final class IncidentInput {
             throw ApiException.invalidRequest("Send at least one detail to change.");
         }
 
-        // Read every present field now, so an invalid one fails before any lookup.
-        if (body.has(TITLE)) {
-            title(body.get(TITLE));
-        }
-        if (body.has(DESCRIPTION)) {
-            description(body.get(DESCRIPTION));
-        }
-        if (body.has(SEVERITY)) {
-            severity(body.get(SEVERITY));
-        }
-        if (body.has(AFFECTED_SERVICES)) {
-            services(body.get(AFFECTED_SERVICES));
-        }
-        optionalText(body.get(SYMPTOMS), SYMPTOMS);
-        occurredAt(body.get(OCCURRED_AT));
-        optionalText(body.get(ADDITIONAL_CONTEXT), ADDITIONAL_CONTEXT);
-        return new DetailsChange(version, body);
+        return new DetailsChange(version, fieldChange(body, TITLE, IncidentInput::title),
+                fieldChange(body, DESCRIPTION, IncidentInput::description),
+                fieldChange(body, SEVERITY, IncidentInput::severity),
+                fieldChange(body, AFFECTED_SERVICES, IncidentInput::services),
+                fieldChange(body, SYMPTOMS, value -> optionalText(value, SYMPTOMS)),
+                fieldChange(body, OCCURRED_AT, IncidentInput::occurredAt),
+                fieldChange(body, ADDITIONAL_CONTEXT, value -> optionalText(value, ADDITIONAL_CONTEXT)));
     }
 
     /** A status change: the target status and expected version, and an optional reason. */
@@ -98,21 +89,41 @@ public final class IncidentInput {
     }
 
     /**
-     * A validated detail correction. Fields left out of the body keep their current
-     * value; a present optional field set to null clears it.
+     * A validated detail correction. Each field records whether the body named it, apart
+     * from its normalized value: a supplied optional field may be null, which clears it.
      */
-    public record DetailsChange(long expectedVersion, JsonNode body) {
+    public record DetailsChange(long expectedVersion, FieldChange<String> title, FieldChange<String> description,
+            FieldChange<Severity> severity, FieldChange<List<String>> affectedServices, FieldChange<String> symptoms,
+            FieldChange<Instant> occurredAt, FieldChange<String> additionalContext) {
 
+        /** The current details with every supplied field replaced. */
         public IncidentDetails applyTo(IncidentDetails current) {
-            return new IncidentDetails(
-                    body.has(TITLE) ? title(body.get(TITLE)) : current.title(),
-                    body.has(DESCRIPTION) ? description(body.get(DESCRIPTION)) : current.description(),
-                    body.has(SEVERITY) ? severity(body.get(SEVERITY)) : current.severity(),
-                    body.has(AFFECTED_SERVICES) ? services(body.get(AFFECTED_SERVICES)) : current.affectedServices(),
-                    body.has(SYMPTOMS) ? optionalText(body.get(SYMPTOMS), SYMPTOMS) : current.symptoms(),
-                    body.has(OCCURRED_AT) ? occurredAt(body.get(OCCURRED_AT)) : current.occurredAt(),
-                    body.has(ADDITIONAL_CONTEXT) ? optionalText(body.get(ADDITIONAL_CONTEXT), ADDITIONAL_CONTEXT)
-                            : current.additionalContext());
+            return new IncidentDetails(title.applyTo(current.title()), description.applyTo(current.description()),
+                    severity.applyTo(current.severity()), affectedServices.applyTo(current.affectedServices()),
+                    symptoms.applyTo(current.symptoms()), occurredAt.applyTo(current.occurredAt()),
+                    additionalContext.applyTo(current.additionalContext()));
+        }
+    }
+
+    /**
+     * One field of a partial update. {@code Optional} cannot carry the explicit null that
+     * clears an optional field, so whether the field was supplied is kept separately.
+     *
+     * @param value the normalized value, possibly null; meaningless when not supplied
+     */
+    public record FieldChange<T>(boolean isSupplied, T value) {
+
+        public static <T> FieldChange<T> omitted() {
+            return new FieldChange<>(false, null);
+        }
+
+        public static <T> FieldChange<T> supplied(T value) {
+            return new FieldChange<>(true, value);
+        }
+
+        /** The supplied value, or the current one when the field was left out. */
+        public T applyTo(T current) {
+            return isSupplied ? value : current;
         }
     }
 
@@ -129,6 +140,14 @@ public final class IncidentInput {
                 throw ApiException.invalidRequest(field + " cannot be set in this request.");
             }
         }
+    }
+
+    /** Reads the field only when the body names it, so an invalid value fails before any lookup. */
+    private static <T> FieldChange<T> fieldChange(JsonNode body, String field, Function<JsonNode, T> parser) {
+        if (!body.has(field)) {
+            return FieldChange.omitted();
+        }
+        return FieldChange.supplied(parser.apply(body.get(field)));
     }
 
     private static String title(JsonNode value) {

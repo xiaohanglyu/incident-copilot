@@ -329,6 +329,59 @@ class IncidentManagementIT {
         assertThat(events(incident)).isEqualTo(4);
     }
 
+    @Test
+    void rejectsAnInvalidDetailEditWithoutAWrite() {
+        Team team = users.team();
+        JsonNode incident = report(team.onCall(), team);
+
+        for (String body : List.of("{\"version\":1}", "{\"version\":1,\"occurredAt\":\"yesterday\"}",
+                "{\"version\":1,\"title\":\"New\",\"unknown\":\"x\"}", "{\"version\":\"1\",\"title\":\"New\"}",
+                "{\"version\":1,\"title\":null}", "{\"version\":1,\"severity\":null}")) {
+            assertError(team.onCall().patch(path(team, incident), body), 400, "INVALID_REQUEST");
+        }
+
+        JsonNode current = json(team.onCall().get(path(team, incident)));
+        assertThat(current.get("title").asString()).isEqualTo("Checkout returns 502");
+        assertThat(current.get("version").asLong()).isEqualTo(1);
+        assertThat(events(incident)).isEqualTo(1);
+    }
+
+    @Test
+    void rejectsMalformedInputBeforeLookingUpTheIncident() {
+        Team team = users.team();
+        String missing = team.incidents() + "/" + UUID.randomUUID();
+
+        assertError(team.onCall().patch(missing, "{\"version\":1,\"occurredAt\":\"yesterday\"}"), 400,
+                "INVALID_REQUEST");
+        assertError(team.onCall().patch(missing + "/status", "{\"status\":\"RESOLVED\",\"version\":\"1\"}"), 400,
+                "INVALID_REQUEST");
+    }
+
+    @Test
+    void clearsOptionalDetailsAndKeepsOmittedOnes() {
+        Team team = users.team();
+        JsonNode incident = json(team.onCall().post(team.incidents(), """
+                {"title":"Search is slow","description":"p99 above 3s","severity":"SEV3",
+                 "affectedServices":["search-api"],"symptoms":"Timeouts","occurredAt":"2026-12-16T08:30:00Z",
+                 "additionalContext":"After the index rebuild"}
+                """));
+
+        HttpResponse<String> edited = team.onCall().patch(path(team, incident), """
+                {"version":1,"symptoms":"  ","occurredAt":null,"affectedServices":null}
+                """);
+
+        assertThat(edited.statusCode()).as(edited.body()).isEqualTo(200);
+        JsonNode updated = json(edited);
+        assertThat(updated.get("symptoms").isNull()).isTrue();
+        assertThat(updated.get("occurredAt").isNull()).isTrue();
+        assertThat(updated.get("affectedServices").isEmpty()).isTrue();
+        assertThat(updated.get("title").asString()).isEqualTo("Search is slow");
+        assertThat(updated.get("severity").asString()).isEqualTo("SEV3");
+        assertThat(updated.get("additionalContext").asString()).isEqualTo("After the index rebuild");
+        assertThat(updated.get("version").asLong()).isEqualTo(2);
+        assertThat(events(incident)).isEqualTo(2);
+    }
+
     // Lifecycle
 
     @Test
