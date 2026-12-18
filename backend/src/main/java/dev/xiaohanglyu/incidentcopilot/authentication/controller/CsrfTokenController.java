@@ -15,10 +15,10 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/api/v1/csrf")
+@PreAuthorize("isAuthenticated()")
 class CsrfTokenController {
 
     @GetMapping
-    @PreAuthorize("isAuthenticated()")
     ResponseEntity<CsrfTokenResponse> getCsrfToken(CsrfToken csrfToken) {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())

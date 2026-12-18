@@ -40,9 +40,8 @@ import tools.jackson.databind.JsonNode;
  */
 @RestController
 @RequestMapping("/api/v1/projects/{projectId}/incidents/{incidentId}/investigation-sessions")
+@PreAuthorize("isAuthenticated()")
 class InvestigationSessionController {
-
-    private static final String SIGNED_IN = "isAuthenticated()";
 
     private final InvestigationChat investigationChat;
     private final InvestigationSessions investigationSessions;
@@ -55,14 +54,12 @@ class InvestigationSessionController {
         this.invocation = invocation;
     }
 
-    @PreAuthorize(SIGNED_IN)
     @GetMapping
     PageResponse<InvestigationSessionView> listSessions(@AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID projectId, @PathVariable UUID incidentId, @RequestParam Map<String, String> parameters) {
         return investigationSessions.list(actor.userId(), projectId, incidentId, parameters);
     }
 
-    @PreAuthorize(SIGNED_IN)
     @PostMapping
     ResponseEntity<InvestigationSessionView> createSession(@AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID projectId, @PathVariable UUID incidentId, @RequestBody JsonNode body) {
@@ -70,14 +67,12 @@ class InvestigationSessionController {
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
-    @PreAuthorize(SIGNED_IN)
     @GetMapping("/{sessionId}")
     InvestigationSessionView getSession(@AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID projectId, @PathVariable UUID incidentId, @PathVariable UUID sessionId) {
         return investigationSessions.get(actor.userId(), projectId, incidentId, sessionId);
     }
 
-    @PreAuthorize(SIGNED_IN)
     @PatchMapping("/{sessionId}")
     InvestigationSessionView updateSession(@AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID projectId, @PathVariable UUID incidentId, @PathVariable UUID sessionId,
@@ -85,7 +80,6 @@ class InvestigationSessionController {
         return investigationSessions.update(actor.userId(), projectId, incidentId, sessionId, body);
     }
 
-    @PreAuthorize(SIGNED_IN)
     @GetMapping("/default")
     ResponseEntity<InvestigationSessionView> getDefaultSession(@AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID projectId, @PathVariable UUID incidentId) {
@@ -94,14 +88,12 @@ class InvestigationSessionController {
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
-    @PreAuthorize(SIGNED_IN)
     @PostMapping(path = "/default/messages", produces = MediaType.APPLICATION_JSON_VALUE)
     InvestigationMessageView sendFirstMessage(@AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID projectId, @PathVariable UUID incidentId, @RequestBody JsonNode body) {
         return investigationChat.sendFirstMessage(actor.userId(), projectId, incidentId, body);
     }
 
-    @PreAuthorize(SIGNED_IN)
     @PostMapping(path = "/default/messages", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     SseEmitter streamFirstMessage(@AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID projectId,
             @PathVariable UUID incidentId, @RequestBody JsonNode body) {
@@ -109,7 +101,6 @@ class InvestigationSessionController {
         return ChatEventStream.open(deltas, invocation.timeout(), RequestId.current());
     }
 
-    @PreAuthorize(SIGNED_IN)
     @GetMapping("/{sessionId}/messages")
     PageResponse<InvestigationMessageView> listMessages(@AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID projectId, @PathVariable UUID incidentId, @PathVariable UUID sessionId,
@@ -117,7 +108,6 @@ class InvestigationSessionController {
         return investigationChat.listMessages(actor.userId(), projectId, incidentId, sessionId, parameters);
     }
 
-    @PreAuthorize(SIGNED_IN)
     @PostMapping(path = "/{sessionId}/messages", produces = MediaType.APPLICATION_JSON_VALUE)
     InvestigationMessageView sendMessage(@AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID projectId, @PathVariable UUID incidentId, @PathVariable UUID sessionId,
@@ -125,7 +115,6 @@ class InvestigationSessionController {
         return investigationChat.sendMessage(actor.userId(), projectId, incidentId, sessionId, body);
     }
 
-    @PreAuthorize(SIGNED_IN)
     @PostMapping(path = "/{sessionId}/messages", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     SseEmitter streamMessage(@AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID projectId,
             @PathVariable UUID incidentId, @PathVariable UUID sessionId, @RequestBody JsonNode body) {

@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -34,11 +35,11 @@ import tools.jackson.databind.JsonNode;
  * {@code application/json} sorts first).
  */
 @RestController
+@RequestMapping("/api/v1/projects/{projectId}")
+@PreAuthorize("@accessGuard.hasActiveProjectPermission(authentication, #projectId, 'VIEW_PROJECT')")
 class ProjectChatController {
 
-    private static final String CAN_CHAT =
-            "@accessGuard.hasActiveProjectPermission(authentication, #projectId, 'VIEW_PROJECT')";
-    private static final String MESSAGES = "/api/v1/projects/{projectId}/chat/messages";
+    private static final String MESSAGES = "/chat/messages";
 
     private final ProjectChat projectChat;
     private final ModelInvocationProperties invocation;
@@ -48,14 +49,12 @@ class ProjectChatController {
         this.invocation = invocation;
     }
 
-    @GetMapping("/api/v1/projects/{projectId}/models")
-    @PreAuthorize(CAN_CHAT)
+    @GetMapping("/models")
     PageResponse<ChatModelView> listModels(@PathVariable UUID projectId, @RequestParam Map<String, String> parameters) {
         return projectChat.listModels(projectId, parameters);
     }
 
     @PostMapping(path = MESSAGES, produces = MediaType.APPLICATION_JSON_VALUE)
-    @PreAuthorize(CAN_CHAT)
     ChatReply sendMessage(@AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID projectId,
             @RequestBody JsonNode body) {
         ModelCall call = projectChat.prepareCall(projectId, actor.userId(), body);
@@ -63,7 +62,6 @@ class ProjectChatController {
     }
 
     @PostMapping(path = MESSAGES, produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    @PreAuthorize(CAN_CHAT)
     SseEmitter streamMessage(@AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID projectId,
             @RequestBody JsonNode body) {
         ModelCall call = projectChat.prepareCall(projectId, actor.userId(), body);

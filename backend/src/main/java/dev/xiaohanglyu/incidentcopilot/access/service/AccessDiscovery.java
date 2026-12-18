@@ -11,11 +11,14 @@ import dev.xiaohanglyu.incidentcopilot.access.domain.Role;
 import dev.xiaohanglyu.incidentcopilot.access.dto.PermissionGrant;
 import dev.xiaohanglyu.incidentcopilot.access.dto.RoleAssignment;
 import dev.xiaohanglyu.incidentcopilot.access.dto.RoleDefinition;
+import dev.xiaohanglyu.incidentcopilot.access.dto.UserProfile;
 import dev.xiaohanglyu.incidentcopilot.access.repository.GrantRepository;
+import dev.xiaohanglyu.incidentcopilot.access.repository.UserRepository;
 import dev.xiaohanglyu.incidentcopilot.access.security.AccessPolicy;
 import dev.xiaohanglyu.incidentcopilot.access.security.PermissionMatrix;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.stereotype.Service;
 
 /**
@@ -31,9 +34,16 @@ public class AccessDiscovery {
     private static final Comparator<UUID> PROJECT_ORDER = Comparator.nullsFirst(Comparator.comparing(UUID::toString));
 
     private final GrantRepository grantRepository;
+    private final UserRepository userRepository;
 
-    AccessDiscovery(GrantRepository grantRepository) {
+    AccessDiscovery(GrantRepository grantRepository, UserRepository userRepository) {
         this.grantRepository = grantRepository;
+        this.userRepository = userRepository;
+    }
+
+    public UserProfile findProfile(UUID userId) {
+        return userRepository.findProfile(userId)
+                .orElseThrow(() -> new InsufficientAuthenticationException("The session's user no longer exists"));
     }
 
     public PageResponse<RoleAssignment> findRoles(UUID userId, Map<String, String> parameters) {
