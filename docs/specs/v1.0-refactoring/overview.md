@@ -15,10 +15,10 @@ Link each spec when drafted. Mark an item Done after verifying its acceptance cr
 **Phase 1 — Backend conventions**
 
 | ID | Feature | Priority | Status |
-| -- | ------- | -------- | ------ |
-| 001 | [Controller Conventions](001-controller-conventions.md) — Align resource mappings, authorization annotations, and service access. | High | Draft |
-| 002 | [Request Handling](002-request-handling.md) — Parse pagination and filters at the HTTP boundary and pass typed queries to services. | High | Draft |
-| 003 | [Incident Input](003-incident-input.md) — Parse incident changes once and preserve the distinction between omitted fields and explicit nulls. | High | Draft |
+| -- | ------- | -------- |--------|
+| 001 | [Controller Conventions](001-controller-conventions.md) — Align resource mappings, authorization annotations, and service access. | High | Done   |
+| 002 | [Request Handling](002-request-handling.md) — Parse pagination and filters at the HTTP boundary and pass typed queries to services. | High | Done  |
+| 003 | [Incident Input](003-incident-input.md) — Parse incident changes once and preserve the distinction between omitted fields and explicit nulls. | High | Done  |
 
 **Phase 2 — Domain responsibilities**
 
@@ -48,7 +48,7 @@ Add a regression test for each fix. Preserve behavior outside those scenarios.
 
 | ID | Feature | Priority | Status |
 | -- | ------- | -------- | ------ |
-| 012 | [Investigation Session Isolation](012-investigation-session-isolation.md) — Keep drafts and late replies in their originating session. | High | Draft |
+| 012 | [Investigation Session Isolation](012-investigation-session-isolation.md) — Keep drafts and late replies in their originating session. | High | Done |
 | 011 | [List Query Keys](011-list-query-keys.md) — Share list key construction while preserving scoped cache invalidation. | Low | Done |
 | 013 | [Investigation Session Refresh](013-investigation-session-refresh.md) — Decouple session edits from background reads and recover from failed or stale reads. | High | Draft |
 | 010 | [Frontend Logging](010-frontend-logging.md) — Trace user actions and request outcomes without exposing private data. | Medium | Draft |
