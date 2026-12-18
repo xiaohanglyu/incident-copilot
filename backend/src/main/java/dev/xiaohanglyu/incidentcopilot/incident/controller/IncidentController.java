@@ -29,9 +29,8 @@ import tools.jackson.databind.JsonNode;
  */
 @RestController
 @RequestMapping("/api/v1/projects/{projectId}/incidents")
+@PreAuthorize("isAuthenticated()")
 class IncidentController {
-
-    private static final String SIGNED_IN = "isAuthenticated()";
 
     private final IncidentManagement incidentManagement;
 
@@ -39,7 +38,6 @@ class IncidentController {
         this.incidentManagement = incidentManagement;
     }
 
-    @PreAuthorize(SIGNED_IN)
     @PostMapping
     ResponseEntity<IncidentView> createIncident(@AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID projectId, @RequestBody JsonNode body) {
@@ -48,35 +46,30 @@ class IncidentController {
                 .path("/{incidentId}").buildAndExpand(incident.id()).toUri()).body(incident);
     }
 
-    @PreAuthorize(SIGNED_IN)
     @GetMapping
     PageResponse<IncidentSummary> listIncidents(@AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID projectId, @RequestParam Map<String, String> parameters) {
         return incidentManagement.list(actor.userId(), projectId, parameters);
     }
 
-    @PreAuthorize(SIGNED_IN)
     @GetMapping("/{incidentId}")
     IncidentView getIncident(@AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID projectId,
             @PathVariable UUID incidentId) {
         return incidentManagement.get(actor.userId(), projectId, incidentId);
     }
 
-    @PreAuthorize(SIGNED_IN)
     @PatchMapping("/{incidentId}")
     IncidentView updateIncident(@AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID projectId,
             @PathVariable UUID incidentId, @RequestBody JsonNode body) {
         return incidentManagement.updateDetails(actor.userId(), projectId, incidentId, body);
     }
 
-    @PreAuthorize(SIGNED_IN)
     @PatchMapping("/{incidentId}/status")
     IncidentView changeStatus(@AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID projectId,
             @PathVariable UUID incidentId, @RequestBody JsonNode body) {
         return incidentManagement.changeStatus(actor.userId(), projectId, incidentId, body);
     }
 
-    @PreAuthorize(SIGNED_IN)
     @GetMapping("/{incidentId}/timeline")
     PageResponse<IncidentEventView> getTimeline(@AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID projectId, @PathVariable UUID incidentId, @RequestParam Map<String, String> parameters) {
