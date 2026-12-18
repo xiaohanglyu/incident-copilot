@@ -3,7 +3,6 @@ package dev.xiaohanglyu.incidentcopilot.tool.service;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -57,18 +56,16 @@ public class ToolRegistry {
     }
 
     /** All registered tools, available or not, by name. */
-    public PageResponse<ToolView> listTools(Map<String, String> parameters) {
-        PageQuery query = PageQuery.from(parameters, Set.of());
-        return PageResponse.slice(tools.stream().map(ToolView::from).toList(), query);
+    public PageResponse<ToolView> listTools(PageQuery page) {
+        return PageResponse.slice(tools.stream().map(ToolView::from).toList(), page);
     }
 
     /** The tools available to the project, by name. An unknown project is a 404. */
-    public PageResponse<ToolView> listProjectTools(UUID projectId, Map<String, String> parameters) {
-        PageQuery query = PageQuery.from(parameters, Set.of());
+    public PageResponse<ToolView> listProjectTools(UUID projectId, PageQuery page) {
         projectAdministration.find(projectId);
 
         log.debug("Listing project tools: projectId={}", projectId);
-        return PageResponse.slice(availableTools().stream().map(ToolView::from).toList(), query);
+        return PageResponse.slice(availableTools().stream().map(ToolView::from).toList(), page);
     }
 
     /** The tools that can be used now, by name. */

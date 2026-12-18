@@ -1,7 +1,6 @@
 package dev.xiaohanglyu.incidentcopilot.model;
 
-import java.util.Map;
-
+import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.model.domain.CredentialStatus;
 import dev.xiaohanglyu.incidentcopilot.model.dto.ModelView;
 import dev.xiaohanglyu.incidentcopilot.model.dto.ProviderView;
@@ -34,10 +33,10 @@ class ModelRegistryDefaultConfigurationIT {
         assertThat(environment.getPropertySources().stream().map(PropertySource::getName))
                 .anySatisfy(name -> assertThat(name).contains("models.yml"));
 
-        assertThat(modelRegistry.listProviders(Map.of()).content()).containsExactly(
+        assertThat(modelRegistry.listProviders(new PageQuery(0, 10)).content()).containsExactly(
                 new ProviderView("local-llama", "Local llama.cpp", "OPENAI_COMPATIBLE", true,
                         CredentialStatus.NOT_REQUIRED, true));
-        assertThat(modelRegistry.listModels(Map.of()).content()).containsExactly(
+        assertThat(modelRegistry.listModels(null, new PageQuery(0, 10)).content()).containsExactly(
                 new ModelView("local-gemma-4-26b", "local-llama", "gemma-4-26b-q4_k_m.gguf", "Gemma 4 26B (Q4_K_M)",
                         131072, 8192, "gemma-4", true, true));
     }

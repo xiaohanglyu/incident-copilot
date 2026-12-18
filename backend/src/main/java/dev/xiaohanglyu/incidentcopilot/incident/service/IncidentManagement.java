@@ -1,8 +1,6 @@
 package dev.xiaohanglyu.incidentcopilot.incident.service;
 
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
@@ -76,9 +74,7 @@ public class IncidentManagement {
     }
 
     /** The incidents the actor may read that match the filter, newest first. */
-    public PageResponse<IncidentSummary> list(UUID actorId, UUID projectId, Map<String, String> parameters) {
-        PageQuery page = PageQuery.from(parameters, IncidentFilter.PARAMETERS);
-        IncidentFilter filter = IncidentFilter.from(parameters);
+    public PageResponse<IncidentSummary> list(UUID actorId, UUID projectId, IncidentFilter filter, PageQuery page) {
         ProjectAccess access = incidentAccess.load(actorId, projectId);
 
         if (incidentAccess.requireReadable(access) == Visibility.SHARED_ONLY) {
@@ -95,8 +91,7 @@ public class IncidentManagement {
     }
 
     public PageResponse<IncidentEventView> timeline(UUID actorId, UUID projectId, UUID incidentId,
-            Map<String, String> parameters) {
-        PageQuery page = PageQuery.from(parameters, Set.of());
+            PageQuery page) {
         ProjectAccess access = readableProject(actorId, projectId);
         IncidentRecord incident = find(access.projectId(), incidentId);
         return eventRepository.list(incident.id(), page);

@@ -2,8 +2,8 @@ package dev.xiaohanglyu.incidentcopilot.model.config;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.util.Map;
 
+import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.model.domain.CredentialStatus;
 import dev.xiaohanglyu.incidentcopilot.model.service.ModelRegistry;
 import org.junit.jupiter.api.Test;
@@ -40,7 +40,7 @@ class ModelPropertiesTest {
         contextRunner.run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context.getBean(ModelProperties.class).providers()).isEmpty();
-            assertThat(context.getBean(ModelRegistry.class).listModels(Map.of()).content()).isEmpty();
+            assertThat(context.getBean(ModelRegistry.class).listModels(null, new PageQuery(0, 10)).content()).isEmpty();
         });
     }
 

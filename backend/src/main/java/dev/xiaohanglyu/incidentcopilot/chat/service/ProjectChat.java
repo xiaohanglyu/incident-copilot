@@ -1,7 +1,5 @@
 package dev.xiaohanglyu.incidentcopilot.chat.service;
 
-import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 import dev.xiaohanglyu.incidentcopilot.access.service.ProjectAdministration;
@@ -39,15 +37,17 @@ public class ProjectChat {
         this.modelInvoker = modelInvoker;
     }
 
-    /** The models that can be called now, by ID. Contacts no provider. */
-    public PageResponse<ChatModelView> listModels(UUID projectId, Map<String, String> parameters) {
+    /**
+     * The models that can be called now, by ID. Contacts no provider. An unknown project
+     * is a 404 here even when the caller has already checked it, so no caller can skip it.
+     */
+    public PageResponse<ChatModelView> listModels(UUID projectId, PageQuery page) {
         projectAdministration.find(projectId);
-        PageQuery query = PageQuery.from(parameters, Set.of());
 
         return PageResponse.slice(modelRegistry.availableModels().stream()
                 .filter(modelInvoker::isSupported)
                 .map(ChatModelView::from)
-                .toList(), query);
+                .toList(), page);
     }
 
     /**

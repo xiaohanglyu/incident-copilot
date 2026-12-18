@@ -1,9 +1,11 @@
 package dev.xiaohanglyu.incidentcopilot.access.controller;
 
 import java.util.Map;
+import java.util.Set;
 
 import dev.xiaohanglyu.incidentcopilot.access.dto.RoleDefinition;
 import dev.xiaohanglyu.incidentcopilot.access.service.AccessDiscovery;
+import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,6 +20,6 @@ class RoleController {
 
     @GetMapping
     PageResponse<RoleDefinition> listRoles(@RequestParam Map<String, String> parameters) {
-        return AccessDiscovery.findRoleDefinitions(parameters);
+        return AccessDiscovery.findRoleDefinitions(PageQuery.from(parameters, Set.of()));
     }
 }

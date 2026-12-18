@@ -1,8 +1,10 @@
 package dev.xiaohanglyu.incidentcopilot.tool.controller;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
+import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import dev.xiaohanglyu.incidentcopilot.tool.dto.ToolView;
 import dev.xiaohanglyu.incidentcopilot.tool.service.ToolRegistry;
@@ -31,6 +33,6 @@ class ProjectToolController {
     @GetMapping
     PageResponse<ToolView> listProjectTools(@PathVariable UUID projectId,
             @RequestParam Map<String, String> parameters) {
-        return toolRegistry.listProjectTools(projectId, parameters);
+        return toolRegistry.listProjectTools(projectId, PageQuery.from(parameters, Set.of()));
     }
 }

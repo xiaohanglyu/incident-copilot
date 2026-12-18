@@ -1,11 +1,14 @@
 package dev.xiaohanglyu.incidentcopilot.incident.controller;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import dev.xiaohanglyu.incidentcopilot.authentication.AuthenticatedUser;
+import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentEventView;
+import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentFilter;
 import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentSummary;
 import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentView;
 import dev.xiaohanglyu.incidentcopilot.incident.service.IncidentManagement;
@@ -49,7 +52,9 @@ class IncidentController {
     @GetMapping
     PageResponse<IncidentSummary> listIncidents(@AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID projectId, @RequestParam Map<String, String> parameters) {
-        return incidentManagement.list(actor.userId(), projectId, parameters);
+        PageQuery page = PageQuery.from(parameters, IncidentFilter.PARAMETERS);
+        IncidentFilter filter = IncidentFilter.from(parameters);
+        return incidentManagement.list(actor.userId(), projectId, filter, page);
     }
 
     @GetMapping("/{incidentId}")
@@ -73,6 +78,7 @@ class IncidentController {
     @GetMapping("/{incidentId}/timeline")
     PageResponse<IncidentEventView> getTimeline(@AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID projectId, @PathVariable UUID incidentId, @RequestParam Map<String, String> parameters) {
-        return incidentManagement.timeline(actor.userId(), projectId, incidentId, parameters);
+        PageQuery page = PageQuery.from(parameters, Set.of());
+        return incidentManagement.timeline(actor.userId(), projectId, incidentId, page);
     }
 }

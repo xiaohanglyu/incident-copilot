@@ -576,6 +576,35 @@ class IncidentManagementIT {
     }
 
     @Test
+    void returnsAnEmptyPageWithFilteredTotalsPastTheLastMatch() {
+        Team team = users.team();
+        report(team.onCall(), team, "Checkout latency", "SEV2");
+        report(team.onCall(), team, "Checkout errors", "SEV2");
+        report(team.onCall(), team, "Checkout timeouts", "SEV3");
+
+        JsonNode page = json(team.onCall().get(team.incidents() + "?query=checkout&severity=SEV2&page=5&size=1"));
+
+        assertThat(page.get("content").size()).isZero();
+        assertThat(page.get("page").asInt()).isEqualTo(5);
+        assertThat(page.get("totalElements").asLong()).isEqualTo(2);
+        assertThat(page.get("totalPages").asInt()).isEqualTo(2);
+    }
+
+    @Test
+    void checksListQueriesBeforeTheProjectAndIncidentAccess() {
+        Team team = users.team();
+        Team other = users.team();
+        JsonNode incident = report(team.onCall(), team);
+        String unknownProject = "/api/v1/projects/" + UUID.randomUUID() + "/incidents";
+
+        assertError(team.admin().get(unknownProject + "?size=101"), 400, "INVALID_REQUEST");
+        assertError(other.owner().get(team.incidents() + "?size=101"), 400, "INVALID_REQUEST");
+        assertError(team.owner().get(team.incidents() + "/" + UUID.randomUUID() + "/timeline?size=0"), 400,
+                "INVALID_REQUEST");
+        assertError(other.owner().get(path(team, incident) + "/timeline?size=0"), 400, "INVALID_REQUEST");
+    }
+
+    @Test
     void pagesTheTimelineInVersionOrder() {
         Team team = users.team();
         JsonNode incident = report(team.onCall(), team);

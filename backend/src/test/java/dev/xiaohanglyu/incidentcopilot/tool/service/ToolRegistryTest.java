@@ -2,12 +2,12 @@ package dev.xiaohanglyu.incidentcopilot.tool.service;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import dev.xiaohanglyu.incidentcopilot.access.domain.Permission;
 import dev.xiaohanglyu.incidentcopilot.access.service.ProjectAdministration;
 import dev.xiaohanglyu.incidentcopilot.common.exception.ApiException;
+import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import dev.xiaohanglyu.incidentcopilot.tool.config.ToolProperties;
 import dev.xiaohanglyu.incidentcopilot.tool.domain.CopilotTool;
@@ -36,7 +36,7 @@ class ToolRegistryTest {
     void listsEveryToolSortedByNameWithItsAvailability() {
         ToolRegistry registry = registry(List.of("bravo"), "charlie", "alpha", "bravo");
 
-        PageResponse<ToolView> page = registry.listTools(Map.of());
+        PageResponse<ToolView> page = registry.listTools(new PageQuery(0, 10));
 
         assertThat(page.content()).extracting(ToolView::name).containsExactly("alpha", "bravo", "charlie");
         assertThat(page.content()).extracting(ToolView::available).containsExactly(true, false, true);
@@ -49,8 +49,8 @@ class ToolRegistryTest {
         ToolRegistry registry = registry(List.of("alpha", "charlie"), "alpha", "bravo", "charlie", "delta");
         UUID projectId = UUID.randomUUID();
 
-        PageResponse<ToolView> first = registry.listProjectTools(projectId, Map.of("size", "1"));
-        PageResponse<ToolView> second = registry.listProjectTools(projectId, Map.of("size", "1", "page", "1"));
+        PageResponse<ToolView> first = registry.listProjectTools(projectId, new PageQuery(0, 1));
+        PageResponse<ToolView> second = registry.listProjectTools(projectId, new PageQuery(1, 1));
 
         assertThat(first.content()).extracting(ToolView::name).containsExactly("bravo");
         assertThat(second.content()).extracting(ToolView::name).containsExactly("delta");
@@ -63,7 +63,7 @@ class ToolRegistryTest {
     void listsNothingForAProjectWhenEveryToolIsUnavailable() {
         ToolRegistry registry = registry(List.of("alpha", "bravo"), "alpha", "bravo");
 
-        PageResponse<ToolView> page = registry.listProjectTools(UUID.randomUUID(), Map.of());
+        PageResponse<ToolView> page = registry.listProjectTools(UUID.randomUUID(), new PageQuery(0, 10));
 
         assertThat(page.content()).isEmpty();
         assertThat(page.totalElements()).isZero();
@@ -76,21 +76,8 @@ class ToolRegistryTest {
         ApiException notFound = ApiException.invalidRequest("stand-in");
         when(projectAdministration.find(projectId)).thenThrow(notFound);
 
-        assertThatThrownBy(() -> registry(List.of(), "alpha").listProjectTools(projectId, Map.of()))
+        assertThatThrownBy(() -> registry(List.of(), "alpha").listProjectTools(projectId, new PageQuery(0, 10)))
                 .isSameAs(notFound);
-    }
-
-    @Test
-    void rejectsInvalidPaginationAndUnknownParameters() {
-        ToolRegistry registry = registry(List.of(), "alpha");
-
-        for (Map<String, String> parameters : List.of(Map.of("size", "0"), Map.of("size", "101"),
-                Map.of("page", "-1"), Map.of("page", "x"), Map.of("projectId", UUID.randomUUID().toString()))) {
-            assertThatThrownBy(() -> registry.listTools(parameters)).as(parameters.toString())
-                    .isInstanceOf(ApiException.class);
-            assertThatThrownBy(() -> registry.listProjectTools(UUID.randomUUID(), parameters))
-                    .as(parameters.toString()).isInstanceOf(ApiException.class);
-        }
     }
 
     @Test

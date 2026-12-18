@@ -327,6 +327,20 @@ class InvestigationSessionsIT {
     }
 
     @Test
+    void checksListQueriesBeforeTheIncidentAndSessionAccess() {
+        Team team = users.team();
+        JsonNode incident = startManually(team);
+        JsonNode chat = created(team.onCall().post(sessions(team, incident), newChat(MODEL, "Mine")));
+        String unknownIncident = team.incidents() + "/" + UUID.randomUUID() + "/investigation-sessions";
+        String unknownSession = sessions(team, incident) + "/" + UUID.randomUUID() + "/messages";
+
+        assertError(team.onCall().get(unknownIncident + "?size=101"), 400, "INVALID_REQUEST");
+        assertError(team.stakeholder().get(sessions(team, incident) + "?size=101"), 400, "INVALID_REQUEST");
+        assertError(team.onCall().get(unknownSession + "?page=-1"), 400, "INVALID_REQUEST");
+        assertError(team.stakeholder().get(messages(team, incident, chat) + "?page=-1"), 400, "INVALID_REQUEST");
+    }
+
+    @Test
     void neverResolvesASessionThroughAnotherIncident() {
         Team team = users.team();
         JsonNode incident = startManually(team);

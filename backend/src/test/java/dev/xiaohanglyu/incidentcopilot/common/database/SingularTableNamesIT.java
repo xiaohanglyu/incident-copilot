@@ -18,6 +18,7 @@ import dev.xiaohanglyu.incidentcopilot.access.repository.UserRepository;
 import dev.xiaohanglyu.incidentcopilot.access.security.AccessGuard;
 import dev.xiaohanglyu.incidentcopilot.access.service.BootstrapAdmin;
 import dev.xiaohanglyu.incidentcopilot.access.service.ProjectAdministration;
+import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.support.PostgresImages;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
@@ -171,8 +172,8 @@ class SingularTableNamesIT {
                 .doesNotThrowAnyException();
         assertThatThrownBy(() -> accessGuard.require(seeded.carol(), Permission.MANAGE_PROJECT_MEMBERS,
                 seeded.checkout())).isInstanceOf(AccessDeniedException.class);
-        assertThat(projectAdministration.list(seeded.carol(), Map.of()).content()).extracting(ProjectView::id)
-                .containsExactly(seeded.checkout());
+        assertThat(projectAdministration.list(seeded.carol(), new PageQuery(0, 10)).content())
+                .extracting(ProjectView::id).containsExactly(seeded.checkout());
     }
 
     // Data at V4, written with the plural names

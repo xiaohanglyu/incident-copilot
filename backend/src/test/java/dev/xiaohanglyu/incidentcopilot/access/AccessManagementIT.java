@@ -252,6 +252,18 @@ class AccessManagementIT {
     }
 
     @Test
+    void checksTheMemberListQueryAfterAuthorizationButBeforeTheProjectLookup() {
+        Actor admin = admin("Admin");
+        Actor owner = signIn("Owner");
+        Actor outsider = signIn("Outsider");
+        UUID project = createProject(admin, "Paged members", owner.id());
+
+        assertError(admin.get("/api/v1/projects/" + UUID.randomUUID() + "/members?size=0"), 400, "INVALID_REQUEST");
+        assertError(outsider.get("/api/v1/projects/" + project + "/members?size=0"), 403, "FORBIDDEN");
+        assertError(owner.get("/api/v1/projects/" + project + "/members?size=0"), 400, "INVALID_REQUEST");
+    }
+
+    @Test
     void returnsAnEmptyPageWithFilteredTotalsPastTheEnd() {
         Actor admin = admin("Admin");
         Actor target = signIn("Alone");

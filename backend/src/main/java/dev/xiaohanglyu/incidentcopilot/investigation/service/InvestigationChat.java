@@ -1,9 +1,7 @@
 package dev.xiaohanglyu.incidentcopilot.investigation.service;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
@@ -91,8 +89,7 @@ public class InvestigationChat {
 
     /** A page of the session's messages, newest first. An abandoned pending reply is expired first. */
     public PageResponse<InvestigationMessageView> listMessages(UUID actorId, UUID projectId, UUID incidentId,
-            UUID sessionId, Map<String, String> parameters) {
-        PageQuery page = PageQuery.from(parameters, Set.of());
+            UUID sessionId, PageQuery page) {
         readableIncident(actorId, projectId, incidentId);
         InvestigationSession session = sessionRepository.find(incidentId, sessionId)
                 .orElseThrow(InvestigationErrors::sessionNotFound);

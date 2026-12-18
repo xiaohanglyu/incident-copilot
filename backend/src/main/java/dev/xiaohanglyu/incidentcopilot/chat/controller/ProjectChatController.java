@@ -1,13 +1,16 @@
 package dev.xiaohanglyu.incidentcopilot.chat.controller;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
+import dev.xiaohanglyu.incidentcopilot.access.service.ProjectAdministration;
 import dev.xiaohanglyu.incidentcopilot.authentication.AuthenticatedUser;
 import dev.xiaohanglyu.incidentcopilot.chat.dto.ChatModelView;
 import dev.xiaohanglyu.incidentcopilot.chat.dto.ChatReply;
 import dev.xiaohanglyu.incidentcopilot.chat.service.ProjectChat;
 import dev.xiaohanglyu.incidentcopilot.common.filter.RequestId;
+import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import dev.xiaohanglyu.incidentcopilot.model.config.ModelInvocationProperties;
 import dev.xiaohanglyu.incidentcopilot.model.domain.ModelCall;
@@ -42,16 +45,26 @@ class ProjectChatController {
     private static final String MESSAGES = "/chat/messages";
 
     private final ProjectChat projectChat;
+    private final ProjectAdministration projectAdministration;
     private final ModelInvocationProperties invocation;
 
-    ProjectChatController(ProjectChat projectChat, ModelInvocationProperties invocation) {
+    ProjectChatController(ProjectChat projectChat, ProjectAdministration projectAdministration,
+            ModelInvocationProperties invocation) {
         this.projectChat = projectChat;
+        this.projectAdministration = projectAdministration;
         this.invocation = invocation;
     }
 
     @GetMapping("/models")
     PageResponse<ChatModelView> listModels(@PathVariable UUID projectId, @RequestParam Map<String, String> parameters) {
-        return projectChat.listModels(projectId, parameters);
+        // An admin passes authorization even for a missing project, and has always been
+        // told it is missing before being told the query is wrong. The query can only be
+        // parsed here, so the project is looked up first; ProjectChat looks it up again
+        // because it must not trust its callers to have done so.
+        projectAdministration.find(projectId);
+        PageQuery page = PageQuery.from(parameters, Set.of());
+
+        return projectChat.listModels(projectId, page);
     }
 
     @PostMapping(path = MESSAGES, produces = MediaType.APPLICATION_JSON_VALUE)
