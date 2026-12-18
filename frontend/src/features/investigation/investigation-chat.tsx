@@ -66,8 +66,11 @@ function noConversationText(incident: Incident) {
   return 'No conversation was recorded for this incident.'
 }
 
-/** A streamed reply on its way: the prompt that was sent and the text so far. */
-type LiveReply = { prompt: string; modelId: string; text: string }
+/**
+ * A streamed reply on its way: the prompt that was sent, the text so far, and the last
+ * saved sequence before the Send, so the turn's saved pair stays hidden while it is shown live.
+ */
+type LiveReply = { prompt: string; modelId: string; text: string; after: number }
 
 /**
  * The draft, the last failed Send and the reply on its way. They are kept here so they
@@ -230,7 +233,7 @@ function FirstMessageForm({ incident, draft }: { incident: Incident; draft: Draf
   function submit(event: FormEvent) {
     event.preventDefault()
     if (!canSend) return
-    send.mutate(undefined, {
+    send.mutate(0, {
       onError: (error) => {
         if (MODEL_ERRORS.has(toRequestError(error).apiError?.code ?? '')) {
           void queryClient.invalidateQueries({ queryKey: chatKeys.models(user.id, incident.projectId) })
@@ -302,10 +305,9 @@ function SavedConversation({
       : sendMessage(session, projectId, id, investigationSession.id, message, signal)
   })
   const pending = messages.messages.find((message) => message.status === 'PENDING')
-  // While a reply streams in, its saved pair is shown live instead.
-  const shown = draft.live && pending
-    ? messages.messages.filter((message) => message.sequence !== pending.sequence && message.sequence !== pending.sequence - 1)
-    : messages.messages
+  // While a reply is shown live, its saved pair stays hidden, even once the reload has it complete.
+  const { live } = draft
+  const shown = live ? messages.messages.filter((message) => message.sequence <= live.after) : messages.messages
   const isPending = send.isPending || draft.live !== null || pending !== undefined
   const isActive = incident.status === 'INVESTIGATING'
   const canWrite = incident.actions.canSendInvestigationMessage && isActive && investigationSession.modelAvailable
@@ -314,7 +316,7 @@ function SavedConversation({
   function submit(event: FormEvent) {
     event.preventDefault()
     if (!canSend) return
-    send.mutate(undefined)
+    send.mutate(messages.messages.at(-1)?.sequence ?? 0)
   }
 
   const creator = investigationSession.createdBy.id === user.id ? 'You' : userLabel(investigationSession.createdBy)
@@ -540,10 +542,10 @@ function useSendMessage(
     ])
 
   return useMutation({
-    mutationFn: async () => {
+    mutationFn: async (after: number) => {
       const controller = new AbortController()
       draft.controller.current = controller
-      if (draft.isStreaming) draft.setLive({ prompt: draft.prompt, modelId, text: '' })
+      if (draft.isStreaming) draft.setLive({ prompt: draft.prompt, modelId, text: '', after })
 
       try {
         await send(controller.signal, (text) => {

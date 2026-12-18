@@ -93,6 +93,8 @@ type ChatBackendOptions = {
   timesOutAfterSaving?: boolean
   /** More sessions besides the default, newest first. */
   others?: InvestigationSession[]
+  /** Holds each incident read until it resolves, such as the reload after a Send. */
+  incidentGate?: () => Promise<void>
   /** Streams the reply through this instead of answering at once. */
   streamSend?: (request: TestRequest, stream: ReturnType<typeof eventStream>, save: (content: string, status: InvestigationMessage['status']) => void) => void
 }
@@ -100,7 +102,7 @@ type ChatBackendOptions = {
 const wantsStream = (request: TestRequest) => (request.headers.accept ?? request.headers.Accept ?? '').includes('text/event-stream')
 
 /** An incident with a conversation that behaves as the server does, recording every Send. */
-function chatBackend({ initial, session = null, messages = [], failSend, timesOutAfterSaving = false, streamSend, others = [] }: ChatBackendOptions) {
+function chatBackend({ initial, session = null, messages = [], failSend, timesOutAfterSaving = false, incidentGate, streamSend, others = [] }: ChatBackendOptions) {
   let current = initial
   let stored = session
   let extra = [...others]
@@ -164,7 +166,10 @@ function chatBackend({ initial, session = null, messages = [], failSend, timesOu
       'GET /api/v1/projects': ({ search }) => page([project], search),
       [`GET /api/v1/projects/${PROJECT}`]: () => json(project),
       [`GET /api/v1/projects/${PROJECT}/models`]: ({ search }) => page(MODELS, search),
-      [`GET ${incidentPath}`]: () => json(current),
+      [`GET ${incidentPath}`]: async () => {
+        await incidentGate?.()
+        return json(current)
+      },
       [`GET ${incidentPath}/timeline`]: ({ search }) => page([], search),
       [`GET ${sessionsPath}/default`]: () => (stored ? json(stored) : new Response(null, { status: 204 })),
       [`GET ${sessionsPath}/${SESSION}/messages`]: ({ search }) => page([...saved].reverse(), search),
@@ -387,6 +392,35 @@ describe('Investigation chat', () => {
     expect(within(area).getAllByRole('listitem', { name: 'Reply' })).toHaveLength(2)
     expect(within(area).getByLabelText('Message')).toHaveValue('')
     expect(backend.sends[0]!.headers.Accept).toContain('text/event-stream')
+  })
+
+  it('shows a streamed reply once while the saved conversation reloads before the incident', async () => {
+    let gate: Promise<void> | null = null
+    let open = () => {}
+    const backend = chatBackend({
+      initial: incident('INVESTIGATING', {}, 2),
+      session: savedSession(),
+      messages: pair(1, 'Why slow?', 'The database.'),
+      incidentGate: () => gate ?? Promise.resolve(),
+    })
+    await renderApp(`/projects/${PROJECT}/incidents/${INCIDENT}`, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    await userEvent.type(await within(area).findByLabelText('Message'), 'What next?')
+    gate = new Promise((resolve) => (open = resolve))
+    const reloads = backend.calls('GET', `${sessionsPath}/${SESSION}/messages`).length
+    await userEvent.click(within(area).getByRole('button', { name: 'Send' }))
+
+    // The conversation is already reloaded with the saved reply; the incident is not yet.
+    await waitFor(() => expect(backend.calls('GET', `${sessionsPath}/${SESSION}/messages`).length).toBeGreaterThan(reloads))
+    await act(async () => {})
+    expect(within(area).getAllByText('Answer to: What next?')).toHaveLength(1)
+    expect(within(area).getAllByText('What next?')).toHaveLength(1)
+
+    gate = null
+    await act(async () => open())
+    await waitFor(() => expect(within(area).getAllByRole('listitem', { name: 'Reply' })).toHaveLength(2))
+    expect(within(area).getAllByText('Answer to: What next?')).toHaveLength(1)
   })
 
   it('formats saved replies in a read-only session and keeps user messages as typed', async () => {
