@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
+import { infiniteListQueryOptions } from '@/api/queries'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
-import { fetchMessages, investigationKeys, type InvestigationMessage } from './investigation-api'
+import { messageList, type InvestigationMessage } from './investigation-api'
 
 export const MESSAGES_PAGE_SIZE = 20
 
@@ -11,13 +12,9 @@ export const MESSAGES_PAGE_SIZE = 20
 export function useInvestigationMessages(projectId: string, incidentId: string, sessionId: string) {
   const session = useSession()
   const user = useCurrentUser()
-  const query = useInfiniteQuery({
-    queryKey: [...investigationKeys.messages(user.id, projectId, incidentId, sessionId), { size: MESSAGES_PAGE_SIZE }],
-    queryFn: ({ pageParam, signal }) =>
-      fetchMessages(session, projectId, incidentId, sessionId, pageParam, MESSAGES_PAGE_SIZE, signal),
-    initialPageParam: 0,
-    getNextPageParam: (last) => (last.page + 1 < last.totalPages ? last.page + 1 : undefined),
-  })
+  const query = useInfiniteQuery(
+    infiniteListQueryOptions(session, messageList(user.id, projectId, incidentId, sessionId), { size: MESSAGES_PAGE_SIZE }),
+  )
 
   const byId = new Map<string, InvestigationMessage>()
   for (const page of query.data?.pages ?? []) {

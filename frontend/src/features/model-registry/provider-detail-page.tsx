@@ -1,13 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 import { MAX_PAGE_SIZE } from '@/api/pagination'
+import { listQueryOptions } from '@/api/queries'
 import { toRequestError } from '@/api/request-error'
 import { ErrorState, LoadingState } from '@/components/states'
 import { AccessDenied, RequirePermission } from '@/features/access/access-denied'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
 import { providerUnavailableReasons } from './availability'
 import { ConnectionTest } from './connection-test'
-import { fetchModels, fetchProvider, modelRegistryKeys } from './model-registry-api'
+import { fetchProvider, modelList, modelRegistryKeys } from './model-registry-api'
 import { AvailabilityBadge, AvailabilityNote, CredentialBadge, Field } from './registry-parts'
 
 export function ProviderDetailPage() {
@@ -26,8 +27,7 @@ function ProviderDetail({ providerId }: { providerId: string }) {
     queryFn: ({ signal }) => fetchProvider(session, providerId, signal),
   })
   const models = useQuery({
-    queryKey: modelRegistryKeys.models(me.id, providerId, 0, MAX_PAGE_SIZE),
-    queryFn: ({ signal }) => fetchModels(session, providerId, 0, MAX_PAGE_SIZE, signal),
+    ...listQueryOptions(session, modelList(me.id), { filters: { providerId }, page: 0, size: MAX_PAGE_SIZE }),
   })
 
   if (provider.status === 'pending') return <LoadingState label="Loading provider…" />

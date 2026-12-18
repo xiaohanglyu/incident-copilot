@@ -1,14 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
+import { listQueryOptions } from '@/api/queries'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
-import { fetchProject, fetchProjects, projectKeys } from './project-api'
+import { fetchProject, projectKeys, projectList } from './project-api'
 
 /** Active projects the user can switch to: the first 100, which the switcher lists. */
 export function useActiveProjects() {
   const user = useCurrentUser()
   const session = useSession()
   return useQuery({
-    queryKey: projectKeys.list(user.id, 0, 100),
-    queryFn: ({ signal }) => fetchProjects(session, 0, 100, signal),
+    ...listQueryOptions(session, projectList(user.id), { page: 0, size: 100 }),
     select: (page) => page.content.filter((project) => project.status === 'ACTIVE'),
   })
 }

@@ -1,6 +1,6 @@
-import { QueryClient, queryOptions, useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
+import { QueryClient, infiniteQueryOptions, queryOptions, useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import type { Requester } from './api-client'
-import { pageOf, type Decoder } from './decoders'
+import { pageOf, type Decoder, type Page } from './decoders'
 import { normalizePageRequest, pageSearchParams } from './pagination'
 
 export function createQueryClient() {
@@ -14,44 +14,85 @@ export function createQueryClient() {
   })
 }
 
+export type ListFilters = Record<string, string | undefined>
+
+/** What to ask a list for. Missing or out-of-range values fall back as the backend would. */
 export type ListQuery = {
-  /** Whose data this is, such as a user or project ID. Keeps their cache entries apart. */
-  scope?: string | null
-  filters?: Record<string, string | undefined>
+  filters?: ListFilters
   page?: number
   size?: number
 }
 
+/** A list query as it is cached and sent: blank filters dropped, the rest sorted by name. */
+export type ListRequest = {
+  filters: Record<string, string>
+  page: number
+  size: number
+}
+
 /**
- * The cache key for one page of a list. Scope, filters and page all take part, so two
- * different lists never share an entry. Empty filters are dropped and the rest sorted,
- * so the same request always has the same key.
+ * A paginated list, as a feature module defines it. `key` names the resource and whose data
+ * it is (user, project); every filter and page of the list is cached under it, so
+ * invalidating `key` refreshes them all and nothing outside it.
  */
-export function listQueryKey(path: string, { scope = null, filters = {}, page, size }: ListQuery = {}) {
+export type ListResource<T> = {
+  key: QueryKey
+  path: string
+  decodeItem: Decoder<T>
+}
+
+export function normalizeListQuery({ filters = {}, page, size }: ListQuery = {}): ListRequest {
   const pageRequest = normalizePageRequest(page, size)
   const usedFilters = Object.fromEntries(
     Object.entries(filters)
-      .filter(([, value]) => value !== undefined && value !== '')
+      .filter((entry): entry is [string, string] => entry[1] !== undefined && entry[1] !== '')
       .sort(([left], [right]) => left.localeCompare(right)),
   )
-  return ['api', path, { scope, filters: usedFilters, page: pageRequest.page, size: pageRequest.size }] as const
+  return { filters: usedFilters, page: pageRequest.page, size: pageRequest.size }
 }
 
-export function listQueryOptions<T>(client: Requester, path: string, decodeItem: Decoder<T>, query: ListQuery = {}) {
-  const pageRequest = normalizePageRequest(query.page, query.size)
-  return queryOptions({
-    queryKey: listQueryKey(path, query),
-    queryFn: ({ signal }) =>
-      client.request(`${path}?${pageSearchParams(pageRequest, query.filters)}`, {
-        signal,
-        decode: pageOf(decodeItem),
-      }),
+/**
+ * The cache key for one page of a list. Filters and page take part, so different requests
+ * never share an entry, and the same request always has the same key.
+ */
+export function listQueryKey(listKey: QueryKey, query: ListQuery = {}) {
+  return [...listKey, normalizeListQuery(query)] as const
+}
+
+/** One page of the list, requested with exactly the values its cache key holds. */
+export function fetchListPage<T>(
+  client: Requester,
+  list: Pick<ListResource<T>, 'path' | 'decodeItem'>,
+  query: ListQuery = {},
+  signal?: AbortSignal,
+) {
+  const request = normalizeListQuery(query)
+  return client.request(`${list.path}?${pageSearchParams(request, request.filters)}`, {
+    signal,
+    decode: pageOf(list.decodeItem),
   })
 }
 
-/** Every cache entry under a path, whatever its scope, filters or page. */
-export function pathQueryKey(path: string): QueryKey {
-  return ['api', path]
+export function listQueryOptions<T>(client: Requester, list: ListResource<T>, query: ListQuery = {}) {
+  const request = normalizeListQuery(query)
+  return queryOptions({
+    queryKey: [...list.key, request],
+    queryFn: ({ signal }) => fetchListPage(client, list, request, signal),
+  })
+}
+
+/**
+ * Every page loaded so far, in one cache entry per filters and page size. Pages are
+ * zero-based; `fetchNextPage` loads the page after the last one.
+ */
+export function infiniteListQueryOptions<T>(client: Requester, list: ListResource<T>, query: Omit<ListQuery, 'page'> = {}) {
+  const { filters, size } = normalizeListQuery(query)
+  return infiniteQueryOptions({
+    queryKey: [...list.key, { filters, size }],
+    queryFn: ({ pageParam, signal }) => fetchListPage(client, list, { filters, page: pageParam, size }, signal),
+    initialPageParam: 0,
+    getNextPageParam: (last: Page<T>) => (last.page + 1 < last.totalPages ? last.page + 1 : undefined),
+  })
 }
 
 /** A write that refreshes the queries it affects once it succeeds. It never retries. */

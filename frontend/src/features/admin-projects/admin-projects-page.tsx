@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { DEFAULT_PAGE_SIZE } from '@/api/pagination'
+import { listQueryOptions } from '@/api/queries'
 import { toRequestError } from '@/api/request-error'
 import { PaginationControls } from '@/components/pagination-controls'
 import { EmptyState, ErrorState, LoadingState } from '@/components/states'
@@ -13,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { AccessDenied, RequirePermission } from '@/features/access/access-denied'
 import { describeError, errorCode } from '@/features/access/error-messages'
 import { useRefreshGrants } from '@/features/access/use-access'
-import { decodeProject, fetchProjects, projectKeys, projectPath, type Project, type ProjectDetails } from '@/features/projects/project-api'
+import { decodeProject, projectKeys, projectList, projectPath, type Project, type ProjectDetails } from '@/features/projects/project-api'
 import { ProjectDetailsFields, validateDetails, type DetailsErrors } from '@/features/projects/project-details-form'
 import { EditProjectButton, ProjectStatusBadge } from '@/features/projects/project-overview-page'
 import { useCurrentUser, useSession, userQueryKey } from '@/features/session/session-context'
@@ -22,8 +23,10 @@ import { OwnerPicker, type Owner } from './owner-picker'
 
 const adminProjectKeys = {
   all: (me: string) => userQueryKey(me, 'admin-projects'),
-  page: (me: string, page: number) => userQueryKey(me, 'admin-projects', { page }),
 }
+
+/** The same projects as the user's own list, cached apart for this page. */
+const adminProjectList = (me: string) => ({ ...projectList(me), key: adminProjectKeys.all(me) })
 
 export function AdminProjectsPage() {
   return (
@@ -49,8 +52,7 @@ function AdminProjects() {
   const [searchParams, setSearchParams] = useSearchParams()
   const page = Math.max(Number.parseInt(searchParams.get('page') ?? '0', 10) || 0, 0)
   const projects = useQuery({
-    queryKey: adminProjectKeys.page(me.id, page),
-    queryFn: ({ signal }) => fetchProjects(session, page, DEFAULT_PAGE_SIZE, signal),
+    ...listQueryOptions(session, adminProjectList(me.id), { page, size: DEFAULT_PAGE_SIZE }),
   })
 
   if (projects.status === 'error' && toRequestError(projects.error).kind === 'forbidden') return <AccessDenied />

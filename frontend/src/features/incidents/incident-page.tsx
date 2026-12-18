@@ -3,6 +3,7 @@ import { ArrowLeft, Info, Pencil } from 'lucide-react'
 import { useId, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { toast } from 'sonner'
+import { listQueryOptions } from '@/api/queries'
 import { toRequestError, type RequestError } from '@/api/request-error'
 import { PaginationControls } from '@/components/pagination-controls'
 import { EmptyState, ErrorState, LoadingState } from '@/components/states'
@@ -25,8 +26,8 @@ import { useCurrentUser, useSession } from '@/features/session/session-context'
 import {
   changeIncidentStatus,
   fetchIncident,
-  fetchTimeline,
   incidentKeys,
+  timelineList,
   updateIncident,
   type Incident,
   type IncidentDraft,
@@ -375,8 +376,7 @@ function Timeline({ projectId, incidentId }: { projectId: string; incidentId: st
   const user = useCurrentUser()
   const [page, setPage] = useState(0)
   const timeline = useQuery({
-    queryKey: incidentKeys.timeline(user.id, projectId, incidentId, page),
-    queryFn: ({ signal }) => fetchTimeline(session, projectId, incidentId, page, TIMELINE_PAGE_SIZE, signal),
+    ...listQueryOptions(session, timelineList(user.id, projectId, incidentId), { page, size: TIMELINE_PAGE_SIZE }),
   })
 
   return (

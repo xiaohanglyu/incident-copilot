@@ -1,6 +1,7 @@
 import type { Requester } from '@/api/api-client'
-import { asObject, invalidResponse, pageOf, requiredString, type Decoder } from '@/api/decoders'
-import { MAX_PAGE_SIZE, pageSearchParams } from '@/api/pagination'
+import { asObject, invalidResponse, requiredString, type Decoder } from '@/api/decoders'
+import { MAX_PAGE_SIZE } from '@/api/pagination'
+import { fetchListPage, type ListResource } from '@/api/queries'
 import { fetchAllPages } from '@/features/access/grants'
 import { userQueryKey } from '@/features/session/session-context'
 
@@ -75,41 +76,31 @@ export const decodeModel: Decoder<Model> = (json) => {
 }
 
 export const modelRegistryKeys = {
-  providers: (me: string, page: number, size: number) => userQueryKey(me, 'model-registry', 'providers', { page, size }),
+  providers: (me: string) => userQueryKey(me, 'model-registry', 'providers'),
   allProviders: (me: string) => userQueryKey(me, 'model-registry', 'providers', 'all'),
   provider: (me: string, providerId: string) => userQueryKey(me, 'model-registry', 'provider', providerId),
-  models: (me: string, providerId: string | undefined, page: number, size: number) =>
-    userQueryKey(me, 'model-registry', 'models', { providerId: providerId ?? null, page, size }),
+  models: (me: string) => userQueryKey(me, 'model-registry', 'models'),
   model: (me: string, modelId: string) => userQueryKey(me, 'model-registry', 'model', modelId),
 }
 
-export function fetchProviders(requester: Requester, page: number, size: number, signal?: AbortSignal) {
-  return requester.request(`/api/v1/model-providers?${pageSearchParams({ page, size })}`, {
-    signal,
-    decode: pageOf(decodeProvider),
-  })
+const PROVIDERS = { path: '/api/v1/model-providers', decodeItem: decodeProvider }
+
+export function providerList(me: string): ListResource<ModelProvider> {
+  return { ...PROVIDERS, key: modelRegistryKeys.providers(me) }
+}
+
+/** Filter by `providerId` to list one provider's models. */
+export function modelList(me: string): ListResource<Model> {
+  return { key: modelRegistryKeys.models(me), path: '/api/v1/models', decodeItem: decodeModel }
 }
 
 /** Every provider, for the filter and to explain why a model is unavailable. */
 export function fetchAllProviders(requester: Requester, signal?: AbortSignal) {
-  return fetchAllPages((page) => fetchProviders(requester, page, MAX_PAGE_SIZE, signal))
+  return fetchAllPages((page) => fetchListPage(requester, PROVIDERS, { page, size: MAX_PAGE_SIZE }, signal))
 }
 
 export function fetchProvider(requester: Requester, providerId: string, signal?: AbortSignal) {
   return requester.request(`/api/v1/model-providers/${encodeURIComponent(providerId)}`, { signal, decode: decodeProvider })
-}
-
-export function fetchModels(
-  requester: Requester,
-  providerId: string | undefined,
-  page: number,
-  size: number,
-  signal?: AbortSignal,
-) {
-  return requester.request(`/api/v1/models?${pageSearchParams({ page, size }, { providerId })}`, {
-    signal,
-    decode: pageOf(decodeModel),
-  })
 }
 
 export function fetchModel(requester: Requester, modelId: string, signal?: AbortSignal) {

@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { MAX_PAGE_SIZE } from '@/api/pagination'
+import { fetchListPage } from '@/api/queries'
 import { toRequestError } from '@/api/request-error'
 import { ErrorState, LoadingState } from '@/components/states'
 import { Button } from '@/components/ui/button'
@@ -8,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { fetchAllPages } from '@/features/access/grants'
-import { fetchIncidents, incidentKeys, type IncidentFilters } from '@/features/incidents/incident-api'
+import { incidentKeys, incidentList, type IncidentFilters } from '@/features/incidents/incident-api'
 import { fetchSessions, investigationKeys } from '@/features/investigation/investigation-api'
 import { useProject } from '@/features/projects/use-projects'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
@@ -42,7 +43,7 @@ function IncidentPicker({ projectId, tool }: Props) {
   const incidents = useQuery({
     queryKey: [...incidentKeys.lists(me.id, projectId), { ...filters, size: MAX_PAGE_SIZE, allPages: true }],
     queryFn: ({ signal }) =>
-      fetchAllPages((page) => fetchIncidents(session, projectId, filters, page, MAX_PAGE_SIZE, signal)),
+      fetchAllPages((page) => fetchListPage(session, incidentList(me.id, projectId), { filters, page, size: MAX_PAGE_SIZE }, signal)),
     enabled: project.data?.status === 'ACTIVE',
   })
 

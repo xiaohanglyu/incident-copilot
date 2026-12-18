@@ -1,5 +1,6 @@
 import type { Requester } from '@/api/api-client'
-import { asObject, invalidResponse, nullableString, pageOf, requiredString, type Decoder } from '@/api/decoders'
+import { asObject, invalidResponse, nullableString, requiredString, type Decoder } from '@/api/decoders'
+import type { ListResource } from '@/api/queries'
 import { userQueryKey } from '@/features/session/session-context'
 
 export type ProjectStatus = 'ACTIVE' | 'DISABLED'
@@ -30,12 +31,9 @@ export const decodeProject: Decoder<Project> = (json) => {
   }
 }
 
-export const decodeProjectPage = pageOf(decodeProject)
-
 export const projectKeys = {
   /** Every project list of this user, on any page. */
   lists: (userId: string) => userQueryKey(userId, 'projects'),
-  list: (userId: string, page: number, size: number) => userQueryKey(userId, 'projects', { page, size }),
   /** Everything about one project: details, members. Removed when the user switches away. */
   project: (userId: string, projectId: string) => userQueryKey(userId, 'project', projectId),
 }
@@ -44,8 +42,9 @@ export function projectPath(projectId: string) {
   return `/api/v1/projects/${encodeURIComponent(projectId)}`
 }
 
-export function fetchProjects(requester: Requester, page: number, size: number, signal?: AbortSignal) {
-  return requester.request(`/api/v1/projects?page=${page}&size=${size}`, { signal, decode: decodeProjectPage })
+/** The projects the user can see. */
+export function projectList(userId: string): ListResource<Project> {
+  return { key: projectKeys.lists(userId), path: '/api/v1/projects', decodeItem: decodeProject }
 }
 
 export function fetchProject(requester: Requester, projectId: string, signal?: AbortSignal) {

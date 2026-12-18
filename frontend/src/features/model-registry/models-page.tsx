@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
 import { DEFAULT_PAGE_SIZE } from '@/api/pagination'
+import { listQueryOptions } from '@/api/queries'
 import { toRequestError } from '@/api/request-error'
 import { FormField } from '@/components/form-field'
 import { PaginationControls } from '@/components/pagination-controls'
@@ -10,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { AccessDenied, RequirePermission } from '@/features/access/access-denied'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
 import { formatTokens, modelUnavailableReasons } from './availability'
-import { fetchAllProviders, fetchModels, modelPath, modelRegistryKeys } from './model-registry-api'
+import { fetchAllProviders, modelList, modelPath, modelRegistryKeys } from './model-registry-api'
 import { AvailabilityBadge, ProviderLink, ReadOnlyNote, RegistryTabs } from './registry-parts'
 
 export function ModelsPage() {
@@ -33,8 +34,7 @@ function Models() {
     queryFn: ({ signal }) => fetchAllProviders(session, signal),
   })
   const models = useQuery({
-    queryKey: modelRegistryKeys.models(me.id, providerId, page, DEFAULT_PAGE_SIZE),
-    queryFn: ({ signal }) => fetchModels(session, providerId, page, DEFAULT_PAGE_SIZE, signal),
+    ...listQueryOptions(session, modelList(me.id), { filters: { providerId }, page, size: DEFAULT_PAGE_SIZE }),
   })
 
   function update(next: { providerId?: string; page?: number }) {

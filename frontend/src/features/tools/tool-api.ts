@@ -1,6 +1,7 @@
 import type { Requester } from '@/api/api-client'
-import { asObject, invalidResponse, pageOf, requiredString, type Decoder } from '@/api/decoders'
-import { pageSearchParams } from '@/api/pagination'
+import { asObject, invalidResponse, requiredString, type Decoder } from '@/api/decoders'
+import type { ListResource } from '@/api/queries'
+import { projectKeys } from '@/features/projects/project-api'
 import { userQueryKey } from '@/features/session/session-context'
 
 /** One input a tool accepts, read from its JSON Schema. */
@@ -72,22 +73,23 @@ export const decodeTool: Decoder<Tool> = (json) => {
 }
 
 export const toolKeys = {
-  all: (me: string, page: number, size: number) => userQueryKey(me, 'tools', { page, size }),
-  project: (me: string, projectId: string, page: number, size: number) =>
-    userQueryKey(me, 'project-tools', projectId, { page, size }),
+  all: (me: string) => userQueryKey(me, 'tools'),
+  /** Under the project's key, so leaving the project drops it. */
+  project: (me: string, projectId: string) => [...projectKeys.project(me, projectId), 'tools'] as const,
 }
 
 /** Every registered tool, available or not. */
-export function fetchTools(requester: Requester, page: number, size: number, signal?: AbortSignal) {
-  return requester.request(`/api/v1/tools?${pageSearchParams({ page, size })}`, { signal, decode: pageOf(decodeTool) })
+export function toolList(me: string): ListResource<Tool> {
+  return { key: toolKeys.all(me), path: '/api/v1/tools', decodeItem: decodeTool }
 }
 
 /** Only the tools available in the project. */
-export function fetchProjectTools(requester: Requester, projectId: string, page: number, size: number, signal?: AbortSignal) {
-  return requester.request(`/api/v1/projects/${encodeURIComponent(projectId)}/tools?${pageSearchParams({ page, size })}`, {
-    signal,
-    decode: pageOf(decodeTool),
-  })
+export function projectToolList(me: string, projectId: string): ListResource<Tool> {
+  return {
+    key: toolKeys.project(me, projectId),
+    path: `/api/v1/projects/${encodeURIComponent(projectId)}/tools`,
+    decodeItem: decodeTool,
+  }
 }
 
 const SOURCE_LABELS: Record<string, string> = { BUILT_IN: 'Built-in' }
