@@ -3,6 +3,7 @@ import { Plus, Search } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { DEFAULT_PAGE_SIZE } from '@/api/pagination'
+import { listQueryOptions } from '@/api/queries'
 import { toRequestError } from '@/api/request-error'
 import { PaginationControls } from '@/components/pagination-controls'
 import { EmptyState, ErrorState, LoadingState } from '@/components/states'
@@ -15,8 +16,7 @@ import { useAccess } from '@/features/access/use-access'
 import { useProject } from '@/features/projects/use-projects'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
 import {
-  fetchIncidents,
-  incidentKeys,
+  incidentList,
   SEVERITIES,
   STATUSES,
   type IncidentFilters,
@@ -59,8 +59,7 @@ function Incidents({ projectId }: { projectId: string }) {
   const page = Math.max(Number.parseInt(searchParams.get('page') ?? '0', 10) || 0, 0)
   const [query, setQuery] = useState(filters.query ?? '')
   const incidents = useQuery({
-    queryKey: incidentKeys.list(user.id, projectId, filters, page, DEFAULT_PAGE_SIZE),
-    queryFn: ({ signal }) => fetchIncidents(session, projectId, filters, page, DEFAULT_PAGE_SIZE, signal),
+    ...listQueryOptions(session, incidentList(user.id, projectId), { filters, page, size: DEFAULT_PAGE_SIZE }),
   })
 
   const canCreate = access.can('CREATE_INCIDENT', projectId) && project.data?.status === 'ACTIVE'

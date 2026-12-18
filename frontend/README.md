@@ -106,9 +106,14 @@ the header name the backend returns. Call `refreshCsrfToken()` after sign-in and
 sent. Nothing is retried automatically: reads offer a retry button, and writes
 run again only when the user asks.
 
-Use `listQueryOptions` for paged lists. Its query key holds the scope, filters,
-page and size, so each list has its own cache entry. After a write, invalidate
-`pathQueryKey(path)` through `useApiMutation`.
+Each feature module defines its paged lists as a `ListResource`: the request path,
+the item decoder and a key that names the resource and its user and project scope,
+such as `memberList(userId, projectId)`. Use `listQueryOptions` for one page and
+`infiniteListQueryOptions` for lists that load more pages into one entry. Both
+normalize filters, page and size once and use the result for the cache key and
+the request, so equivalent requests share an entry and different ones never do.
+After a write, invalidate the list's key, such as `memberKeys.lists(userId, projectId)`,
+to refresh every filter and page of that list and nothing outside its scope.
 
 `ApiClient.open` sends the same request but returns the raw `Response`, for a body
 that arrives in pieces. Project Chat uses it to read the reply stream, and

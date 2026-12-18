@@ -1,6 +1,6 @@
 import type { Requester } from '@/api/api-client'
-import { asObject, invalidResponse, nullableString, pageOf, requiredString, type Decoder } from '@/api/decoders'
-import { pageSearchParams } from '@/api/pagination'
+import { asObject, invalidResponse, nullableString, requiredString, type Decoder } from '@/api/decoders'
+import type { ListResource } from '@/api/queries'
 import { projectKeys, projectPath } from '@/features/projects/project-api'
 
 export const SEVERITIES = ['SEV1', 'SEV2', 'SEV3', 'SEV4'] as const
@@ -188,51 +188,35 @@ export const decodeIncidentEvent: Decoder<IncidentEvent> = (json) => {
  */
 export const incidentKeys = {
   all: (userId: string, projectId: string) => [...projectKeys.project(userId, projectId), 'incidents'] as const,
+  /** Every filter and page of the project's incident list. */
   lists: (userId: string, projectId: string) => [...incidentKeys.all(userId, projectId), 'list'] as const,
-  list: (userId: string, projectId: string, filters: IncidentFilters, page: number, size: number) =>
-    [...incidentKeys.lists(userId, projectId), { ...filters, page, size }] as const,
   incident: (userId: string, projectId: string, incidentId: string) =>
     [...incidentKeys.all(userId, projectId), 'incident', incidentId] as const,
   details: (userId: string, projectId: string, incidentId: string) =>
     [...incidentKeys.incident(userId, projectId, incidentId), 'details'] as const,
-  timeline: (userId: string, projectId: string, incidentId: string, page: number) =>
-    [...incidentKeys.incident(userId, projectId, incidentId), 'timeline', page] as const,
+  timeline: (userId: string, projectId: string, incidentId: string) =>
+    [...incidentKeys.incident(userId, projectId, incidentId), 'timeline'] as const,
 }
 
 const incidentsPath = (projectId: string) => `${projectPath(projectId)}/incidents`
 const incidentPath = (projectId: string, incidentId: string) =>
   `${incidentsPath(projectId)}/${encodeURIComponent(incidentId)}`
 
-export function fetchIncidents(
-  requester: Requester,
-  projectId: string,
-  filters: IncidentFilters,
-  page: number,
-  size: number,
-  signal?: AbortSignal,
-) {
-  return requester.request(`${incidentsPath(projectId)}?${pageSearchParams({ page, size }, filters)}`, {
-    signal,
-    decode: pageOf(decodeIncidentSummary),
-  })
+/** Filter with {@link IncidentFilters}. */
+export function incidentList(userId: string, projectId: string): ListResource<IncidentSummary> {
+  return { key: incidentKeys.lists(userId, projectId), path: incidentsPath(projectId), decodeItem: decodeIncidentSummary }
 }
 
 export function fetchIncident(requester: Requester, projectId: string, incidentId: string, signal?: AbortSignal) {
   return requester.request(incidentPath(projectId, incidentId), { signal, decode: decodeIncident })
 }
 
-export function fetchTimeline(
-  requester: Requester,
-  projectId: string,
-  incidentId: string,
-  page: number,
-  size: number,
-  signal?: AbortSignal,
-) {
-  return requester.request(`${incidentPath(projectId, incidentId)}/timeline?page=${page}&size=${size}`, {
-    signal,
-    decode: pageOf(decodeIncidentEvent),
-  })
+export function timelineList(userId: string, projectId: string, incidentId: string): ListResource<IncidentEvent> {
+  return {
+    key: incidentKeys.timeline(userId, projectId, incidentId),
+    path: `${incidentPath(projectId, incidentId)}/timeline`,
+    decodeItem: decodeIncidentEvent,
+  }
 }
 
 /** The request fields for a draft: trimmed, with blanks left out or cleared. */

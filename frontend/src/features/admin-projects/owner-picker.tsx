@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { useState } from 'react'
+import { listQueryOptions } from '@/api/queries'
 import { toRequestError } from '@/api/request-error'
 import { FormField } from '@/components/form-field'
 import { StatusBadge } from '@/components/status-badge'
@@ -9,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { parseMemberIdentifier } from '@/features/members/member-api'
 import { personLabel } from '@/features/session/profile'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
-import { fetchUsers, userKeys, type UserFilters, type UserSummary } from '@/features/users/user-api'
+import { userList, type UserFilters, type UserSummary } from '@/features/users/user-api'
 
 export type Owner = Pick<UserSummary, 'id' | 'displayName' | 'email'>
 
@@ -32,8 +33,7 @@ export function OwnerPicker({
   const [lookup, setLookup] = useState<UserFilters | null>(null)
   const [inputError, setInputError] = useState<string>()
   const results = useQuery({
-    queryKey: userKeys.list(me.id, lookup ?? {}, 0, 10),
-    queryFn: ({ signal }) => fetchUsers(session, lookup!, 0, 10, signal),
+    ...listQueryOptions(session, userList(me.id), { filters: lookup ?? {}, page: 0, size: 10 }),
     enabled: lookup !== null,
   })
 

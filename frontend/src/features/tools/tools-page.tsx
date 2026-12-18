@@ -3,6 +3,7 @@ import { Fragment, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import type { Page } from '@/api/decoders'
 import { DEFAULT_PAGE_SIZE } from '@/api/pagination'
+import { listQueryOptions } from '@/api/queries'
 import { toRequestError } from '@/api/request-error'
 import { PaginationControls } from '@/components/pagination-controls'
 import { EmptyState, ErrorState, LoadingState } from '@/components/states'
@@ -13,7 +14,7 @@ import { AccessDenied, RequirePermission } from '@/features/access/access-denied
 import { useCurrentUser, useSession } from '@/features/session/session-context'
 import { TestTool } from './test-tool'
 import { ToolDetails } from './tool-details'
-import { fetchProjectTools, fetchTools, riskLabel, sourceLabel, toolKeys, type Tool } from './tool-api'
+import { projectToolList, riskLabel, sourceLabel, toolList, type Tool } from './tool-api'
 
 /** Admin → Tools: every registered tool, including unavailable ones. */
 export function ToolsPage() {
@@ -47,8 +48,7 @@ function AllTools() {
   const me = useCurrentUser()
   const [page, setPage] = usePageParam()
   const tools = useQuery({
-    queryKey: toolKeys.all(me.id, page, DEFAULT_PAGE_SIZE),
-    queryFn: ({ signal }) => fetchTools(session, page, DEFAULT_PAGE_SIZE, signal),
+    ...listQueryOptions(session, toolList(me.id), { page, size: DEFAULT_PAGE_SIZE }),
   })
   return (
     <ToolList
@@ -66,8 +66,7 @@ function ProjectTools({ projectId }: { projectId: string }) {
   const me = useCurrentUser()
   const [page, setPage] = usePageParam()
   const tools = useQuery({
-    queryKey: toolKeys.project(me.id, projectId, page, DEFAULT_PAGE_SIZE),
-    queryFn: ({ signal }) => fetchProjectTools(session, projectId, page, DEFAULT_PAGE_SIZE, signal),
+    ...listQueryOptions(session, projectToolList(me.id, projectId), { page, size: DEFAULT_PAGE_SIZE }),
   })
   return (
     <ToolList

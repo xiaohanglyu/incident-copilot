@@ -1,5 +1,6 @@
 import type { Requester } from '@/api/api-client'
-import { asObject, invalidResponse, nullableString, pageOf, requiredString, type Decoder } from '@/api/decoders'
+import type { ListResource } from '@/api/queries'
+import { asObject, invalidResponse, nullableString, requiredString, type Decoder } from '@/api/decoders'
 import { isProjectRole, sortRoles, type ProjectRole } from '@/features/access/roles'
 import { decodeStatus, projectKeys, projectPath, type ProjectStatus } from '@/features/projects/project-api'
 
@@ -28,15 +29,14 @@ export const decodeMember: Decoder<Member> = (json) => {
 }
 
 export const memberKeys = {
+  /** Every page of the project's members. */
   lists: (userId: string, projectId: string) => [...projectKeys.project(userId, projectId), 'members'] as const,
-  list: (userId: string, projectId: string, page: number, size: number) =>
-    [...projectKeys.project(userId, projectId), 'members', { page, size }] as const,
 }
 
 const membersPath = (projectId: string) => `${projectPath(projectId)}/members`
 
-export function fetchMembers(requester: Requester, projectId: string, page: number, size: number, signal?: AbortSignal) {
-  return requester.request(`${membersPath(projectId)}?page=${page}&size=${size}`, { signal, decode: pageOf(decodeMember) })
+export function memberList(userId: string, projectId: string): ListResource<Member> {
+  return { key: memberKeys.lists(userId, projectId), path: membersPath(projectId), decodeItem: decodeMember }
 }
 
 /** One field takes an email or a user UUID. Which one it is decides the request body. */

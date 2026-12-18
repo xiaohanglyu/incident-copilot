@@ -1,6 +1,7 @@
 import type { Requester } from '@/api/api-client'
 import { asObject, invalidResponse, nullableString, pageOf, requiredString, type Decoder } from '@/api/decoders'
 import { MAX_PAGE_SIZE } from '@/api/pagination'
+import type { ListResource } from '@/api/queries'
 import { fetchAllPages } from '@/features/access/grants'
 import { incidentKeys, type UserReference } from '@/features/incidents/incident-api'
 import { readStreamedReply } from '@/features/project-chat/chat-api'
@@ -178,20 +179,18 @@ export function updateSession(
   })
 }
 
-/** One page of the session's messages, newest first. */
-export function fetchMessages(
-  requester: Requester,
+/** The session's messages, newest first. */
+export function messageList(
+  userId: string,
   projectId: string,
   incidentId: string,
   sessionId: string,
-  page: number,
-  size: number,
-  signal?: AbortSignal,
-) {
-  return requester.request(`${messagesPath(projectId, incidentId, sessionId)}?page=${page}&size=${size}`, {
-    signal,
-    decode: pageOf(decodeInvestigationMessage),
-  })
+): ListResource<InvestigationMessage> {
+  return {
+    key: investigationKeys.messages(userId, projectId, incidentId, sessionId),
+    path: messagesPath(projectId, incidentId, sessionId),
+    decodeItem: decodeInvestigationMessage,
+  }
 }
 
 /** Creates the default session with this model and sends its first message. */

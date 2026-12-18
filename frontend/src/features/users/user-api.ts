@@ -1,6 +1,6 @@
 import type { Requester } from '@/api/api-client'
-import { asObject, invalidResponse, nullableString, pageOf, requiredString, type Decoder } from '@/api/decoders'
-import { pageSearchParams } from '@/api/pagination'
+import { asObject, invalidResponse, nullableString, requiredString, type Decoder } from '@/api/decoders'
+import type { ListResource } from '@/api/queries'
 import { decodeStatus, type ProjectStatus } from '@/features/projects/project-api'
 import { userQueryKey } from '@/features/session/session-context'
 
@@ -61,16 +61,12 @@ export type UserFilters = {
 
 export const userKeys = {
   all: (me: string) => userQueryKey(me, 'admin-users'),
-  list: (me: string, filters: UserFilters, page: number, size: number) =>
-    userQueryKey(me, 'admin-users', 'list', { ...filters, page, size }),
+  lists: (me: string) => userQueryKey(me, 'admin-users', 'list'),
   detail: (me: string, userId: string) => userQueryKey(me, 'admin-users', 'detail', userId),
 }
 
-export function fetchUsers(requester: Requester, filters: UserFilters, page: number, size: number, signal?: AbortSignal) {
-  return requester.request(`/api/v1/users?${pageSearchParams({ page, size }, filters)}`, {
-    signal,
-    decode: pageOf(decodeUserSummary),
-  })
+export function userList(me: string): ListResource<UserSummary> {
+  return { key: userKeys.lists(me), path: '/api/v1/users', decodeItem: decodeUserSummary }
 }
 
 const userPath = (userId: string) => `/api/v1/users/${encodeURIComponent(userId)}`

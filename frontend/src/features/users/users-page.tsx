@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { DEFAULT_PAGE_SIZE } from '@/api/pagination'
+import { listQueryOptions } from '@/api/queries'
 import { toRequestError } from '@/api/request-error'
 import { FormField } from '@/components/form-field'
 import { PaginationControls } from '@/components/pagination-controls'
@@ -16,7 +17,7 @@ import { AccessDenied, RequirePermission } from '@/features/access/access-denied
 import { GLOBAL_ROLES, PROJECT_ROLES, roleLabel } from '@/features/access/roles'
 import { personLabel } from '@/features/session/profile'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
-import { fetchUsers, formatTime, userKeys, type UserFilters } from './user-api'
+import { formatTime, userList, type UserFilters } from './user-api'
 
 const FILTER_NAMES = ['email', 'displayName', 'role', 'status', 'sort'] as const
 
@@ -47,8 +48,7 @@ function Users() {
   )
   const page = Math.max(Number.parseInt(searchParams.get('page') ?? '0', 10) || 0, 0)
   const users = useQuery({
-    queryKey: userKeys.list(me.id, filters, page, DEFAULT_PAGE_SIZE),
-    queryFn: ({ signal }) => fetchUsers(session, filters, page, DEFAULT_PAGE_SIZE, signal),
+    ...listQueryOptions(session, userList(me.id), { filters, page, size: DEFAULT_PAGE_SIZE }),
   })
 
   function applyFilters(next: UserFilters) {

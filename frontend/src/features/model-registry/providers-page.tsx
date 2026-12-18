@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
 import { DEFAULT_PAGE_SIZE } from '@/api/pagination'
+import { listQueryOptions } from '@/api/queries'
 import { toRequestError } from '@/api/request-error'
 import { PaginationControls } from '@/components/pagination-controls'
 import { EmptyState, ErrorState, LoadingState } from '@/components/states'
@@ -8,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { AccessDenied, RequirePermission } from '@/features/access/access-denied'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
 import { providerUnavailableReasons } from './availability'
-import { fetchProviders, modelRegistryKeys, providerPath } from './model-registry-api'
+import { providerList, providerPath } from './model-registry-api'
 import { AvailabilityBadge, CredentialBadge, ReadOnlyNote, RegistryTabs } from './registry-parts'
 
 export function ProvidersPage() {
@@ -25,8 +26,7 @@ function Providers() {
   const [searchParams, setSearchParams] = useSearchParams()
   const page = Math.max(Number.parseInt(searchParams.get('page') ?? '0', 10) || 0, 0)
   const providers = useQuery({
-    queryKey: modelRegistryKeys.providers(me.id, page, DEFAULT_PAGE_SIZE),
-    queryFn: ({ signal }) => fetchProviders(session, page, DEFAULT_PAGE_SIZE, signal),
+    ...listQueryOptions(session, providerList(me.id), { page, size: DEFAULT_PAGE_SIZE }),
   })
 
   if (providers.status === 'error' && toRequestError(providers.error).kind === 'forbidden') return <AccessDenied />

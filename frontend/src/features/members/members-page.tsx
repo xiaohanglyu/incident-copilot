@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { DEFAULT_PAGE_SIZE } from '@/api/pagination'
+import { listQueryOptions } from '@/api/queries'
 import { toRequestError } from '@/api/request-error'
 import { PaginationControls } from '@/components/pagination-controls'
 import { EmptyState, ErrorState, LoadingState } from '@/components/states'
@@ -16,7 +17,7 @@ import { useRefreshGrants } from '@/features/access/use-access'
 import { personLabel } from '@/features/session/profile'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
 import { AddMemberForm } from './add-member-form'
-import { addMember, fetchMembers, memberKeys, type Member, type MemberIdentifier } from './member-api'
+import { addMember, memberKeys, memberList, type Member, type MemberIdentifier } from './member-api'
 import { MemberRolesDialog, RemoveMemberDialog } from './member-dialogs'
 
 export function MembersPage() {
@@ -40,8 +41,7 @@ function Members({ projectId }: { projectId: string }) {
   const [dialog, setDialog] = useState<OpenDialog | null>(null)
   const listHeading = useRef<HTMLHeadingElement>(null)
   const members = useQuery({
-    queryKey: memberKeys.list(user.id, projectId, page, DEFAULT_PAGE_SIZE),
-    queryFn: ({ signal }) => fetchMembers(session, projectId, page, DEFAULT_PAGE_SIZE, signal),
+    ...listQueryOptions(session, memberList(user.id, projectId), { page, size: DEFAULT_PAGE_SIZE }),
   })
 
   async function add(identifier: MemberIdentifier, roles: ProjectRole[]) {
