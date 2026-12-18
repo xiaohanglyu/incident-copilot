@@ -1,0 +1,49 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/tools?size=100'
+order: 12000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('The global catalog returns 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const page = pm.response.json();
+      const names = page.content.map((tool) => tool.name);
+
+      pm.test('It lists each built-in tool once, sorted by name', () => {
+        pm.expect(names).to.eql(['calculate', 'convert_timestamp', 'get_current_time', 'get_incident',
+          'get_incident_timeline', 'search_incidents']);
+        pm.expect(page.totalElements).to.equal(6);
+      });
+
+      pm.test('Each tool has exactly the documented fields, is built in and read-only', () => {
+        page.content.forEach((tool) => {
+          pm.expect(Object.keys(tool).sort()).to.eql(['available', 'description', 'inputSchema', 'name',
+            'requiredPermissions', 'riskLevel', 'source']);
+          pm.expect(tool.source).to.equal('BUILT_IN');
+          pm.expect(tool.riskLevel).to.equal('READ_ONLY');
+          pm.expect(tool.inputSchema.additionalProperties, tool.name).to.equal(false);
+        });
+      });
+
+      pm.test('Only the incident tools need VIEW_INCIDENT besides CONTINUE_INVESTIGATION', () => {
+        page.content.forEach((tool) => {
+          const permissions = tool.requiredPermissions.map((required) => required.permission);
+          const expected = tool.name.includes('incident')
+            ? ['CONTINUE_INVESTIGATION', 'VIEW_INCIDENT']
+            : ['CONTINUE_INVESTIGATION'];
+          pm.expect(permissions, tool.name).to.eql(expected);
+        });
+      });
+
+      pm.variables.set('availableToolNames', JSON.stringify(page.content.filter((tool) => tool.available)
+        .map((tool) => tool.name)));

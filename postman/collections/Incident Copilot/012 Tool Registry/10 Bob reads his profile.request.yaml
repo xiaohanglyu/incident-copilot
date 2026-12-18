@@ -1,0 +1,20 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/me'
+order: 10000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Profile returns 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      pm.variables.set('bobUserId', pm.response.json().id);
+      pm.variables.set('projectName', 'Postman tools ' + Date.now());

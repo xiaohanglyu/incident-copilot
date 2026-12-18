@@ -1,0 +1,28 @@
+$kind: http-request
+method: GET
+url: '{{memberCallbackUrl}}'
+order: 9000
+headers:
+  - key: Cookie
+    value: '{{memberPendingSession}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('The callback returns 302 to the post-login page, not the sign-in error page', () => {
+        pm.response.to.have.status(302);
+        const location = pm.response.headers.get('Location') || '';
+        pm.expect(location.includes('sign-in-error'), 'Location is the sign-in error page').to.equal(false);
+      });
+
+      // Sign-in issues a new session ID, so the pending one stops working.
+      const sessionCookie = pm.response.headers.all()
+        .filter((header) => header.key.toLowerCase() === 'set-cookie')
+        .map((header) => header.value.split(';')[0])
+        .find((cookie) => cookie.startsWith('SESSION='));
+      const pendingSession = pm.variables.get('memberPendingSession');
+
+      pm.variables.set('memberSessionId', (sessionCookie || pendingSession).substring('SESSION='.length));

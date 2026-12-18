@@ -23,12 +23,30 @@ export type MockProject = {
   updatedAt: string
 }
 
-const OWNER_PERMISSIONS = ['VIEW_PROJECT', 'MANAGE_PROJECT_METADATA', 'MANAGE_PROJECT_MEMBERS', 'VIEW_INCIDENT', 'CREATE_INCIDENT']
-const ADMIN_PERMISSIONS = ['MANAGE_USERS_AND_ROLES', 'MANAGE_PROJECTS', 'MANAGE_MODEL_CONFIGURATION', ...OWNER_PERMISSIONS]
+const OWNER_PERMISSIONS = [
+  'VIEW_PROJECT',
+  'MANAGE_PROJECT_METADATA',
+  'MANAGE_PROJECT_MEMBERS',
+  'VIEW_INCIDENT',
+  'CREATE_INCIDENT',
+  'VIEW_PROJECT_TOOLS',
+]
+const ADMIN_PERMISSIONS = [
+  'MANAGE_USERS_AND_ROLES',
+  'MANAGE_PROJECTS',
+  'MANAGE_MODEL_CONFIGURATION',
+  'VIEW_TOOL_REGISTRY',
+  ...OWNER_PERMISSIONS,
+]
 /** Permissions by project role, with their scope, as /me/permissions lists them. */
 const ROLE_PERMISSIONS: Record<string, [string, string][]> = {
   PROJECT_OWNER: OWNER_PERMISSIONS.map((permission) => [permission, 'PROJECT']),
-  ON_CALL_ENGINEER: [['VIEW_PROJECT', 'PROJECT'], ['VIEW_INCIDENT', 'PROJECT'], ['CREATE_INCIDENT', 'PROJECT']],
+  ON_CALL_ENGINEER: [
+    ['VIEW_PROJECT', 'PROJECT'],
+    ['VIEW_INCIDENT', 'PROJECT'],
+    ['CREATE_INCIDENT', 'PROJECT'],
+    ['VIEW_PROJECT_TOOLS', 'PROJECT'],
+  ],
   STAKEHOLDER: [['VIEW_PROJECT', 'PROJECT'], ['VIEW_INCIDENT', 'SHARED']],
 }
 const INCIDENT_STATUSES = ['OPEN', 'INVESTIGATING', 'RESOLVED', 'CLOSED', 'CANCELLED']
@@ -139,6 +157,17 @@ export type MockModel = {
   enabled: boolean
 }
 
+/** A registered tool, as GET /api/v1/tools returns it. */
+export type MockTool = {
+  name: string
+  description: string
+  source: string
+  riskLevel: string
+  available: boolean
+  inputSchema: Record<string, unknown>
+  requiredPermissions: { permission: string; target: string }[]
+}
+
 type Reply = { status: number; body?: unknown; eventStream?: string }
 
 /** How the mock answers a chat prompt: the reply text, and how a stream of it ends. */
@@ -162,6 +191,8 @@ export class MockBackend {
   readonly listedModelNames = new Set<string>()
   connectionTestCount = 0
   readonly models: MockModel[] = []
+  /** The tool registry. Read-only; an unavailable tool shows only in the global catalog. */
+  readonly tools: MockTool[] = []
   chatAnswer: MockChatAnswer = { text: 'Requests are back to their usual speed.', ending: 'done' }
   readonly chatRequests: MockChatRequest[] = []
   readonly incidents: MockIncident[] = []
@@ -441,6 +472,13 @@ export class MockBackend {
     const incidentMatch = path.match(/^\/api\/v1\/projects\/([^/]+)\/incidents(?:\/([^/]+)(\/status|\/timeline)?)?$/)
     if (incidentMatch) return this.answerIncidents(me, incidentMatch[1]!, incidentMatch[2], incidentMatch[3], method, search, input)
 
+    if (path === '/api/v1/tools' && method === 'GET') {
+      if (!this.can(me, 'VIEW_TOOL_REGISTRY', null)) return error(403, 'FORBIDDEN')
+      return this.page(this.toolsByName(), search)
+    }
+    const toolsMatch = path.match(/^\/api\/v1\/projects\/([^/]+)\/tools$/)
+    if (toolsMatch && method === 'GET') return this.answerProjectTools(me, toolsMatch[1]!, search)
+
     const chatMatch = path.match(/^\/api\/v1\/projects\/([^/]+)\/(models|chat\/messages)$/)
     if (chatMatch) return this.answerChat(me, chatMatch[1]!, chatMatch[2]!, method, search, input, headers)
 
@@ -652,6 +690,19 @@ export class MockBackend {
   private modelView(model: MockModel) {
     const provider = this.modelProviders.find((candidate) => candidate.id === model.providerId)!
     return { ...model, available: model.enabled && this.providerView(provider).available }
+  }
+
+  private toolsByName() {
+    return [...this.tools].sort((left, right) => left.name.localeCompare(right.name))
+  }
+
+  /** Owners and on-call engineers of an active project, and admins of any project. */
+  private answerProjectTools(me: MockUser, projectId: string, search: URLSearchParams): Reply {
+    const target = this.projects.find((candidate) => candidate.id === projectId)
+    if (!target) return this.isAdmin(me) ? error(404, 'PROJECT_NOT_FOUND') : error(403, 'FORBIDDEN')
+    const isAllowed = this.isAdmin(me) || (target.status === 'ACTIVE' && this.can(me, 'VIEW_PROJECT_TOOLS', projectId))
+    if (!isAllowed) return error(403, 'FORBIDDEN')
+    return this.page(this.toolsByName().filter((tool) => tool.available), search)
   }
 
   /** Project Chat: members of an active project, and admins; the callable models only. */

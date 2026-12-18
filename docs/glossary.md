@@ -1,5 +1,6 @@
 # Glossary
 
+- **Agent Loop** — The sequence of model decisions and tool calls used to answer one investigation question.
 - **Cancelled** — The final status of a false alarm, duplicate, or mistaken report.
   A cancelled incident needs no postmortem.
 - **Fault Lab** — An isolated environment where teams can replay simulated incidents, test
@@ -37,3 +38,5 @@
   the dashboards and signals used to assess incident impact.
 - **Severity** — The degree of incident impact, from SEV1 (critical) to SEV4 (little or no
   user impact).
+- **Tool** — An operation the agent can request during an investigation.
+- **Tool Registry** — The catalog of tools, their inputs, required permissions, and risk levels.

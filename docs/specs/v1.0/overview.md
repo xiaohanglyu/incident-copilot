@@ -60,9 +60,9 @@ Keep each change small enough to review with its tests in one pull request.
 | ID | Feature | Status |
 | -- | ------- | ------ |
 | 011 | [Context Management](011-context-management.md) — Combine global instructions, current incident details, completed turns from this session, and the current prompt. | Done |
-| 012 | Tool Registry — Define input schemas, permissions, and risk levels for each tool. | Draft |
-| 013 | Tool Execution — Run authorized read-only tools with timeouts and structured results. | Draft |
-| 014 | Agent Loop — Choose tools, evaluate results, and stop on completion, interruption, or limits. | Draft |
+| 012 | [Tool Registry](012-tool-registry.md) — Register three general and three incident tools and control access to the global and project catalogs. | Done |
+| 013 | [Tool Execution](013-tool-execution.md) — Test six read-only tools in an investigation session and record each execution outcome. | Draft |
+| 014 | [Agent Loop](014-agent-loop.md) — Choose tools, evaluate results, and stop on completion, interruption, or limits. | Draft |
 | 015 | MCP Integration — Discover external tools and apply the same execution rules. | Draft |
 
 **Phase 4 — Fault Lab & AI Investigation**

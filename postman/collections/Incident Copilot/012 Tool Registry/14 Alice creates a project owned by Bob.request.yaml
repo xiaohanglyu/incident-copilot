@@ -1,0 +1,28 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects'
+order: 14000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+  - key: '{{adminCsrfHeader}}'
+    value: '{{adminCsrfToken}}'
+body:
+  type: json
+  content: |-
+    {
+      "name": "{{projectName}}",
+      "ownerIds": ["{{bobUserId}}"]
+    }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Project creation returns 201', () => {
+        pm.response.to.have.status(201);
+      });
+
+      pm.variables.set('projectId', pm.response.json().id);

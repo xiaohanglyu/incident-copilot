@@ -31,6 +31,7 @@ groups code by domain, then by responsibility within each domain.
 | `investigation` | Incident conversations, message history, model context, and reply processing |
 | `chat` | Single-prompt Project Chat with a complete or streamed reply and no saved conversation, and the event stream format both chats use |
 | `model` | Configured providers and models, connection checks, and model calls for both chat features |
+| `tool` | Built-in tool definitions, their input schemas and required permissions, and the global and project tool catalogs |
 | `common` | Shared errors, request identifiers, logging, and pagination |
 
 ## Frontend structure
@@ -46,6 +47,7 @@ Paths are relative to [frontend/src/](../frontend/src/).
 | `features/projects/`, `features/members/` | Project selection, project details, and membership management |
 | `features/incidents/`, `features/investigation/` | Incident lists, reports, details, and investigation conversations |
 | `features/model-registry/`, `features/project-chat/` | Provider and model inspection, connection checks, and Project Chat |
+| `features/tools/` | Global and project tool catalogs |
 | `api/` | Session-aware requests, CSRF headers, response decoding, and error handling |
 | `components/`, `lib/` | Reusable controls, form fields, query states, and UI utilities |
 | `fixtures/`, `test/` | Development-only UI examples and shared test support |

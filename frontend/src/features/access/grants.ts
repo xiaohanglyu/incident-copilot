@@ -12,6 +12,8 @@ export type Permission =
   | 'MANAGE_MODEL_CONFIGURATION'
   | 'VIEW_INCIDENT'
   | 'CREATE_INCIDENT'
+  | 'VIEW_TOOL_REGISTRY'
+  | 'VIEW_PROJECT_TOOLS'
 
 export type RoleGrant = { role: string; projectId: string | null }
 export type PermissionGrant = { permission: string; scope: string; projectId: string | null }

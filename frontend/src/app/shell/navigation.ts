@@ -7,6 +7,7 @@ import {
   Siren,
   Users,
   UsersRound,
+  Wrench,
   type LucideIcon,
 } from 'lucide-react'
 import type { Access } from '@/features/access/use-access'
@@ -33,6 +34,9 @@ export function navigationSections(
       items.push({ to: `/projects/${projectId}/incidents`, label: 'Incidents', icon: Siren })
     }
     if (isProjectActive) items.push({ to: `/projects/${projectId}/chat`, label: 'Project Chat', icon: MessagesSquare })
+    if (access.can('VIEW_PROJECT_TOOLS', projectId)) {
+      items.push({ to: `/projects/${projectId}/tools`, label: 'Tools', icon: Wrench })
+    }
     if (access.can('MANAGE_PROJECT_MEMBERS', projectId)) {
       items.push({ to: `/projects/${projectId}/members`, label: 'Members', icon: UsersRound })
     }
@@ -43,6 +47,7 @@ export function navigationSections(
   if (access.can('MANAGE_USERS_AND_ROLES')) admin.push({ to: '/admin/users', label: 'Users', icon: Users })
   if (access.can('MANAGE_PROJECTS')) admin.push({ to: '/admin/projects', label: 'Projects', icon: FolderKanban })
   if (access.can('MANAGE_MODEL_CONFIGURATION')) admin.push({ to: '/admin/models', label: 'Model Registry', icon: Cpu })
+  if (access.can('VIEW_TOOL_REGISTRY')) admin.push({ to: '/admin/tools', label: 'Tools', icon: Wrench })
   if (admin.length > 0) sections.push({ label: 'Administration', items: admin })
   return sections
 }

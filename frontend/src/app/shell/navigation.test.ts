@@ -47,4 +47,24 @@ describe('navigationSections', () => {
   it('keeps administration in its own section', () => {
     expect(labels(ready(adminGrants), null)).toEqual(['Main: Home', 'Administration: Users, Projects, Model Registry'])
   })
+
+  it('shows project Tools to those who may view the project’s tools, and global Tools to tool admins', () => {
+    const grant = (permission: string, scope: string, projectId: string | null) => ({ permission, scope, projectId })
+    const toolViewer: Grants = {
+      roles: [{ role: 'ON_CALL_ENGINEER', projectId: PROJECT }],
+      permissions: [grant('VIEW_PROJECT', 'PROJECT', PROJECT), grant('VIEW_PROJECT_TOOLS', 'PROJECT', PROJECT)],
+    }
+    const toolAdmin: Grants = {
+      roles: adminGrants.roles,
+      permissions: [...adminGrants.permissions, grant('VIEW_TOOL_REGISTRY', 'ALL', null), grant('VIEW_PROJECT_TOOLS', 'ALL', null)],
+    }
+
+    expect(labels(ready(toolViewer), PROJECT)).toEqual(['Main: Home', 'Project: Overview, Tools'])
+    expect(labels(ready(toolViewer), 'another-project')).toEqual(['Main: Home'])
+    expect(labels(ready(toolAdmin), PROJECT)).toEqual([
+      'Main: Home',
+      'Project: Overview, Tools, Members',
+      'Administration: Users, Projects, Model Registry, Tools',
+    ])
+  })
 })

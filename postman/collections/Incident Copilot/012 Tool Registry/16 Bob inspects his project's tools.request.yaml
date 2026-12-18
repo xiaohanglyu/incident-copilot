@@ -1,0 +1,33 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/projects/{{projectId}}/tools'
+order: 16000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('The project catalog returns 200 to its owner', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const page = pm.response.json();
+
+      pm.test('Body is the first page of size 10', () => {
+        pm.expect(Object.keys(page).sort()).to.eql(['content', 'page', 'size', 'totalElements', 'totalPages']);
+        pm.expect(page.page).to.equal(0);
+        pm.expect(page.size).to.equal(10);
+      });
+
+      pm.test('Each tool shows its inputs, their types and which are required', () => {
+        page.content.forEach((tool) => {
+          pm.expect(tool.inputSchema.type, tool.name).to.equal('object');
+          Object.values(tool.inputSchema.properties).forEach((input) => pm.expect(input.type).to.exist);
+          (tool.inputSchema.required || []).forEach((name) => pm.expect(tool.inputSchema.properties).to.have.property(name));
+        });
+      });
