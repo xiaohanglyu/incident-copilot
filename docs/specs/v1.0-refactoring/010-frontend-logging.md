@@ -29,5 +29,7 @@ Make it possible to trace a user action through the frontend to its request outc
 - [ ] Captured DEBUG logs show a successful incident action and its request start and completion.
 - [ ] A failed request includes the request ID from the error body or response header when available.
 - [ ] A network failure without a response produces one failure outcome.
+- [ ] An HTTP 200 response that opens a stream produces no reply completion log until the client receives `done`.
+- [ ] A stream that emits `error` or ends without a terminal event records no successful reply.
 - [ ] Stopping a streamed reply records cancellation without an unexpected error.
 - [ ] Log capture tests find no distinctive private input values in success or failure logs.

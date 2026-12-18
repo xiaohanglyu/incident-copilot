@@ -26,6 +26,7 @@ Make list queries share one definition of which requests can reuse cached result
 
 - [ ] Paginated feature lists use shared key construction in production code.
 - [ ] Equivalent filters in different orders reuse one cache entry.
-- [ ] Changing a filter, page, or page size selects a distinct entry.
+- [ ] For single-page queries, changing a filter, page, or page size selects a distinct cache entry.
+- [ ] Loading older investigation messages adds pages to the same infinite query cache entry for that session and page size.
 - [ ] The same list under another user or project cannot reuse the original result.
 - [ ] A membership change invalidates all member pages for the affected project without invalidating another project's members.

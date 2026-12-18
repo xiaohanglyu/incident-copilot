@@ -6,8 +6,11 @@ Align backend and frontend code with current conventions while preserving docume
 
 ## Features
 
-Work through the phases in order. Keep each change small enough to review with its tests in one pull request.
+The backend and frontend tracks can run in parallel. Follow the listed order within each track.
+Keep each change small enough to review with its tests in one pull request.
 Link each spec when drafted. Mark an item Done after verifying its acceptance criteria.
+
+### Backend track
 
 **Phase 1 — Backend conventions**
 
@@ -38,14 +41,17 @@ Link each spec when drafted. Mark an item Done after verifying its acceptance cr
 | 008 | [Logging](008-logging.md) — Make key access management and incident state changes traceable without exposing sensitive data. | Medium | Draft |
 | 009 | [Test Maintainability](009-test-maintainability.md) — Share repeated test setup and cover business decisions in isolation. | Medium | Draft |
 
-**Phase 5 — Frontend conventions and asynchronous state**
+### Frontend track
+
+Items 012 and 013 include fixes for the documented session isolation and refresh defects.
+Add a regression test for each fix. Preserve behavior outside those scenarios.
 
 | ID | Feature | Priority | Status |
 | -- | ------- | -------- | ------ |
-| 010 | [Frontend Logging](010-frontend-logging.md) — Trace user actions and request outcomes without exposing private data. | Medium | Draft |
-| 011 | [List Query Keys](011-list-query-keys.md) — Share list key construction while preserving scoped cache invalidation. | Low | Draft |
 | 012 | [Investigation Session Isolation](012-investigation-session-isolation.md) — Keep drafts and late replies in their originating session. | High | Draft |
-| 013 | [Investigation Session Refresh](013-investigation-session-refresh.md) — Decouple session edits from background reads and recover from failed or stale reads. | Medium | Draft |
+| 011 | [List Query Keys](011-list-query-keys.md) — Share list key construction while preserving scoped cache invalidation. | Low | Draft |
+| 013 | [Investigation Session Refresh](013-investigation-session-refresh.md) — Decouple session edits from background reads and recover from failed or stale reads. | High | Draft |
+| 010 | [Frontend Logging](010-frontend-logging.md) — Trace user actions and request outcomes without exposing private data. | Medium | Draft |
 
 ## Out of Scope
 
@@ -55,6 +61,10 @@ Link each spec when drafted. Mark an item Done after verifying its acceptance cr
 
 - [ ] Every listed item is Done.
 - [ ] The full backend verification suite passes.
+- [ ] Frontend type checking passes.
+- [ ] The frontend production build succeeds.
+- [ ] Frontend unit tests pass.
+- [ ] Controlled Playwright tests pass.
 - [ ] The affected end-to-end workflows pass against the real backend.
 
 ## Open Questions
