@@ -5,7 +5,7 @@ import java.util.UUID;
 
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import dev.xiaohanglyu.incidentcopilot.tool.dto.ToolView;
-import dev.xiaohanglyu.incidentcopilot.tool.service.ToolRegistry;
+import dev.xiaohanglyu.incidentcopilot.tool.service.ToolCatalog;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,15 +22,15 @@ import org.springframework.web.bind.annotation.RestController;
 @PreAuthorize("@accessGuard.hasProjectPermission(authentication, #projectId, 'VIEW_PROJECT_TOOLS')")
 class ProjectToolController {
 
-    private final ToolRegistry toolRegistry;
+    private final ToolCatalog toolCatalog;
 
-    ProjectToolController(ToolRegistry toolRegistry) {
-        this.toolRegistry = toolRegistry;
+    ProjectToolController(ToolCatalog toolCatalog) {
+        this.toolCatalog = toolCatalog;
     }
 
     @GetMapping
     PageResponse<ToolView> listProjectTools(@PathVariable UUID projectId,
             @RequestParam Map<String, String> parameters) {
-        return toolRegistry.listProjectTools(projectId, parameters);
+        return toolCatalog.listProjectTools(projectId, parameters);
     }
 }

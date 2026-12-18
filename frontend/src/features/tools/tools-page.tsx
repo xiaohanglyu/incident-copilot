@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { AccessDenied, RequirePermission } from '@/features/access/access-denied'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
+import { TestTool } from './test-tool'
 import { ToolDetails } from './tool-details'
 import { fetchProjectTools, fetchTools, riskLabel, sourceLabel, toolKeys, type Tool } from './tool-api'
 
@@ -73,6 +74,7 @@ function ProjectTools({ projectId }: { projectId: string }) {
       tools={tools}
       page={page}
       onPageChange={setPage}
+      projectId={projectId}
       note="The tools available to investigations in this project. Read-only."
       emptyTitle="No tools are available in this project"
     />
@@ -81,11 +83,13 @@ function ProjectTools({ projectId }: { projectId: string }) {
 
 function ToolList({
   tools,
+  projectId,
   page,
   onPageChange,
   note,
   emptyTitle,
 }: {
+  projectId?: string
   tools: UseQueryResult<Page<Tool>>
   page: number
   onPageChange: (page: number) => void
@@ -162,6 +166,9 @@ function ToolList({
                       <TableRow id={detailsId}>
                         <TableCell colSpan={5} className="whitespace-normal bg-slate-50">
                           <ToolDetails tool={tool} />
+                          {projectId && tool.available && tool.riskLevel === 'READ_ONLY' && (
+                            <TestTool tool={tool} projectId={projectId} />
+                          )}
                         </TableCell>
                       </TableRow>
                     )}

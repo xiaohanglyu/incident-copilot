@@ -116,6 +116,8 @@ incident-copilot:
       # file: location replaces the bundled text. Read once at startup: a change needs a
       # restart, and a missing, unreadable, or blank prompt stops the backend.
       system-prompt: ${INVESTIGATION_SYSTEM_PROMPT:classpath:prompts/investigation.md}
+    tool-execution:
+      timeout: ${TOOL_EXECUTION_TIMEOUT:5s}
     tools:
       # Comma-separated names of built-in tools that cannot be used, such as
       # calculate,get_current_time. Admins still see them, as unavailable. An unknown name

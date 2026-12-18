@@ -15,6 +15,7 @@ import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.ActiveProfiles;
@@ -23,6 +24,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Covers what startup does to the schema: an empty database is migrated, an already
@@ -62,7 +64,7 @@ class DatabaseMigrationIT {
         List<String> versions = jdbcTemplate.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class);
 
-        assertThat(versions).containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
+        assertThat(versions).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
         assertThat(jdbcTemplate.queryForObject("SHOW server_version", String.class)).startsWith("18.7");
     }
 
@@ -81,7 +83,7 @@ class DatabaseMigrationIT {
                 """, String.class);
 
         assertThat(tables).containsExactly("app_user", "incident", "incident_event", "investigation_message",
-                "investigation_session", "project", "project_user_role", "role", "system_initialization", "user_role");
+                "investigation_session", "project", "project_user_role", "role", "system_initialization", "tool_execution", "user_role");
         assertThat(constraintsAndIndexes).isNotEmpty().allSatisfy(name -> assertThat(tables)
                 .anySatisfy(table -> assertThat(name).startsWith(table + "_")));
         assertThat(constraintsAndIndexes).contains("app_user_pkey", "app_user_issuer_subject_key",
@@ -129,8 +131,47 @@ class DatabaseMigrationIT {
         assertThat(jdbcTemplate.queryForList("""
                 SELECT column_default FROM information_schema.columns
                 WHERE table_name IN ('app_user', 'project', 'incident', 'incident_event', 'investigation_session',
-                                     'investigation_message') AND column_name = 'id'
-                """, String.class)).containsOnly("uuidv7()").hasSize(6);
+                                     'investigation_message', 'tool_execution') AND column_name = 'id'
+                """, String.class)).containsOnly("uuidv7()").hasSize(7);
+    }
+
+    @Test
+    void addsExecutionRecordsToExistingSessionsAndEnforcesScopeAndOutcome() {
+        DataSource source = dataSourceFor(freshDatabase("tool_execution_upgrade"));
+        Flyway.configure().dataSource(source).target("8").load().migrate();
+        JdbcTemplate database = new JdbcTemplate(source);
+        UUID actor = database.queryForObject("""
+                INSERT INTO app_user (issuer, subject, created_at, updated_at, last_login_at)
+                VALUES ('issuer', 'investigator', now(), now(), now()) RETURNING id
+                """, UUID.class);
+        UUID project = database.queryForObject("""
+                INSERT INTO project (name, status, created_by, created_at, updated_at)
+                VALUES ('Test', 'ACTIVE', ?, now(), now()) RETURNING id
+                """, UUID.class, actor);
+        UUID incident = database.queryForObject("""
+                INSERT INTO incident (incident_number, project_id, title, description, severity, status,
+                                      created_by, investigator_id, created_at, updated_at, version)
+                VALUES ('INC-0000-0000-0001', ?, 'Delays', 'Slow payments', 'SEV2', 'INVESTIGATING',
+                        ?, ?, now(), now(), 2) RETURNING id
+                """, UUID.class, project, actor, actor);
+        UUID session = database.queryForObject("""
+                INSERT INTO investigation_session (incident_id, is_default, title, model_id, created_by,
+                                                   created_at, updated_at, version)
+                VALUES (?, false, 'Test', 'model', ?, now(), now(), 1) RETURNING id
+                """, UUID.class, incident, actor);
+
+        assertThat(Flyway.configure().dataSource(source).load().migrate().migrationsExecuted).isOne();
+        String insert = """
+                INSERT INTO tool_execution (request_id, executed_by, project_id, incident_id, session_id, tool_name, status)
+                VALUES (uuidv7(), ?, ?, ?, ?, 'calculate', 'RUNNING')
+                """;
+        assertThat(database.update(insert, actor, project, incident, session)).isOne();
+        assertThatThrownBy(() -> database.update(insert, actor, UUID.randomUUID(), incident, session))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> database.update(insert, actor, project, incident, UUID.randomUUID()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> database.update("UPDATE tool_execution SET status = 'FAILED'"))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test

@@ -12,8 +12,8 @@ import tools.jackson.databind.JsonNode;
 public record ToolView(String name, String description, ToolSource source, RiskLevel riskLevel, boolean available,
         JsonNode inputSchema, List<ToolPermission> requiredPermissions) {
 
-    public static ToolView from(CopilotToolDefinition tool) {
+    public static ToolView from(CopilotToolDefinition tool, JsonNode schema) {
         return new ToolView(tool.name(), tool.description(), tool.source(), tool.riskLevel(), tool.available(),
-                tool.inputSchema(), tool.requiredPermissions());
+                schema, tool.requiredPermissions());
     }
 }

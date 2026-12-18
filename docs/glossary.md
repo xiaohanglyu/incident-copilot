@@ -39,4 +39,5 @@
 - **Severity** — The degree of incident impact, from SEV1 (critical) to SEV4 (little or no
   user impact).
 - **Tool** — An operation the agent can request during an investigation.
+- **Tool Execution** — One attempt to run a tool in an investigation session.
 - **Tool Registry** — The catalog of tools, their inputs, required permissions, and risk levels.
