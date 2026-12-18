@@ -34,6 +34,16 @@
 - Include the relevant scope, filters, and pagination in list query keys.
   Reuse the helpers in `src/api/queries.ts`.
 
+## Asynchronous State Management
+
+- Account for relevant intermediate states, including loading,
+  refreshing, cancellation, failure, and recovery.
+- Ensure UI invariants hold throughout asynchronous operations.
+- Do not rely on independent requests completing in a specific order.
+- Define how local and server state are reconciled when both
+  represent the same entity.
+- Avoid coupling UI transitions to unrelated requests.
+
 ## Logging
 
 - Log key user actions and API request lifecycles at DEBUG level.

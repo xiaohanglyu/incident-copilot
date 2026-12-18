@@ -5,6 +5,7 @@
 - [Version overview](templates/overview.md) for release planning.
 - [Simple feature](templates/simple.md) by default.
 - [Complex feature](templates/complex.md) only when interacting rules or failure recovery need a separate design section.
+- [Refactoring](templates/refactoring.md) for changes to internal structure that preserve observable behavior.
 
 Follow the template exactly. Remove placeholder comments and use "None" for empty sections.
 
