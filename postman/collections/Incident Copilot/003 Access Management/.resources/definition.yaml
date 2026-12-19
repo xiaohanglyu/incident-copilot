@@ -1,0 +1,39 @@
+$kind: collection
+name: 003 Access Management
+description: |-
+  Run in order with the Collection Runner. Cases 02-09 sign in Alice (the local
+  bootstrap admin) and Bob through Keycloak with the `keycloakTestUserPassword` vault
+  secret. Every run creates a new project with a unique name owned by Bob. Bob adds
+  Alice to it by email in cases 23-28, and Alice disables it at the end.
+order: 2000
+scripts:
+  - type: 'http:afterResponse'
+    language: text/javascript
+    code: |-
+      // Keycloak's own pages are not the backend's: they have no request ID.
+      if (!pm.info.requestName.includes('Keycloak')) {
+        const requestId = pm.response.headers.get('X-Request-ID');
+
+        pm.test('Response has a nonempty X-Request-ID header', () => {
+          pm.expect(requestId, 'X-Request-ID').to.be.a('string').and.not.empty;
+        });
+
+        const status = pm.response.code;
+
+        if (status >= 400) {
+          pm.test('Error body is JSON with a code, a message and the response request ID', () => {
+            pm.expect(pm.response.headers.get('Content-Type'), 'Content-Type').to.include('application/json');
+            const error = pm.response.json();
+            pm.expect(error.code, 'code').to.be.a('string').and.not.empty;
+            pm.expect(error.message, 'message').to.be.a('string').and.not.empty;
+            pm.expect(error.requestId, 'requestId').to.equal(requestId);
+          });
+        }
+
+        if (status === 200 || status === 201) {
+          pm.test('Success body is JSON and is not cached', () => {
+            pm.expect(pm.response.headers.get('Content-Type'), 'Content-Type').to.include('application/json');
+            pm.expect(pm.response.headers.get('Cache-Control'), 'Cache-Control').to.include('no-store');
+          });
+        }
+      }

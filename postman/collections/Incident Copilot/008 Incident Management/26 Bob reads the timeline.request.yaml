@@ -1,0 +1,24 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/projects/{{incidentProjectId}}/incidents/{{incidentId}}/timeline'
+order: 26000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Timeline returns 200 with one event per version, in order', () => {
+        pm.response.to.have.status(200);
+        const events = pm.response.json().content;
+        pm.expect(events.map((event) => event.version)).to.eql([1, 2, 3, 4]);
+        pm.expect(events.map((event) => event.eventType)).to.eql(['CREATED', 'STATUS_CHANGED', 'STATUS_CHANGED', 'STATUS_CHANGED']);
+        pm.expect(events[3].previousStatus).to.equal('RESOLVED');
+        pm.expect(events[3].newStatus).to.equal('INVESTIGATING');
+        pm.expect(events[3].reason).to.equal('Errors are back');
+        pm.expect(events[3].actor.id).to.equal(pm.variables.get('bobUserId'));
+      });

@@ -1,0 +1,44 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/model-providers'
+order: 13000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Providers returns 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const page = pm.response.json();
+
+      pm.test('Body is the first page of size 10', () => {
+        pm.expect(Object.keys(page).sort()).to.eql(['content', 'page', 'size', 'totalElements', 'totalPages']);
+        pm.expect(page.page).to.equal(0);
+        pm.expect(page.size).to.equal(10);
+      });
+
+      pm.test('Providers are sorted by ID and have exactly the documented fields', () => {
+        const ids = page.content.map((provider) => provider.id);
+        pm.expect(ids).to.eql([...ids].sort());
+        page.content.forEach((provider) => {
+          pm.expect(Object.keys(provider).sort()).to.eql(['available', 'credentialStatus', 'enabled', 'id', 'name', 'type']);
+          pm.expect(['NOT_REQUIRED', 'CONFIGURED', 'MISSING']).to.include(provider.credentialStatus);
+          pm.expect(provider.available).to.equal(provider.enabled && provider.credentialStatus !== 'MISSING');
+        });
+      });
+
+      pm.variables.set('firstProviderId', page.content.length > 0 ? page.content[0].id : '');
+
+      pm.test('The response holds no key, variable name or endpoint', () => {
+        const body = pm.response.text();
+        ['apiKey', 'api-key', 'baseUrl', 'base-url', 'MODEL_API_KEY'].forEach((word) => {
+          pm.expect(body.includes(word), word).to.equal(false);
+        });
+      });

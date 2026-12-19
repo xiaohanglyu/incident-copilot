@@ -1,0 +1,44 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects/{{chatProjectId}}/chat/messages'
+order: 17000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+  - key: 'Accept'
+    value: 'text/event-stream'
+body:
+  type: json
+  content: |-
+    { "modelId": "{{chatModelId}}", "prompt": "Reply with one short sentence about request latency." }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      if (!pm.variables.get('chatModelId')) {
+        console.log('No model is available to this project: skipped.');
+        pm.execution.skipRequest();
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('The stream returns 200 as text/event-stream', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.headers.get('Content-Type')).to.include('text/event-stream');
+      });
+
+      const events = pm.response.text().split(/\r?\n\r?\n/)
+        .map((block) => block.split(/\r?\n/).find((line) => line.startsWith('event:')))
+        .filter(Boolean)
+        .map((line) => line.substring('event:'.length).trim());
+
+      pm.test('Deltas come first and one done event ends the stream (an error event means the model failed)', () => {
+        pm.expect(events.length, 'events').to.be.above(1);
+        pm.expect(events.slice(0, -1).every((name) => name === 'delta'), 'only deltas before the end').to.equal(true);
+        pm.expect(events[events.length - 1]).to.equal('done');
+      });

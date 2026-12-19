@@ -1,0 +1,33 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects'
+order: 13000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+  - key: '{{adminCsrfHeader}}'
+    value: '{{adminCsrfToken}}'
+body:
+  type: json
+  content: |-
+    {
+      "name": "{{incidentProjectName}}",
+      "description": "Created by the Postman collection",
+      "ownerIds": ["{{bobUserId}}"]
+    }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      pm.variables.set('incidentProjectName', 'Postman incidents ' + Date.now());
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Project creation returns 201', () => {
+        pm.response.to.have.status(201);
+      });
+
+      pm.variables.set('incidentProjectId', pm.response.json().id);

@@ -1,0 +1,37 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects/{{incidentProjectId}}/incidents/{{incidentId}}/investigation-sessions'
+order: 20000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+body:
+  type: json
+  content: |-
+    { "modelId": "{{investigationModelId}}" }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      if (!pm.variables.get('investigationModelId')) {
+        console.log('No model is available to this project: skipped.');
+        pm.execution.skipRequest();
+      }
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('New Chat returns 201 with an empty default chat called New Chat', () => {
+        pm.response.to.have.status(201);
+        const chat = pm.response.json();
+        pm.expect(chat.title).to.equal('New Chat');
+        pm.expect(chat.isDefault).to.equal(true);
+        pm.expect(chat.modelId).to.equal(pm.variables.get('investigationModelId'));
+        pm.expect(chat.version).to.equal(1);
+      });
+
+      pm.variables.set('chatId', pm.response.json().id);

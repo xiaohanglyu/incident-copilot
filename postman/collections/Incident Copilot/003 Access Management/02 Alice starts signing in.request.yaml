@@ -1,0 +1,28 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/oauth2/authorization/keycloak'
+order: 2000
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Starting sign-in returns 302 to Keycloak', () => {
+        pm.response.to.have.status(302);
+        const location = pm.response.headers.get('Location') || '';
+        pm.expect(location.includes('/protocol/openid-connect/auth?'), 'Location is the Keycloak authorization endpoint').to.equal(true);
+      });
+
+      const pendingSession = pm.response.headers.all()
+        .filter((header) => header.key.toLowerCase() === 'set-cookie')
+        .map((header) => header.value.split(';')[0])
+        .find((cookie) => cookie.startsWith('SESSION='));
+
+      pm.test('The backend starts a session to remember the sign-in', () => {
+        pm.expect(Boolean(pendingSession), 'SESSION cookie set').to.equal(true);
+      });
+
+      pm.variables.set('adminPendingSession', pendingSession);
+      pm.variables.set('adminAuthorizationUrl', pm.response.headers.get('Location'));

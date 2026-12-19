@@ -1,0 +1,41 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects'
+order: 20000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+  - key: '{{adminCsrfHeader}}'
+    value: '{{adminCsrfToken}}'
+body:
+  type: json
+  content: |-
+    {
+      "name": "{{projectName}}",
+      "description": "Created by the Postman collection",
+      "ownerIds": ["{{bobUserId}}"]
+    }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Project creation returns 201', () => {
+        pm.response.to.have.status(201);
+      });
+
+      const project = pm.response.json();
+
+      pm.test('Location points at the new project', () => {
+        pm.expect(pm.response.headers.get('Location')).to.match(new RegExp('/api/v1/projects/' + project.id + '$'));
+      });
+
+      pm.test('The project is active, named as requested and created by Alice', () => {
+        pm.expect(project.name).to.equal(pm.variables.get('projectName'));
+        pm.expect(project.status).to.equal('ACTIVE');
+        pm.expect(project.createdBy).to.equal(pm.variables.get('aliceUserId'));
+      });
+
+      pm.variables.set('projectId', project.id);

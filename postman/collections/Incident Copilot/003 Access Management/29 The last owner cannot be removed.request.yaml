@@ -1,0 +1,20 @@
+$kind: http-request
+method: DELETE
+url: '{{baseUrl}}/api/v1/projects/{{projectId}}/members/{{bobUserId}}'
+order: 29000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+  - key: '{{adminCsrfHeader}}'
+    value: '{{adminCsrfToken}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Removing the only owner returns 409 LAST_ACTIVE_PROJECT_OWNER', () => {
+        pm.response.to.have.status(409);
+        pm.expect(pm.response.json().code).to.equal('LAST_ACTIVE_PROJECT_OWNER');
+      });

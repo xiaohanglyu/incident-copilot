@@ -1,0 +1,27 @@
+$kind: http-request
+method: PUT
+url: '{{baseUrl}}/api/v1/users/{{aliceUserId}}/roles'
+order: 19000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+  - key: '{{adminCsrfHeader}}'
+    value: '{{adminCsrfToken}}'
+body:
+  type: json
+  content: |-
+    { "roles": [] }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Changing one\'s own roles returns 409 SELF_MODIFICATION_NOT_ALLOWED', () => {
+        pm.response.to.have.status(409);
+        pm.expect(pm.response.json().code).to.equal('SELF_MODIFICATION_NOT_ALLOWED');
+      });
+
+      // A unique name for the project the next cases create.
+      pm.variables.set('projectName', 'Postman ' + Date.now());

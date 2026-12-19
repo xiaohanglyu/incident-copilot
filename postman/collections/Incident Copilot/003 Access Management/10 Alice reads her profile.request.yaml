@@ -1,0 +1,19 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/me'
+order: 10000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Profile with the session from case 05 returns 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      pm.variables.set('aliceUserId', pm.response.json().id);

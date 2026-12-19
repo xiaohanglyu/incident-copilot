@@ -1,0 +1,18 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/me'
+order: 15000
+headers:
+  - key: Cookie
+    value: 'SESSION={{aliceSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Replaying the cookie from case 09 returns 401 UNAUTHENTICATED', () => {
+        pm.response.to.have.status(401);
+        pm.expect(pm.response.json().code).to.equal('UNAUTHENTICATED');
+      });

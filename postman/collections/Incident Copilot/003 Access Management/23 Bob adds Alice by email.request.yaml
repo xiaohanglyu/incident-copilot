@@ -1,0 +1,35 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects/{{projectId}}/members'
+order: 23000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+body:
+  type: json
+  content: |-
+    {
+      "email": "  ALICE@Example.com ",
+      "roles": ["STAKEHOLDER"]
+    }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Adding a member by email returns 201', () => {
+        pm.response.to.have.status(201);
+      });
+
+      const member = pm.response.json();
+
+      pm.test('Mixed case and spaces match Alice, who joins as STAKEHOLDER', () => {
+        pm.expect(member.userId).to.equal(pm.variables.get('aliceUserId'));
+        pm.expect(member.email).to.equal('alice@example.com');
+        pm.expect(member.status).to.equal('ACTIVE');
+        pm.expect(member.roles).to.eql(['STAKEHOLDER']);
+      });

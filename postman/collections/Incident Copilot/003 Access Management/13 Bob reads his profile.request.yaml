@@ -1,0 +1,25 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/me'
+order: 13000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Profile with the session from case 09 returns 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const profile = pm.response.json();
+
+      pm.test('The member session belongs to someone other than Alice', () => {
+        pm.expect(profile.id).to.not.equal(pm.variables.get('aliceUserId'));
+      });
+
+      pm.variables.set('bobUserId', profile.id);

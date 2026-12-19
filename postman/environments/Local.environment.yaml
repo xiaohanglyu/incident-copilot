@@ -1,0 +1,8 @@
+name: Local
+values:
+  - key: baseUrl
+    value: 'http://localhost:8080'
+    description: The backend started with the local profile.
+  - key: keycloakLogoutEndpoint
+    value: 'http://localhost:8180/realms/incident-copilot/protocol/openid-connect/logout'
+    description: The end-session endpoint of the default OIDC_ISSUER_URI. Logout must redirect here.

@@ -1,0 +1,24 @@
+$kind: http-request
+method: PATCH
+url: '{{baseUrl}}/api/v1/projects/{{incidentProjectId}}/incidents/{{incidentId}}'
+order: 22000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+body:
+  type: json
+  content: |-
+    { "version": 3, "title": "Late fix" }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Editing a resolved incident returns 409 INCIDENT_NOT_EDITABLE', () => {
+        pm.response.to.have.status(409);
+        pm.expect(pm.response.json().code).to.equal('INCIDENT_NOT_EDITABLE');
+      });

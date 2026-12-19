@@ -1,0 +1,42 @@
+# Model providers and models (feature 006). Admins see them in the Model Registry; nothing
+# here contacts a provider. A change takes effect when the backend restarts; this file is
+# packaged in the jar, so changing it means rebuilding.
+#
+# Keys never go in this file: reference an environment variable with an empty default,
+# list its name in .env.example, and set the value in .env or the deployment. Leave
+# api-key out for a keyless endpoint. Example:
+#
+# incident-copilot:
+#   ai:
+#     providers:
+#       - id: primary                      # stable; never reuse a retired ID
+#         name: Primary
+#         type: OPENAI_COMPATIBLE
+#         base-url: https://models.example.com/v1
+#         api-key: ${MODEL_API_KEY_PRIMARY:}
+#         enabled: true                    # optional, true by default
+#         models:
+#           - id: primary-chat             # unique across all providers
+#             name: example-chat           # what the provider calls the model
+#             display-name: Example Chat
+#             context-window: 131072       # tokens, input and output together
+#             max-output-tokens: 8192      # 1 to context-window
+#             tokenizer: example-tokenizer
+#
+incident-copilot:
+  ai:
+    providers:
+      # llama.cpp's llama-server on a machine in the local network. Set its address in
+      # .env as MODEL_BASE_URL_LOCAL_LLAMA; the default is only a placeholder, and the
+      # registry never contacts it. The server runs without --api-key, so http is allowed.
+      - id: local-llama
+        name: Local llama.cpp
+        type: OPENAI_COMPATIBLE
+        base-url: ${MODEL_BASE_URL_LOCAL_LLAMA:http://localhost:8080/v1}
+        models:
+          - id: local-gemma-4-26b
+            name: gemma-4-26b-q4_k_m.gguf        # the ID the server lists at /v1/models
+            display-name: Gemma 4 26B (Q4_K_M)
+            context-window: 131072               # the server's -c, with one slot (-np 1)
+            max-output-tokens: 8192              # room to think, then answer; the server sets no limit
+            tokenizer: gemma-4

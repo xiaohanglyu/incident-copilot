@@ -1,0 +1,37 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/projects/{{chatProjectId}}/models?size=100'
+order: 14000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Project models returns 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const page = pm.response.json();
+
+      pm.test('Models are sorted by ID and have only an ID and a display name', () => {
+        const ids = page.content.map((model) => model.id);
+        pm.expect(ids).to.eql([...ids].sort());
+        page.content.forEach((model) => {
+          pm.expect(Object.keys(model).sort()).to.eql(['displayName', 'id']);
+        });
+      });
+
+      pm.test('The response holds no key, provider or endpoint', () => {
+        const body = pm.response.text();
+        ['apiKey', 'baseUrl', 'providerId', 'available', 'enabled'].forEach((word) => {
+          pm.expect(body.includes(word), word).to.equal(false);
+        });
+      });
+
+      // Cases 16 and 17 use the first model; with none, they are skipped.
+      pm.variables.set('chatModelId', page.content.length > 0 ? page.content[0].id : '');

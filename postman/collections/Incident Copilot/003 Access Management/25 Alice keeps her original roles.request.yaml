@@ -1,0 +1,22 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/projects/{{projectId}}/members'
+order: 25000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Members return 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test('The refused addition did not replace Alice\'s roles', () => {
+        const alice = pm.response.json().content.find((member) => member.userId === pm.variables.get('aliceUserId'));
+        pm.expect(alice.roles).to.eql(['STAKEHOLDER']);
+      });

@@ -1,0 +1,15 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/projects/00000000-0000-4000-8000-000000000000/incidents/00000000-0000-4000-8000-000000000000/investigation-sessions/default'
+order: 1000
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('A conversation without a session returns 401 UNAUTHENTICATED', () => {
+        pm.response.to.have.status(401);
+        pm.expect(pm.response.json().code).to.equal('UNAUTHENTICATED');
+      });

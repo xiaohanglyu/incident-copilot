@@ -1,0 +1,38 @@
+# Local development. Activate with SPRING_PROFILES_ACTIVE=local. Credentials still come
+# from .env or the environment, never from this file.
+spring:
+  config:
+    # Maven runs from backend/. Share the repository .env with Docker Compose.
+    import: optional:file:../.env[.properties]
+
+server:
+  servlet:
+    session:
+      cookie:
+        # Local runs are plain HTTP.
+        secure: false
+
+incident-copilot:
+  authentication:
+    # The Keycloak realm from compose.yaml. Each value can still be replaced from .env.
+    registration-id: ${OIDC_REGISTRATION_ID:keycloak}
+    issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8180/realms/incident-copilot}
+    authorization-uri: ${OIDC_AUTHORIZATION_URI:${incident-copilot.authentication.issuer-uri}/protocol/openid-connect/auth}
+    token-uri: ${OIDC_TOKEN_URI:${incident-copilot.authentication.issuer-uri}/protocol/openid-connect/token}
+    jwk-set-uri: ${OIDC_JWK_SET_URI:${incident-copilot.authentication.issuer-uri}/protocol/openid-connect/certs}
+    user-info-uri: ${OIDC_USER_INFO_URI:${incident-copilot.authentication.issuer-uri}/protocol/openid-connect/userinfo}
+    end-session-uri: ${OIDC_END_SESSION_URI:${incident-copilot.authentication.issuer-uri}/protocol/openid-connect/logout}
+    # After sign-in the browser lands on / of the origin it signed in from: the frontend
+    # at http://localhost:5173 when started there. Without the frontend, set
+    # AUTH_POST_LOGIN_URI=/api/v1/me to land on the profile instead.
+    post-login-uri: ${AUTH_POST_LOGIN_URI:/}
+
+management:
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    dev.xiaohanglyu.incidentcopilot: DEBUG
+    org.flywaydb: DEBUG

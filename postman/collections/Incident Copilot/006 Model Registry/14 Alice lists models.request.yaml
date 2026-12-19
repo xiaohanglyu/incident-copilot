@@ -1,0 +1,44 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/models?size=100'
+order: 14000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Models returns 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const page = pm.response.json();
+
+      pm.test('Models are sorted by ID and have exactly the documented fields', () => {
+        const ids = page.content.map((model) => model.id);
+        pm.expect(ids).to.eql([...ids].sort());
+        page.content.forEach((model) => {
+          pm.expect(Object.keys(model).sort()).to.eql(['available', 'contextWindow', 'displayName', 'enabled', 'id',
+            'maxOutputTokens', 'name', 'providerId', 'tokenizer']);
+          pm.expect(model.maxOutputTokens).to.be.within(1, model.contextWindow);
+          if (!model.enabled) {
+            pm.expect(model.available, model.id + ' available').to.equal(false);
+          }
+        });
+      });
+
+      pm.variables.set('modelCountByProvider', JSON.stringify(page.content.reduce((counts, model) => {
+        counts[model.providerId] = (counts[model.providerId] || 0) + 1;
+        return counts;
+      }, {})));
+
+      pm.test('The response holds no key, variable name or endpoint', () => {
+        const body = pm.response.text();
+        ['apiKey', 'api-key', 'baseUrl', 'base-url', 'MODEL_API_KEY'].forEach((word) => {
+          pm.expect(body.includes(word), word).to.equal(false);
+        });
+      });

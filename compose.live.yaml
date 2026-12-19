@@ -1,0 +1,50 @@
+# Throwaway services for the live Playwright suite (frontend/e2e-live). Started by
+# `npm run test:live` under its own project name, so it never touches the containers or
+# data of compose.yaml. Host ports are random and data lives in memory: `down` removes
+# everything. The runner passes fresh credentials in the environment for every run.
+services:
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: incident_copilot
+      POSTGRES_USER: incident_copilot
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?the live runner sets DB_PASSWORD}
+    ports:
+      - "127.0.0.1::5432"
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: pg_isready -U incident_copilot -d incident_copilot
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:8.4.4
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?the live runner sets REDIS_PASSWORD}", "--save", ""]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    ports:
+      - "127.0.0.1::6379"
+    healthcheck:
+      test: redis-cli ping | grep -q PONG
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?the live runner sets KEYCLOAK_ADMIN_PASSWORD}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?the live runner sets OIDC_CLIENT_SECRET}
+      KEYCLOAK_TEST_USER_PASSWORD: ${KEYCLOAK_TEST_USER_PASSWORD:?the live runner sets KEYCLOAK_TEST_USER_PASSWORD}
+      # The browser signs in through Vite on 5173, which forwards to the backend.
+      APP_REDIRECT_URI: http://localhost:5173/login/oauth2/code/keycloak
+      APP_FRONTEND_REDIRECT_URI: http://localhost:5173/login/oauth2/code/keycloak
+      APP_FRONTEND_POST_LOGOUT_REDIRECT_URI: http://localhost:5173/signed-out
+    ports:
+      - "127.0.0.1::8080"
+    volumes:
+      - ./keycloak/incident-copilot-realm.json:/opt/keycloak/data/import/incident-copilot-realm.json:ro

@@ -1,0 +1,26 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects/{{chatProjectId}}/chat/messages'
+order: 18000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+  - key: 'Accept'
+    value: 'text/event-stream'
+body:
+  type: json
+  content: |-
+    { "modelId": "no-such-model", "prompt": "Hello" }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('An unknown model returns 404 MODEL_NOT_FOUND as JSON, even for a stream request', () => {
+        pm.response.to.have.status(404);
+        pm.expect(pm.response.json().code).to.equal('MODEL_NOT_FOUND');
+      });

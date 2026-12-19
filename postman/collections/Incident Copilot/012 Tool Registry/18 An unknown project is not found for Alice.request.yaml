@@ -1,0 +1,18 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/projects/00000000-0000-7000-8000-000000000000/tools'
+order: 18000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('An admin gets 404 PROJECT_NOT_FOUND for an unknown project', () => {
+        pm.response.to.have.status(404);
+        pm.expect(pm.response.json().code).to.equal('PROJECT_NOT_FOUND');
+      });

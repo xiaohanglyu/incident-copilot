@@ -1,0 +1,28 @@
+$kind: http-request
+method: GET
+url: '{{adminAuthorizationUrl}}'
+order: 3000
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Keycloak returns its login page', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const form = pm.response.text().match(/<form[^>]*id="kc-form-login"[^>]*?action="([^"]+)"/);
+
+      pm.test('The page has the Keycloak login form', () => {
+        pm.expect(Boolean(form), 'kc-form-login').to.equal(true);
+      });
+
+      const keycloakCookies = pm.response.headers.all()
+        .filter((header) => header.key.toLowerCase() === 'set-cookie')
+        .map((header) => header.value.split(';')[0])
+        .join('; ');
+
+      pm.variables.set('adminKeycloakCookies', keycloakCookies);
+      pm.variables.set('adminLoginAction', form ? form[1].replace(/&amp;/g, '&') : '');

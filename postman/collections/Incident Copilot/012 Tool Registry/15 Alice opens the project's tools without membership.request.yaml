@@ -1,0 +1,26 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/projects/{{projectId}}/tools?size=100'
+order: 15000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('The project catalog returns 200 to an admin who is not a member', () => {
+        pm.response.to.have.status(200);
+      });
+
+      const page = pm.response.json();
+
+      pm.test('It lists only the available tools, and counts only them', () => {
+        const expected = JSON.parse(pm.variables.get('availableToolNames'));
+        pm.expect(page.content.map((tool) => tool.name)).to.eql(expected);
+        pm.expect(page.totalElements).to.equal(expected.length);
+        page.content.forEach((tool) => pm.expect(tool.available, tool.name).to.equal(true));
+      });
