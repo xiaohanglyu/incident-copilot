@@ -214,7 +214,7 @@ function Conversation({ incident }: { incident: Incident }) {
   const bar = (
     <SessionBar
       incident={incident}
-      sessions={sessions.data ?? []}
+      list={sessions}
       selectedId={shownId}
       onSelect={select}
       canCreate={canCreate}
@@ -366,6 +366,7 @@ function SavedConversation({
   const user = useCurrentUser()
   const { prompt } = draft
   const messages = useInvestigationMessages(incident.projectId, incident.id, investigationSession.id)
+  const { isChecking, checkReply } = useReplyCheck(incident, investigationSession)
   const send = useSendMessage(incident, draft, investigationSession.modelId, (signal, onText) => {
     const message = { prompt, version: investigationSession.version }
     const { projectId, id } = incident
@@ -377,7 +378,8 @@ function SavedConversation({
   // While a reply is shown live, its saved pair stays hidden, even once the reload has it complete.
   const live = draft.reply?.live ?? null
   const shown = live ? messages.messages.filter((message) => message.sequence <= live.after) : messages.messages
-  const isPending = draft.reply !== null || pending !== undefined
+  // While a check is on its way, Send waits until the incident and session confirm it is still allowed.
+  const isPending = draft.reply !== null || pending !== undefined || isChecking
   const isActive = incident.status === 'INVESTIGATING'
   const canWrite = incident.actions.canSendInvestigationMessage && isActive && investigationSession.modelAvailable
   const canSend = canWrite && prompt.trim() !== '' && !isPending
@@ -437,6 +439,18 @@ function SavedConversation({
             ))}
             {live && <LiveTurn live={live} />}
           </ol>
+          {pending && draft.reply === null && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="self-start"
+              disabled={isChecking}
+              onClick={() => void checkReply()}
+            >
+              {isChecking ? 'Checking…' : 'Check for the reply'}
+            </Button>
+          )}
         </div>
       )}
 
@@ -454,6 +468,38 @@ function SavedConversation({
       )}
     </div>
   )
+}
+
+/**
+ * Check for the reply: reloads the saved reply, the session and the incident together, so a
+ * reply that ended elsewhere shows without another Send, and Send returns only if still allowed.
+ */
+function useReplyCheck(incident: Incident, investigationSession: InvestigationSession) {
+  const queryClient = useQueryClient()
+  const user = useCurrentUser()
+  const [isChecking, setChecking] = useState(false)
+
+  async function checkReply() {
+    const { projectId, id: incidentId } = incident
+    const exactKeys = [
+      incidentKeys.details(user.id, projectId, incidentId),
+      investigationKeys.session(user.id, projectId, incidentId),
+      investigationKeys.sessionById(user.id, projectId, incidentId, investigationSession.id),
+    ]
+    const messagesKey = investigationKeys.messages(user.id, projectId, incidentId, investigationSession.id)
+
+    setChecking(true)
+    try {
+      await Promise.all([
+        ...exactKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey, exact: true })),
+        queryClient.invalidateQueries({ queryKey: messagesKey }),
+      ])
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  return { isChecking, checkReply }
 }
 
 function MessageItem({ message, author }: { message: InvestigationMessage; author: string }) {
