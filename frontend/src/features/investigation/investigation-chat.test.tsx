@@ -97,6 +97,12 @@ type ChatBackendOptions = {
   incidentGate?: () => Promise<void>
   /** Holds each read of a session by ID until it resolves, such as opening an uncached chat. */
   sessionGate?: (sessionId: string) => Promise<void> | undefined
+  /** Holds each read of the default session's messages until it resolves, such as a slow history reload. */
+  messagesGate?: () => Promise<void> | undefined
+  /** Holds each read of the list of chats until it resolves. */
+  listGate?: () => Promise<void> | undefined
+  /** Answers a read of the list of chats instead, such as an outage. */
+  failList?: () => Response | null
   /** Streams the reply through this instead of answering at once. */
   streamSend?: (request: TestRequest, stream: ReturnType<typeof eventStream>, save: (content: string, status: InvestigationMessage['status']) => void) => void
 }
@@ -104,7 +110,20 @@ type ChatBackendOptions = {
 const wantsStream = (request: TestRequest) => (request.headers.accept ?? request.headers.Accept ?? '').includes('text/event-stream')
 
 /** An incident with a conversation that behaves as the server does, recording every Send. */
-function chatBackend({ initial, session = null, messages = [], failSend, timesOutAfterSaving = false, incidentGate, sessionGate, streamSend, others = [] }: ChatBackendOptions) {
+function chatBackend({
+  initial,
+  session = null,
+  messages = [],
+  failSend,
+  timesOutAfterSaving = false,
+  incidentGate,
+  sessionGate,
+  messagesGate,
+  listGate,
+  failList,
+  streamSend,
+  others = [],
+}: ChatBackendOptions) {
   let current = initial
   let stored = session
   let extra = [...others]
@@ -117,8 +136,9 @@ function chatBackend({ initial, session = null, messages = [], failSend, timesOu
     const find = () => (stored?.id === id ? stored : extra.find((candidate) => candidate.id === id))
     return {
       [`GET ${sessionsPath}/${id}`]: async () => {
-        await sessionGate?.(id)
+        // Read as the request arrives, so a held answer can be older than a later change.
         const found = find()
+        await sessionGate?.(id)
         return found ? json(found) : apiError(404, 'INVESTIGATION_SESSION_NOT_FOUND', 'Investigation session not found.')
       },
       [`PATCH ${sessionsPath}/${id}`]: (request: TestRequest) => {
@@ -175,9 +195,16 @@ function chatBackend({ initial, session = null, messages = [], failSend, timesOu
       },
       [`GET ${incidentPath}/timeline`]: ({ search }) => page([], search),
       [`GET ${sessionsPath}/default`]: () => (stored ? json(stored) : new Response(null, { status: 204 })),
-      [`GET ${sessionsPath}/${SESSION}/messages`]: ({ search }) => page([...saved].reverse(), search),
+      [`GET ${sessionsPath}/${SESSION}/messages`]: async ({ search }) => {
+        await messagesGate?.()
+        return page([...saved].reverse(), search)
+      },
       [`GET ${sessionsPath}/${NEW_SESSION}/messages`]: ({ search }) => page([], search),
-      [`GET ${sessionsPath}`]: ({ search }) => page([...extra, ...(stored ? [stored] : [])], search),
+      [`GET ${sessionsPath}`]: async ({ search }) => {
+        const listed = [...extra, ...(stored ? [stored] : [])]
+        await listGate?.()
+        return failList?.() ?? page(listed, search)
+      },
       [`POST ${sessionsPath}`]: (request) => {
         edits.push(request)
         const body = request.body as { modelId: string; title?: string }
@@ -222,6 +249,14 @@ function chatBackend({ initial, session = null, messages = [], failSend, timesOu
     sends,
     edits,
     current: () => current,
+    setIncident: (next: Incident) => {
+      current = next
+    },
+    /** Saves a change to one message, as the server does when a pending reply ends. */
+    updateMessage: (id: string, change: Partial<InvestigationMessage>) => {
+      const index = saved.findIndex((message) => message.id === id)
+      saved[index] = { ...saved[index]!, ...change }
+    },
     /** The sender loses history access, as when removed from the project. */
     revoke: () => {
       current = { ...current, actions: { ...current.actions, canViewInvestigationHistory: false, canSendInvestigationMessage: false } }
@@ -1014,5 +1049,225 @@ describe('Investigation session isolation', () => {
       { modelId: 'local-gemma', prompt: 'Why slow?', incidentVersion: 1 },
       { prompt: 'Why slow?', version: 1 },
     ])
+  })
+})
+
+describe('Investigation session refresh', () => {
+  const chatPath = `/projects/${PROJECT}/incidents/${INCIDENT}`
+  const investigating = () => incident('INVESTIGATING', {}, 2)
+  const lockWaits = () => savedSession({ id: NEW_SESSION, title: 'Lock waits', isDefault: false })
+  const unavailable = () => apiError(503, 'SERVICE_UNAVAILABLE', 'The service is unavailable.')
+
+  it('opens a newly created chat while the previous chat history is still reloading', async () => {
+    let isHolding = false
+    const history = deferred<void>()
+    const list = deferred<void>()
+    const backend = chatBackend({
+      initial: investigating(),
+      session: savedSession(),
+      messages: pair(1, 'Why slow?', 'The database.'),
+      messagesGate: () => (isHolding ? history.promise : undefined),
+      listGate: () => (isHolding ? list.promise : undefined),
+    })
+    await renderApp(chatPath, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    expect(await within(area).findByText('The database.')).toBeInTheDocument()
+    isHolding = true
+    await userEvent.click(within(area).getByRole('button', { name: 'New Chat' }))
+    const dialog = await screen.findByRole('dialog', { name: 'New Chat' })
+    await userEvent.selectOptions(await within(dialog).findByLabelText('Model'), 'hosted-chat')
+    await userEvent.type(within(dialog).getByLabelText('Title (optional)'), 'Lock waits')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create chat' }))
+
+    expect(await within(area).findByRole('heading', { name: 'Lock waits' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'New Chat' })).not.toBeInTheDocument()
+    expect(within(area).getByLabelText('Chat')).toHaveValue(NEW_SESSION)
+    expect(backend.edits).toHaveLength(1)
+
+    await act(async () => {
+      history.resolve()
+      list.resolve()
+    })
+  })
+
+  it('closes the rename editor while the list of chats is still reloading', async () => {
+    let isHolding = false
+    const list = deferred<void>()
+    const backend = chatBackend({ initial: investigating(), session: savedSession(), listGate: () => (isHolding ? list.promise : undefined) })
+    await renderApp(chatPath, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    await userEvent.click(await within(area).findByRole('button', { name: 'Rename Investigation' }))
+    const title = within(area).getByLabelText('Chat title')
+    await userEvent.clear(title)
+    await userEvent.type(title, 'Pool exhaustion')
+    const reads = backend.calls('GET', sessionsPath).length
+    isHolding = true
+    await userEvent.click(within(area).getByRole('button', { name: 'Save' }))
+
+    expect(await within(area).findByRole('heading', { name: 'Pool exhaustion' })).toBeInTheDocument()
+    expect(within(area).queryByLabelText('Chat title')).not.toBeInTheDocument()
+    expect(within(within(area).getByLabelText('Chat')).getByRole('option', { name: 'Pool exhaustion' })).toBeInTheDocument()
+    expect(backend.calls('GET', sessionsPath).length).toBeGreaterThan(reads)
+
+    await act(async () => list.resolve())
+  })
+
+  it('keeps a changed model and version when an older read of the chat arrives later', async () => {
+    let isHolding = false
+    const stale = deferred<void>()
+    const backend = chatBackend({
+      initial: investigating(),
+      session: savedSession(),
+      others: [lockWaits()],
+      sessionGate: (id) => (isHolding && id === SESSION ? stale.promise : undefined),
+    })
+    await renderApp(`${chatPath}?sessionId=${SESSION}`, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    expect(await within(area).findByRole('heading', { name: 'Investigation', level: 4 })).toBeInTheDocument()
+    await userEvent.selectOptions(within(area).getByLabelText('Chat'), NEW_SESSION)
+    expect(await within(area).findByRole('heading', { name: 'Lock waits' })).toBeInTheDocument()
+    const reads = backend.calls('GET', `${sessionsPath}/${SESSION}`).length
+    isHolding = true
+    // Back to the cached chat: it shows at once and is read again in the background.
+    await userEvent.selectOptions(within(area).getByLabelText('Chat'), SESSION)
+    expect(await within(area).findByRole('heading', { name: 'Investigation', level: 4 })).toBeInTheDocument()
+    await waitFor(() => expect(backend.calls('GET', `${sessionsPath}/${SESSION}`).length).toBeGreaterThan(reads))
+
+    await within(area).findByRole('option', { name: 'Hosted Chat' })
+    await userEvent.selectOptions(within(area).getByLabelText('Model'), 'hosted-chat')
+    await userEvent.click(within(area).getByRole('button', { name: 'Change model' }))
+    await waitFor(() => expect(within(area).getByRole('button', { name: 'Change model' })).toBeDisabled())
+    await act(async () => stale.resolve())
+    await act(async () => {})
+
+    expect(within(area).getByLabelText('Model')).toHaveValue('hosted-chat')
+    expect(within(area).getByRole('button', { name: 'Change model' })).toBeDisabled()
+    await userEvent.click(within(area).getByRole('button', { name: 'Rename Investigation' }))
+    await userEvent.type(within(area).getByLabelText('Chat title'), ' 2')
+    await userEvent.click(within(area).getByRole('button', { name: 'Save' }))
+    expect(await within(area).findByRole('heading', { name: 'Investigation 2' })).toBeInTheDocument()
+    expect(backend.edits.map((edit) => edit.body)).toEqual([
+      { version: 1, modelId: 'hosted-chat' },
+      { version: 2, title: 'Investigation 2' },
+    ])
+  })
+
+  it('offers a retry instead of an empty list when the chats first fail to load', async () => {
+    let isFailing = true
+    const backend = chatBackend({
+      initial: investigating(),
+      session: savedSession(),
+      messages: pair(1, 'Why slow?', 'The database.'),
+      failList: () => (isFailing ? unavailable() : null),
+    })
+    await renderApp(chatPath, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    expect(await within(area).findByText("We couldn't load the chats")).toBeInTheDocument()
+    expect(within(area).queryByLabelText('Chat')).not.toBeInTheDocument()
+    expect(await within(area).findByText('The database.')).toBeInTheDocument()
+
+    isFailing = false
+    await userEvent.click(within(area).getByRole('button', { name: 'Try again' }))
+
+    expect(await within(area).findByLabelText('Chat')).toHaveValue(SESSION)
+    expect(within(area).queryByText("We couldn't load the chats")).not.toBeInTheDocument()
+  })
+
+  it('keeps the conversation readable when a list reload fails, and a retry restores the selector', async () => {
+    let isFailing = false
+    const backend = chatBackend({
+      initial: investigating(),
+      session: savedSession(),
+      messages: pair(1, 'Why slow?', 'The database.'),
+      failList: () => (isFailing ? unavailable() : null),
+    })
+    await renderApp(chatPath, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    expect(await within(area).findByLabelText('Chat')).toHaveValue(SESSION)
+    isFailing = true
+    await userEvent.click(within(area).getByRole('button', { name: 'Rename Investigation' }))
+    await userEvent.type(within(area).getByLabelText('Chat title'), ' 2')
+    await userEvent.click(within(area).getByRole('button', { name: 'Save' }))
+
+    expect(await within(area).findByText("We couldn't load the chats")).toBeInTheDocument()
+    expect(within(area).queryByLabelText('Chat')).not.toBeInTheDocument()
+    expect(within(area).getByRole('heading', { name: 'Investigation 2' })).toBeInTheDocument()
+    expect(within(area).getByText('The database.')).toBeInTheDocument()
+    expect(within(area).getByLabelText('Message')).toBeEnabled()
+
+    isFailing = false
+    await userEvent.click(within(area).getByRole('button', { name: 'Try again' }))
+
+    const selector = await within(area).findByLabelText('Chat')
+    expect(selector).toHaveValue(SESSION)
+    expect(within(selector).getByRole('option', { name: 'Investigation 2' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['completion', { content: 'The pool is exhausted.', status: 'COMPLETE' }, 'The pool is exhausted.'],
+    ['failure', { content: '', status: 'FAILED' }, /No reply: the model failed/],
+    ['interruption', { content: '', status: 'INTERRUPTED' }, /No reply: it was stopped/],
+  ] as const)('shows the saved %s of a pending reply without another Send', async (_outcome, saved, shown) => {
+    const backend = chatBackend({ initial: investigating(), session: savedSession(), messages: pair(1, 'Why slow?', '', 'PENDING') })
+    await renderApp(chatPath, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    const check = await within(area).findByRole('button', { name: 'Check for the reply' })
+    expect(within(area).getByLabelText('Message')).toBeDisabled()
+    backend.updateMessage('m2', saved)
+    await userEvent.click(check)
+
+    expect(await within(area).findByText(shown)).toBeInTheDocument()
+    expect(within(area).queryByRole('button', { name: 'Check for the reply' })).not.toBeInTheDocument()
+    expect(backend.sends).toHaveLength(0)
+  })
+
+  it('releases the composer after an expired reply is checked while the investigator can still send', async () => {
+    const backend = chatBackend({ initial: investigating(), session: savedSession(), messages: pair(1, 'Why slow?', '', 'PENDING') })
+    await renderApp(chatPath, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    const check = await within(area).findByRole('button', { name: 'Check for the reply' })
+    backend.updateMessage('m2', { status: 'FAILED' })
+    await userEvent.click(check)
+
+    expect(await within(area).findByText(/No reply: the model failed/)).toBeInTheDocument()
+    await waitFor(() => expect(within(area).getByLabelText('Message')).toBeEnabled())
+    await userEvent.type(within(area).getByLabelText('Message'), 'Try again')
+    expect(within(area).getByRole('button', { name: 'Send' })).toBeEnabled()
+  })
+
+  it('keeps the composer closed after an expired reply when the investigator can no longer send', async () => {
+    let isHolding = false
+    const incidentRead = deferred<void>()
+    const backend = chatBackend({
+      initial: investigating(),
+      session: savedSession(),
+      messages: pair(1, 'Why slow?', '', 'PENDING'),
+      incidentGate: () => (isHolding ? incidentRead.promise : Promise.resolve()),
+    })
+    await renderApp(chatPath, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    const check = await within(area).findByRole('button', { name: 'Check for the reply' })
+    backend.updateMessage('m2', { status: 'FAILED' })
+    backend.setIncident(incident('INVESTIGATING', { canSendInvestigationMessage: false }, 3))
+    isHolding = true
+    await userEvent.click(check)
+
+    // The reply has ended, but Send waits for the incident to say who may still send.
+    expect(await within(area).findByText(/No reply: the model failed/)).toBeInTheDocument()
+    expect(within(area).getByLabelText('Message')).toBeDisabled()
+
+    await act(async () => incidentRead.resolve())
+
+    await waitFor(() => expect(within(area).queryByLabelText('Message')).not.toBeInTheDocument())
+    expect(within(area).queryByRole('button', { name: 'Send' })).not.toBeInTheDocument()
+    expect(backend.sends).toHaveLength(0)
   })
 })

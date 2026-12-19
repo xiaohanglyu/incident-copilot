@@ -1,8 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { Pencil, Plus } from 'lucide-react'
 import { useId, useState, type FormEvent } from 'react'
 import { toRequestError, type RequestError } from '@/api/request-error'
 import { FormField } from '@/components/form-field'
+import { ErrorState } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -50,17 +51,56 @@ export function sessionLabels(sessions: InvestigationSession[]): Map<string, str
   )
 }
 
+/** The higher version of the same session, so an older read never replaces a confirmed change. */
+function newerSession(cached: InvestigationSession | null | undefined, confirmed: InvestigationSession) {
+  return cached?.id === confirmed.id && cached.version > confirmed.version ? cached : confirmed
+}
+
+/** The list with the confirmed session in it: replaced where it is, or added first as the newest. */
+function withSession(sessions: InvestigationSession[], confirmed: InvestigationSession) {
+  if (!sessions.some((session) => session.id === confirmed.id)) return [confirmed, ...sessions]
+  return sessions.map((session) => (session.id === confirmed.id ? newerSession(session, confirmed) : session))
+}
+
+/**
+ * Shows a session the server confirmed at once: reads of it still on their way are
+ * dropped, and only the list of chats is reloaded, in the background.
+ */
+function useConfirmedSession(incident: Incident) {
+  const user = useCurrentUser()
+  const queryClient = useQueryClient()
+
+  return async (confirmed: InvestigationSession) => {
+    const byIdKey = investigationKeys.sessionById(user.id, incident.projectId, incident.id, confirmed.id)
+    const defaultKey = investigationKeys.session(user.id, incident.projectId, incident.id)
+    const listKey = investigationKeys.sessions(user.id, incident.projectId, incident.id)
+    const shownKeys = confirmed.isDefault ? [byIdKey, defaultKey] : [byIdKey]
+
+    await Promise.all(shownKeys.map((queryKey) => queryClient.cancelQueries({ queryKey, exact: true })))
+    for (const queryKey of shownKeys) {
+      queryClient.setQueryData<InvestigationSession | null>(queryKey, (cached) => newerSession(cached, confirmed))
+    }
+
+    queryClient.setQueryData<InvestigationSession[]>(listKey, (sessions) => sessions && withSession(sessions, confirmed))
+    void queryClient.invalidateQueries({ queryKey: listKey, exact: true })
+  }
+}
+
+/** The states of the list of chats that the selector shows. */
+export type SessionList = Pick<UseQueryResult<InvestigationSession[]>, 'status' | 'data' | 'error' | 'isFetching' | 'refetch'>
+
 /** Switching between the incident's chats, and New Chat for the investigator. */
 export function SessionBar({
   incident,
-  sessions,
+  list,
   selectedId,
   onSelect,
   canCreate,
   isBusy,
 }: {
   incident: Incident
-  sessions: InvestigationSession[]
+  /** A failed list hides the selector and offers a retry; the conversation stays readable. */
+  list: SessionList
   selectedId: string | null
   onSelect: (sessionId: string) => void
   canCreate: boolean
@@ -69,8 +109,10 @@ export function SessionBar({
 }) {
   const selectId = useId()
   const [isCreating, setCreating] = useState(false)
+  const sessions = list.status === 'success' && list.data ? list.data : []
   const labels = sessionLabels(sessions)
-  if (sessions.length === 0 && !canCreate) return null
+  if (list.status === 'success' && sessions.length === 0 && !canCreate) return null
+  const listError = list.status === 'error' ? toRequestError(list.error) : null
 
   return (
     <div className="flex min-w-0 flex-wrap items-end gap-2">
@@ -81,6 +123,7 @@ export function SessionBar({
             id={selectId}
             value={selectedId ?? ''}
             disabled={isBusy}
+            aria-busy={list.isFetching}
             onChange={(event) => onSelect(event.target.value)}
           >
             {selectedId === null && <option value="">Choose a chat…</option>}
@@ -90,6 +133,16 @@ export function SessionBar({
               </option>
             ))}
           </NativeSelect>
+        </div>
+      )}
+      {list.status === 'pending' && <p className="flex-1 basis-56 text-sm text-muted-foreground">Loading chats…</p>}
+      {listError && (
+        <div className="min-w-0 basis-full">
+          <ErrorState
+            title="We couldn't load the chats"
+            error={listError}
+            onRetry={listError.isRetryable ? () => void list.refetch() : undefined}
+          />
         </div>
       )}
       {canCreate && (
@@ -124,17 +177,18 @@ function NewChatDialog({
     queryFn: ({ signal }) => fetchChatModels(session, incident.projectId, signal),
   })
   const sessionsKey = investigationKeys.sessions(user.id, incident.projectId, incident.id)
+  const confirm = useConfirmedSession(incident)
   const create = useMutation({
     mutationFn: () =>
       createSession(session, incident.projectId, incident.id, { modelId, ...(title.trim() ? { title: title.trim() } : {}) }),
     retry: false,
     onSuccess: async (created) => {
-      await queryClient.invalidateQueries({ queryKey: investigationKeys.all(user.id, incident.projectId, incident.id) })
+      await confirm(created)
       onCreated(created.id)
       onClose()
     },
     // Whether or not it was created, the list shows what was saved. Nothing is tried again.
-    onError: () => queryClient.invalidateQueries({ queryKey: sessionsKey }),
+    onError: () => queryClient.invalidateQueries({ queryKey: sessionsKey, exact: true }),
   })
   const failure = create.error ? toRequestError(create.error) : null
   const labels = modelLabels(models.data ?? [])
@@ -201,25 +255,31 @@ function creationFailureMessage(failure: RequestError) {
 }
 
 /**
- * Saves a rename or a model change. Whatever happens, the session is reloaded, so a
- * conflict shows what is actually saved.
+ * Saves a rename or a model change. The saved session shows at once; after a failure the
+ * session is reloaded, so a conflict shows what is actually saved. Messages are not reloaded.
  */
 function useSessionChange(incident: Incident, investigationSession: InvestigationSession, onDone: () => void) {
   const session = useSession()
   const user = useCurrentUser()
   const queryClient = useQueryClient()
-  const refresh = () =>
-    queryClient.invalidateQueries({ queryKey: investigationKeys.all(user.id, incident.projectId, incident.id) })
+  const confirm = useConfirmedSession(incident)
+  const { projectId, id: incidentId } = incident
+  const reloadKeys = [
+    investigationKeys.sessionById(user.id, projectId, incidentId, investigationSession.id),
+    investigationKeys.session(user.id, projectId, incidentId),
+    investigationKeys.sessions(user.id, projectId, incidentId),
+  ]
+  const reload = () => Promise.all(reloadKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey, exact: true })))
 
   return useMutation({
     mutationFn: (change: SessionChange) =>
       updateSession(session, incident.projectId, incident.id, investigationSession.id, change),
     retry: false,
-    onSuccess: async () => {
-      await refresh()
+    onSuccess: async (updated) => {
+      await confirm(updated)
       onDone()
     },
-    onError: () => refresh(),
+    onError: () => reload(),
   })
 }
 
