@@ -12,7 +12,6 @@ import dev.xiaohanglyu.incidentcopilot.incident.repository.IncidentRecord;
 import dev.xiaohanglyu.incidentcopilot.incident.repository.IncidentRepository;
 import dev.xiaohanglyu.incidentcopilot.incident.service.IncidentAccess;
 import dev.xiaohanglyu.incidentcopilot.incident.service.IncidentAccess.ProjectAccess;
-import dev.xiaohanglyu.incidentcopilot.incident.service.IncidentAccess.Visibility;
 import dev.xiaohanglyu.incidentcopilot.incident.service.IncidentManagement;
 import dev.xiaohanglyu.incidentcopilot.investigation.domain.InvestigationMessage;
 import dev.xiaohanglyu.incidentcopilot.investigation.domain.InvestigationSession;
@@ -134,7 +133,7 @@ public class InvestigationChat {
         FirstMessageRequest request = FirstMessageRequest.from(body);
 
         return transactionTemplate.execute(transaction -> {
-            ProjectAccess access = projectWideAccess(actorId, projectId);
+            ProjectAccess access = incidentAccess.requireProjectWideReadable(actorId, projectId);
             IncidentRecord incident = lockIncident(projectId, incidentId);
             if (!incidentAccess.canSendFirstMessage(access, incident)) {
                 throw new AccessDeniedException("Not the assigned investigator");
@@ -169,7 +168,7 @@ public class InvestigationChat {
         FollowUpMessageRequest request = FollowUpMessageRequest.from(body);
 
         return transactionTemplate.execute(transaction -> {
-            ProjectAccess access = projectWideAccess(actorId, projectId);
+            ProjectAccess access = incidentAccess.requireProjectWideReadable(actorId, projectId);
             IncidentRecord incident = lockIncident(projectId, incidentId);
             if (!incidentAccess.canContinueInvestigation(access, incident)) {
                 throw new AccessDeniedException("Not the assigned investigator");
@@ -214,25 +213,13 @@ public class InvestigationChat {
 
     /** The incident, if the actor may read its investigation history. */
     IncidentRecord readableIncident(UUID actorId, UUID projectId, UUID incidentId) {
-        ProjectAccess access = projectWideAccess(actorId, projectId);
+        ProjectAccess access = incidentAccess.requireProjectWideReadable(actorId, projectId);
         IncidentRecord incident = incidentRepository.find(projectId, incidentId)
                 .orElseThrow(IncidentErrors::incidentNotFound);
         if (!incidentAccess.canViewInvestigationHistory(access, incident)) {
             throw new AccessDeniedException("Not allowed to read the investigation");
         }
         return incident;
-    }
-
-    /**
-     * As for single incidents: only a project-wide reader may look an incident up. So a
-     * stakeholder's shared incident grant never reveals a session, not even its title.
-     */
-    ProjectAccess projectWideAccess(UUID actorId, UUID projectId) {
-        ProjectAccess access = incidentAccess.load(actorId, projectId);
-        if (incidentAccess.requireReadable(access) != Visibility.PROJECT) {
-            throw new AccessDeniedException("Not shared");
-        }
-        return access;
     }
 
     IncidentRecord lockIncident(UUID projectId, UUID incidentId) {

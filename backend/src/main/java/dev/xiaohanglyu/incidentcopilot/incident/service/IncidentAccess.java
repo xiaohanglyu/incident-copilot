@@ -62,6 +62,21 @@ public class IncidentAccess {
         return new ProjectAccess(grants, projectId, projectStatus);
     }
 
+    /**
+     * Loads the actor's access and requires project-wide incident read, as every lookup
+     * of a single incident or its investigation does. Sharing with stakeholders comes
+     * later, so a shared-only reader has no incident to open yet, and learns nothing
+     * about which incidents or sessions exist.
+     */
+    public ProjectAccess requireProjectWideReadable(UUID actorId, UUID projectId) {
+        ProjectAccess access = load(actorId, projectId);
+        if (requireReadable(access) != Visibility.PROJECT) {
+            throw denied();
+        }
+        return access;
+    }
+
+    /** Which incidents the actor may read, for a list; single incidents need {@link #requireProjectWideReadable}. */
     public Visibility requireReadable(ProjectAccess access) {
         ResourceFacts project = ResourceFacts.project(access.projectId(), access.projectStatus());
         if (AccessPolicy.isAllowed(access.grants(), Permission.VIEW_INCIDENT, project)) {

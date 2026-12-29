@@ -348,6 +348,34 @@ class InvestigationChatIT {
     }
 
     @Test
+    void refusesAStakeholderTheHistoryOfAnyIncidentEvenWithGuessedIds() {
+        Team team = users.team();
+        JsonNode incident = report(team);
+        sendFirst(team.onCall(), team, incident, MODEL, FIRST_PROMPT, 1);
+        JsonNode session = defaultSession(team, incident);
+        String guessedIncident = team.incidents() + "/" + UUID.randomUUID() + "/investigation-sessions";
+        String guessedSession = sessions(team, incident) + "/" + UUID.randomUUID();
+
+        assertError(team.stakeholder().get(sessions(team, incident)), 403, "FORBIDDEN");
+        assertError(team.stakeholder().get(guessedIncident), 403, "FORBIDDEN");
+        assertError(team.stakeholder().get(guessedIncident + "/default"), 403, "FORBIDDEN");
+        assertError(team.stakeholder().get(guessedSession + "/messages"), 403, "FORBIDDEN");
+        assertError(team.stakeholder().get(messages(team, incident, session)), 403, "FORBIDDEN");
+    }
+
+    @Test
+    void reportsAnUnknownProjectsHistoryAsMissingOnlyToAnAdmin() {
+        Team team = users.team();
+        String unknown = "/api/v1/projects/" + UUID.randomUUID() + "/incidents/" + UUID.randomUUID()
+                + "/investigation-sessions";
+
+        assertError(team.admin().get(unknown), 404, "PROJECT_NOT_FOUND");
+        assertError(team.admin().get(unknown + "/default"), 404, "PROJECT_NOT_FOUND");
+        assertError(team.owner().get(unknown), 403, "FORBIDDEN");
+        assertError(team.owner().get(unknown + "/default"), 403, "FORBIDDEN");
+    }
+
+    @Test
     void refusesAnOwnerTheFirstSendOnATeammatesOpenIncident() {
         Team team = users.team();
         JsonNode incident = report(team);

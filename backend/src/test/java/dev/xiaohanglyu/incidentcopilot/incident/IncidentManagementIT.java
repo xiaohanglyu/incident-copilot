@@ -170,6 +170,9 @@ class IncidentManagementIT {
         assertThat(page.get("content").isEmpty()).isTrue();
         assertError(team.stakeholder().get(path(team, incident)), 403, "FORBIDDEN");
         assertError(team.stakeholder().get(path(team, incident) + "/timeline"), 403, "FORBIDDEN");
+        String guessed = team.incidents() + "/" + UUID.randomUUID();
+        assertError(team.stakeholder().get(guessed), 403, "FORBIDDEN");
+        assertError(team.stakeholder().get(guessed + "/timeline"), 403, "FORBIDDEN");
         assertError(team.stakeholder().post(team.incidents(), REPORT), 403, "FORBIDDEN");
         assertError(team.stakeholder().patch(path(team, incident), "{\"version\":1,\"title\":\"x\"}"), 403,
                 "FORBIDDEN");
@@ -274,6 +277,22 @@ class IncidentManagementIT {
 
         assertError(team.onCall().get(path(team, incident)), 403, "FORBIDDEN");
         assertError(changeStatus(team.onCall(), team, incident, "INVESTIGATING", 1, null), 403, "FORBIDDEN");
+    }
+
+    @Test
+    void stopsAccessOnTheNextRequestOnceTheLastQualifyingRoleIsRemoved() {
+        Team team = users.team();
+        JsonNode incident = report(team.onCall(), team);
+        assertThat(team.teammate().get(path(team, incident)).statusCode()).isEqualTo(200);
+
+        HttpResponse<String> demoted = team.owner().browser().sendJson("PUT",
+                "/api/v1/projects/" + team.project() + "/members/" + team.teammate().id() + "/roles",
+                "{\"roles\":[\"STAKEHOLDER\"]}", team.owner().csrfHeader(), team.owner().csrfToken());
+        assertThat(demoted.statusCode()).as(demoted.body()).isEqualTo(204);
+
+        assertError(team.teammate().get(path(team, incident)), 403, "FORBIDDEN");
+        assertError(team.teammate().get(path(team, incident) + "/timeline"), 403, "FORBIDDEN");
+        assertThat(json(team.teammate().get(team.incidents())).get("totalElements").asLong()).isZero();
     }
 
     // Details

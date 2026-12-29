@@ -24,7 +24,6 @@ import dev.xiaohanglyu.incidentcopilot.incident.repository.IncidentRecord;
 import dev.xiaohanglyu.incidentcopilot.incident.repository.IncidentRepository;
 import dev.xiaohanglyu.incidentcopilot.incident.service.IncidentAccess.ProjectAccess;
 import dev.xiaohanglyu.incidentcopilot.incident.service.IncidentAccess.Visibility;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -83,13 +82,13 @@ public class IncidentManagement {
     }
 
     public IncidentView get(UUID actorId, UUID projectId, UUID incidentId) {
-        ProjectAccess access = readableProject(actorId, projectId);
+        ProjectAccess access = incidentAccess.requireProjectWideReadable(actorId, projectId);
         return viewOf(access, find(projectId, incidentId));
     }
 
     public PageResponse<IncidentEventView> timeline(UUID actorId, UUID projectId, UUID incidentId,
             PageQuery page) {
-        ProjectAccess access = readableProject(actorId, projectId);
+        ProjectAccess access = incidentAccess.requireProjectWideReadable(actorId, projectId);
         IncidentRecord incident = find(access.projectId(), incidentId);
         return eventRepository.list(incident.id(), page);
     }
@@ -97,7 +96,7 @@ public class IncidentManagement {
     /** Corrects reported details, leaving identity, assignment, and status as they are. */
     @Transactional
     public IncidentView updateDetails(UUID actorId, UUID projectId, UUID incidentId, DetailsChange change) {
-        ProjectAccess access = readableProject(actorId, projectId);
+        ProjectAccess access = incidentAccess.requireProjectWideReadable(actorId, projectId);
         IncidentRecord incident = find(projectId, incidentId);
         incidentAccess.requireManageable(access, incident);
 
@@ -119,7 +118,7 @@ public class IncidentManagement {
     /** Takes one lifecycle transition. Nothing else ever changes the status. */
     @Transactional
     public IncidentView changeStatus(UUID actorId, UUID projectId, UUID incidentId, StatusChange change) {
-        ProjectAccess access = readableProject(actorId, projectId);
+        ProjectAccess access = incidentAccess.requireProjectWideReadable(actorId, projectId);
         IncidentRecord incident = find(projectId, incidentId);
         incidentAccess.requireManageable(access, incident);
 
@@ -167,18 +166,6 @@ public class IncidentManagement {
             }
         }
         throw IncidentErrors.numberUnavailable();
-    }
-
-    /**
-     * Single incidents need project-wide read access: sharing with stakeholders comes
-     * later, so a shared-only reader has no incident to open yet.
-     */
-    private ProjectAccess readableProject(UUID actorId, UUID projectId) {
-        ProjectAccess access = incidentAccess.load(actorId, projectId);
-        if (incidentAccess.requireReadable(access) != Visibility.PROJECT) {
-            throw new AccessDeniedException("Not shared");
-        }
-        return access;
     }
 
     private IncidentRecord find(UUID projectId, UUID incidentId) {

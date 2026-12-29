@@ -327,6 +327,22 @@ class InvestigationSessionsIT {
     }
 
     @Test
+    void stopsReadingSessionsOnTheNextRequestOnceTheLastRoleIsRemoved() {
+        Team team = users.team();
+        JsonNode incident = startManually(team);
+        JsonNode chat = created(team.onCall().post(sessions(team, incident), newChat(MODEL, "Mine")));
+        assertThat(team.owner().get(sessions(team, incident)).statusCode()).isEqualTo(200);
+
+        HttpResponse<String> removed = team.admin().browser().sendJson("DELETE",
+                "/api/v1/projects/" + team.project() + "/members/" + team.owner().id(), null,
+                team.admin().csrfHeader(), team.admin().csrfToken());
+        assertThat(removed.statusCode()).as(removed.body()).isEqualTo(204);
+
+        assertError(team.owner().get(sessions(team, incident)), 403, "FORBIDDEN");
+        assertError(team.owner().get(messages(team, incident, chat)), 403, "FORBIDDEN");
+    }
+
+    @Test
     void checksListQueriesBeforeTheIncidentAndSessionAccess() {
         Team team = users.team();
         JsonNode incident = startManually(team);

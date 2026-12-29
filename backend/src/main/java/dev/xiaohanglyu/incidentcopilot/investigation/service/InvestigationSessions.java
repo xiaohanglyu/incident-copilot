@@ -141,7 +141,7 @@ public class InvestigationSessions {
 
     /** The locked incident, if the actor is its investigator and the investigation is active. */
     private IncidentRecord writableIncident(UUID actorId, UUID projectId, UUID incidentId, Change change) {
-        ProjectAccess access = investigationChat.projectWideAccess(actorId, projectId);
+        ProjectAccess access = incidentAccess.requireProjectWideReadable(actorId, projectId);
         IncidentRecord incident = investigationChat.lockIncident(projectId, incidentId);
         boolean isAllowed = change == Change.NEW_CHAT ? incidentAccess.canSendFirstMessage(access, incident)
                 : incidentAccess.canContinueInvestigation(access, incident);
