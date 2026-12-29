@@ -15,7 +15,7 @@ Keep each change small enough to review with its tests in one pull request.
 |---|---|---|
 | Incident | [008](008-incident-management.md#constraints) | `OPEN` → `INVESTIGATING` → `RESOLVED` → `CLOSED`. Reopen returns a resolved incident to `INVESTIGATING`. Cancel moves `OPEN` or `INVESTIGATING` to `CANCELLED`. |
 | Investigation session | [009](009-investigation-chat.md), [010](010-investigation-session-management.md) | An incident can have zero or more sessions. Session access follows incident permissions and status without a separate state machine. |
-| Remediation action | 032 | Each proposed action starts as `PENDING`. It moves to `REJECTED` or `APPROVED`. An approved action enters `EXECUTING` and ends as `SUCCEEDED` or `FAILED`. |
+| Remediation action | 028 | Each proposed action starts as `PENDING`. It moves to `REJECTED` or `APPROVED`. An approved action enters `EXECUTING` and ends as `SUCCEEDED` or `FAILED`. |
 
 **Platform and Access Management**
 
@@ -70,38 +70,40 @@ Keep each change small enough to review with its tests in one pull request.
 
 | ID | Feature | Status |
 | -- | ------- | ------ |
-| 028 | Document Management — Maintain project documents and operational knowledge. | Draft |
-| 029 | Knowledge Retrieval — Index project documents in chunks and retrieve relevant, authorized excerpts with source references. | Draft |
-| 030 | Skill Management — Maintain and apply reusable investigation instructions. | Draft |
+| 016 | [Knowledge Base & Document Management](016-knowledge-base-and-document-management.md) — Manage project knowledge bases, Markdown drafts, and immutable publications. | Draft |
+| 016-001 | [Document Upload & Processing](016-001-document-upload-and-processing.md) — Preserve original files and extract text asynchronously for review before publication. | Draft |
+| 016-002 | [Document Search & Discovery](016-002-document-search-and-discovery.md) — Browse and filter authorized project documents using PostgreSQL keyword search. | Draft |
+| 017 | Knowledge Retrieval — Index the latest publications in eligible bases and retrieve authorized excerpts with exact version references. | Draft |
+| 018 | Skill Management — Maintain and apply reusable investigation instructions. | Draft |
 
 **Phase 5 — Fault Lab & Root Cause Investigation**
 
 | ID | Feature | Status |
 | -- | ------- | ------ |
-| 016 | Fault Lab Foundation — Run isolated services and dependencies in a resettable local kind cluster. | Draft |
-| 017 | Failure Scenarios — Reproduce failures with known causes, expected evidence, and independent recovery criteria. | Draft |
-| 018 | Observability Tools — Query Fault Lab metrics, logs, and traces through Grafana with Prometheus, Loki, and Tempo. | Draft |
-| 018-001 | Self-hosted MCP Integrations — Verify read-only Kubernetes, PostgreSQL, and Grafana tools against the Fault Lab. | Draft |
-| 019 | Evidence Management — Keep evidence and link findings to their sources. | Draft |
-| 027 | Root Cause Analysis & Investigation Evaluation — Use the existing agent loop to test competing hypotheses, cite evidence, and report uncertainty. Evaluate completed investigations against hidden Fault Lab scenarios. | Draft |
+| 019 | Fault Lab Foundation — Run isolated services and dependencies in a resettable local kind cluster. | Draft |
+| 020 | Failure Scenarios — Reproduce failures with known causes, expected evidence, and independent recovery criteria. | Draft |
+| 021 | Observability Tools — Query Fault Lab metrics, logs, and traces through Grafana with Prometheus, Loki, and Tempo. | Draft |
+| 021-001 | Self-hosted MCP Integrations — Verify read-only Kubernetes, PostgreSQL, and Grafana tools against the Fault Lab. | Draft |
+| 022 | Evidence Management — Keep evidence and link findings to their sources. | Draft |
+| 023 | Root Cause Analysis & Investigation Evaluation — Use the existing agent loop to test competing hypotheses, cite evidence, and report uncertainty. Evaluate completed investigations against hidden Fault Lab scenarios. | Draft |
 
 **Phase 6 — Advanced Investigation**
 
 | ID | Feature | Status |
 | -- | ------- | ------ |
-| 020 | Incident Memory — Let the investigator save, confirm, correct, and invalidate findings with source references for reuse across sessions. | Draft |
-| 021 | Memory Extraction — Suggest findings from new turns and linked evidence for investigator review. Flag duplicates and conflicting claims. | Draft |
-| 025 | Investigation Timeline — Show progress from incident events, investigation steps, and decisions in chronological order. | Draft |
-| 026 | Impact Assessment — Identify affected services, users, and business functions from evidence. | Draft |
+| 024 | Incident Memory — Let the investigator save, confirm, correct, and invalidate findings with source references for reuse across sessions. | Draft |
+| 025 | Memory Extraction — Suggest findings from new turns and linked evidence for investigator review. Flag duplicates and conflicting claims. | Draft |
+| 026 | Investigation Timeline — Show progress from incident events, investigation steps, and decisions in chronological order. | Draft |
+| 027 | Impact Assessment — Identify affected services, users, and business functions from evidence. | Draft |
 
 **Phase 7 — Remediation**
 
 | ID | Feature | Status |
 | -- | ------- | ------ |
-| 032 | Remediation Proposal — Define the action lifecycle and capture the rationale, evidence, risks, expected result, rollback, and verification steps. | Draft |
-| 033 | Action Approval — Let only the assigned investigator approve or reject each pending action. | Draft |
-| 034 | Action Execution — Execute approved actions in the Fault Lab and record each outcome independently. | Draft |
-| 035 | Recovery Verification — Compare fresh evidence with the scenario's recovery criteria. | Draft |
+| 028 | Remediation Proposal — Define the action lifecycle and capture the rationale, evidence, risks, expected result, rollback, and verification steps. | Draft |
+| 029 | Action Approval — Let only the assigned investigator approve or reject each pending action. | Draft |
+| 030 | Action Execution — Execute approved actions in the Fault Lab and record each outcome independently. | Draft |
+| 031 | Recovery Verification — Compare fresh evidence with the scenario's recovery criteria. | Draft |
 
 **Cancellation after execution (late MVP)**
 
@@ -115,28 +117,28 @@ Phase 7 extends the initial cancellation rule in 008 once action execution and r
 
 | ID | Feature | Status |
 | -- | ------- | ------ |
-| 036 | Investigation Report — Generate findings with supporting evidence. | Draft |
-| 037 | Stakeholder View — Show shared incident summaries, published updates, and authorized reports. | Draft |
-| 038 | Postmortem — Draft a postmortem on resolution and support editing, review, and publication. | Draft |
+| 032 | Investigation Report — Generate findings with supporting evidence. | Draft |
+| 033 | Stakeholder View — Show shared incident summaries, published updates, and authorized reports. | Draft |
+| 034 | Postmortem — Draft a postmortem on resolution and support editing, review, and publication. | Draft |
 
 **Phase 9 — Administration**
 
 | ID | Feature | Status |
 | -- | ------- | ------ |
-| 039 | System Configuration — Manage external integrations and operational limits. | Draft |
-| 040 | Model Observability — Trace each call with its status, latency, token usage, and errors. | Draft |
-| 041 | Usage & Cost — Review aggregate model usage and estimated costs and manage quotas. | Draft |
-| 042 | Audit Logging — Search sensitive operations, approvals, and administrative changes. | Draft |
+| 035 | System Configuration — Manage external integrations and operational limits. | Draft |
+| 036 | Model Observability — Trace each call with its status, latency, token usage, and errors. | Draft |
+| 037 | Usage & Cost — Review aggregate model usage and estimated costs and manage quotas. | Draft |
+| 038 | Audit Logging — Search sensitive operations, approvals, and administrative changes. | Draft |
 
 **Phase 10 — Final Project Optimization**
 
 | ID | Feature | Status |
 | -- | ------- | ------ |
-| 015-002 | [MCP OAuth 2.0 Authentication](015-002-mcp-oauth-authentication.md) — Support project-level Client Credentials and Authorization Code with PKCE per connection. | Draft |
-| 022 | Token Budget — Count input with the selected tokenizer and fit the assembled context within the space left after reserving output tokens and a safety margin. | Draft |
-| 023 | Context Compaction — Summarize older turns within each session while preserving facts, decisions, and references. | Draft |
-| 024 | Large Content Processing — Split, filter, and summarize large tool results without losing source references. | Draft |
-| 031 | Ticket Integration — Review and correct incident details retrieved by ticket ID. | Draft |
+| 039 | [MCP OAuth 2.0 Authentication](039-mcp-oauth-authentication.md) — Support project-level Client Credentials and Authorization Code with PKCE per connection. | Draft |
+| 040 | Token Budget — Count input with the selected tokenizer and fit the assembled context within the space left after reserving output tokens and a safety margin. | Draft |
+| 041 | Context Compaction — Summarize older turns within each session while preserving facts, decisions, and references. | Draft |
+| 042 | Large Content Processing — Split, filter, and summarize large tool results without losing source references. | Draft |
+| 043 | Ticket Integration — Review and correct incident details retrieved by ticket ID. | Draft |
 
 ## Out of Scope
 
@@ -212,6 +214,13 @@ Phase 7 extends the initial cancellation rule in 008 once action execution and r
 - [ ] The agent identifies missing evidence and suggests the next check when the cause is uncertain.
 - [ ] The investigator can confirm or reject a proposed cause.
 
+**Project knowledge**
+
+- [ ] A project owner can publish a Markdown document and prepare a revision without exposing draft edits to readers.
+- [ ] An uploaded document can be reviewed, published, and found by a phrase in its extracted text.
+- [ ] An investigator can follow an existing citation to its authorized version after a newer publication.
+- [ ] Turning off AI Retrieval removes a base from new AI results while preserving human search.
+
 **Incident Memory**
 
 - [ ] A new chat can use the current incident description without asking the investigator to repeat it.
@@ -235,7 +244,7 @@ Phase 7 extends the initial cancellation rule in 008 once action execution and r
 - [ ] An investigator can ask about recent changes and verify the answer against GitHub commits and pull requests.
 - [ ] An investigator can query cluster state, database health, and monitoring data through the Fault Lab MCP servers.
 
-**Root cause analysis and investigation evaluation (027)**
+**Root cause analysis and investigation evaluation (023)**
 
 - [ ] An investigator can reproduce a known failure and investigate it using the same agent loop, project knowledge, skills, and tools available in a regular investigation.
 - [ ] The scenario's answer key and expected evidence are inaccessible to the agent through prompts, retrieval, and tools.

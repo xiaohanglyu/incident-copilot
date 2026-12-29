@@ -1,8 +1,12 @@
 # Glossary
 
 - **Agent Loop** — The sequence of model decisions and tool calls used to answer one investigation question.
+- **AI Retrieval** — A knowledge base setting that controls whether its published documents can inform new AI searches.
 - **Cancelled** — The final status of a false alarm, duplicate, or mistaken report.
   A cancelled incident needs no postmortem.
+- **Document** — A project knowledge item maintained in one knowledge base, with a stable identity across publications.
+- **Document Draft** — The editable working copy visible only to document managers.
+- **Document Version** — An immutable publication of a document's content, metadata, and any original file reference.
 - **Fault Lab** — An isolated environment where teams can replay simulated incidents, test
   remediation actions, and verify service recovery.
 - **Global Role** — A role that applies across projects. Admin is the only global role in
@@ -19,6 +23,7 @@
   through a specific investigation task.
 - **Investigator** — The person who reported the incident and is responsible for
   investigating it.
+- **Knowledge Base** — A named collection of documents within one project.
 - **MCP Connection** — A project's named configuration for accessing an MCP server with its own credentials and tool settings.
 - **MCP Template** — A global definition of the connection settings a project can supply for an MCP server.
 - **Model Availability** — A model is available when both the model and its provider are
