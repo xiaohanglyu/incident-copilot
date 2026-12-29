@@ -10,7 +10,6 @@ import dev.xiaohanglyu.incidentcopilot.model.client.ProviderChatModels;
 import dev.xiaohanglyu.incidentcopilot.model.config.ModelInvocationProperties;
 import dev.xiaohanglyu.incidentcopilot.model.domain.ConversationTurn;
 import dev.xiaohanglyu.incidentcopilot.model.domain.ModelCall;
-import dev.xiaohanglyu.incidentcopilot.model.domain.ModelDefinition;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -47,10 +46,6 @@ public class ModelInvoker {
     public ModelInvoker(ProviderChatModels providerChatModels, ModelInvocationProperties invocation) {
         this.providerChatModels = providerChatModels;
         this.timeout = invocation.timeout();
-    }
-
-    public boolean isSupported(ModelDefinition model) {
-        return providerChatModels.isSupported(model);
     }
 
     /** The whole reply. The client's own deadline, equal to the call's, ends a slow request. */

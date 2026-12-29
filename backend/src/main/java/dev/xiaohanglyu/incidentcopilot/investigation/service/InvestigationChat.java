@@ -25,7 +25,7 @@ import dev.xiaohanglyu.incidentcopilot.investigation.repository.InvestigationSes
 import dev.xiaohanglyu.incidentcopilot.model.domain.ModelCall;
 import dev.xiaohanglyu.incidentcopilot.model.domain.ModelDefinition;
 import dev.xiaohanglyu.incidentcopilot.model.exception.ModelErrors;
-import dev.xiaohanglyu.incidentcopilot.model.service.ModelInvoker;
+import dev.xiaohanglyu.incidentcopilot.model.service.ModelCallability;
 import dev.xiaohanglyu.incidentcopilot.model.service.ModelRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,14 +59,14 @@ public class InvestigationChat {
     private final InvestigationReplies investigationReplies;
     private final InvestigationContext investigationContext;
     private final ModelRegistry modelRegistry;
-    private final ModelInvoker modelInvoker;
+    private final ModelCallability modelCallability;
     private final TransactionTemplate transactionTemplate;
 
     InvestigationChat(IncidentAccess incidentAccess, IncidentRepository incidentRepository,
             IncidentManagement incidentManagement, InvestigationSessionRepository sessionRepository,
             InvestigationMessageRepository messageRepository, InvestigationReplies investigationReplies,
-            InvestigationContext investigationContext, ModelRegistry modelRegistry, ModelInvoker modelInvoker,
-            TransactionTemplate transactionTemplate) {
+            InvestigationContext investigationContext, ModelRegistry modelRegistry,
+            ModelCallability modelCallability, TransactionTemplate transactionTemplate) {
         this.incidentAccess = incidentAccess;
         this.incidentRepository = incidentRepository;
         this.incidentManagement = incidentManagement;
@@ -75,7 +75,7 @@ public class InvestigationChat {
         this.investigationReplies = investigationReplies;
         this.investigationContext = investigationContext;
         this.modelRegistry = modelRegistry;
-        this.modelInvoker = modelInvoker;
+        this.modelCallability = modelCallability;
         this.transactionTemplate = transactionTemplate;
     }
 
@@ -147,7 +147,7 @@ public class InvestigationChat {
             }
             ModelDefinition model = modelRegistry.findModel(request.modelId())
                     .orElseThrow(ModelErrors::modelNotFound);
-            requireCallable(model);
+            modelCallability.requireCallable(model);
 
             if (incident.status() == IncidentStatus.OPEN) {
                 incidentManagement.startInvestigationByFirstMessage(actorId, incident);
@@ -183,7 +183,7 @@ public class InvestigationChat {
             }
             ModelDefinition model = modelRegistry.findModel(session.modelId())
                     .orElseThrow(ModelErrors::modelUnavailable);
-            requireCallable(model);
+            modelCallability.requireCallable(model);
 
             if (!sessionRepository.recordMessageAdmitted(session.id(), session.version())) {
                 throw InvestigationErrors.sessionVersionConflict();
@@ -232,16 +232,9 @@ public class InvestigationChat {
         }
     }
 
-    /** No other model is ever chosen instead. */
-    void requireCallable(ModelDefinition model) {
-        if (!model.isAvailable() || !modelInvoker.isSupported(model)) {
-            throw ModelErrors.modelUnavailable();
-        }
-    }
-
     InvestigationSessionView viewOf(InvestigationSession session) {
         boolean modelAvailable = modelRegistry.findModel(session.modelId())
-                .filter(model -> model.isAvailable() && modelInvoker.isSupported(model))
+                .filter(modelCallability::isCallable)
                 .isPresent();
         return InvestigationSessionView.from(session, modelAvailable);
     }

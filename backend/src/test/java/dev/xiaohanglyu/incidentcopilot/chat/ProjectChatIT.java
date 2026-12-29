@@ -97,6 +97,13 @@ class ProjectChatIT {
         registry.add(offline + ".base-url", () -> "http://offline.example.invalid/v1");
         registry.add(offline + ".enabled", () -> "false");
         model(registry, offline + ".models[0]", "offline-chat", "offline-chat", "Offline Chat", true);
+
+        String unsupported = "incident-copilot.ai.providers[3]";
+        registry.add(unsupported + ".id", () -> "unsupported");
+        registry.add(unsupported + ".name", () -> "Unsupported");
+        registry.add(unsupported + ".type", () -> "ANOTHER_PROTOCOL");
+        registry.add(unsupported + ".base-url", () -> "https://unsupported.example.invalid/v1");
+        model(registry, unsupported + ".models[0]", "unsupported-chat", "unsupported-chat", "Unsupported Chat", true);
     }
 
     private static void model(DynamicPropertyRegistry registry, String prefix, String id, String name,
@@ -239,6 +246,17 @@ class ProjectChatIT {
         assertThat(modelProvider.requests()).isEmpty();
     }
 
+    @Test
+    void hidesAnUnsupportedModelFromTheProjectButKeepsItAvailableToAdmins() {
+        Team team = team();
+
+        JsonNode adminModel = json(team.admin().get("/api/v1/models/unsupported-chat"));
+        JsonNode projectModels = json(team.stakeholder().get(modelsPath(team.project()))).get("content");
+
+        assertThat(adminModel.get("available").asBoolean()).isTrue();
+        assertThat(projectModels.toString()).contains("controlled-chat").doesNotContain("unsupported-chat");
+    }
+
     // Sending
 
     @Test
@@ -290,7 +308,7 @@ class ProjectChatIT {
                 "INVALID_REQUEST");
 
         assertError(member.send(path, body("unknown-chat", "hi")), 404, "MODEL_NOT_FOUND");
-        for (String unavailable : List.of("controlled-retired", "keyed-chat", "offline-chat")) {
+        for (String unavailable : List.of("controlled-retired", "keyed-chat", "offline-chat", "unsupported-chat")) {
             assertError(member.send(path, body(unavailable, "hi")), 409, "MODEL_UNAVAILABLE");
             assertError(member.stream(path, body(unavailable, "hi")), 409, "MODEL_UNAVAILABLE");
         }

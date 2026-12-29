@@ -24,6 +24,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -478,23 +480,26 @@ class InvestigationChatIT {
         assertThat(modelProvider.requests()).hasSize(1);
     }
 
-    @Test
-    void keepsTheHistoryOfARemovedModelReadableAndRefusesToSendWithoutAFallback() {
+    @ParameterizedTest
+    @ValueSource(strings = { "removed-model", "controlled-retired" })
+    void keepsTheHistoryOfAnUncallableModelReadableAndRefusesToSendWithoutAFallback(String modelId) {
         Team team = users.team();
         JsonNode incident = report(team);
         sendFirst(team.onCall(), team, incident, MODEL, FIRST_PROMPT, 1);
         UUID sessionId = UUID.fromString(defaultSession(team, incident).get("id").asString());
-        jdbcClient.sql("UPDATE investigation_session SET model_id = 'removed-model' WHERE id = :id")
-                .param("id", sessionId).update();
+        jdbcClient.sql("UPDATE investigation_session SET model_id = :modelId WHERE id = :id")
+                .param("modelId", modelId).param("id", sessionId).update();
         modelProvider.reset();
 
         JsonNode session = defaultSession(team, incident);
-        assertThat(session.get("modelId").asString()).isEqualTo("removed-model");
+        assertThat(session.get("modelId").asString()).isEqualTo(modelId);
         assertThat(session.get("modelAvailable").asBoolean()).isFalse();
         assertThat(json(team.onCall().get(messages(team, incident, session))).get("totalElements").asLong())
                 .isEqualTo(2);
         assertError(sendFollowUp(team.onCall(), team, incident, session, "Still there?", 1), 409,
                 "MODEL_UNAVAILABLE");
+        assertThat(json(team.onCall().get(messages(team, incident, session))).get("totalElements").asLong())
+                .as("no turn saved").isEqualTo(2);
         assertThat(modelProvider.requests()).isEmpty();
     }
 

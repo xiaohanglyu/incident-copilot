@@ -268,6 +268,7 @@ class InvestigationSessionsIT {
                 404, "MODEL_NOT_FOUND");
         assertError(team.onCall().patch(session(team, incident, chat),
                 "{\"version\":1,\"modelId\":\"" + RETIRED_MODEL + "\"}"), 409, "MODEL_UNAVAILABLE");
+        assertThat(modelProvider.requests()).isEmpty();
 
         // As when the registry no longer has the model at all.
         jdbcClient.sql("UPDATE investigation_session SET model_id = 'removed-model' WHERE id = :id")

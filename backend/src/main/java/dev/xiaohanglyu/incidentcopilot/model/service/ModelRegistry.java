@@ -76,7 +76,7 @@ public class ModelRegistry {
         return findModel(modelId).map(ModelView::from).orElseThrow(ModelErrors::modelNotFound);
     }
 
-    /** The models that can be called now, by ID. Checked against the configuration only. */
+    /** The available models, by ID. Says nothing about whether the backend can call them. */
     public List<ModelDefinition> availableModels() {
         return models.stream().filter(ModelDefinition::isAvailable).toList();
     }

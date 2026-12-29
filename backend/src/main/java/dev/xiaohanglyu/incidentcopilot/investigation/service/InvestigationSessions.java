@@ -17,6 +17,7 @@ import dev.xiaohanglyu.incidentcopilot.investigation.repository.InvestigationMes
 import dev.xiaohanglyu.incidentcopilot.investigation.repository.InvestigationSessionRepository;
 import dev.xiaohanglyu.incidentcopilot.model.domain.ModelDefinition;
 import dev.xiaohanglyu.incidentcopilot.model.exception.ModelErrors;
+import dev.xiaohanglyu.incidentcopilot.model.service.ModelCallability;
 import dev.xiaohanglyu.incidentcopilot.model.service.ModelRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,18 +45,20 @@ public class InvestigationSessions {
     private final InvestigationMessageRepository messageRepository;
     private final InvestigationReplies investigationReplies;
     private final ModelRegistry modelRegistry;
+    private final ModelCallability modelCallability;
     private final TransactionTemplate transactionTemplate;
 
     InvestigationSessions(InvestigationChat investigationChat, IncidentAccess incidentAccess,
             InvestigationSessionRepository sessionRepository, InvestigationMessageRepository messageRepository,
             InvestigationReplies investigationReplies, ModelRegistry modelRegistry,
-            TransactionTemplate transactionTemplate) {
+            ModelCallability modelCallability, TransactionTemplate transactionTemplate) {
         this.investigationChat = investigationChat;
         this.incidentAccess = incidentAccess;
         this.sessionRepository = sessionRepository;
         this.messageRepository = messageRepository;
         this.investigationReplies = investigationReplies;
         this.modelRegistry = modelRegistry;
+        this.modelCallability = modelCallability;
         this.transactionTemplate = transactionTemplate;
     }
 
@@ -87,7 +90,7 @@ public class InvestigationSessions {
             IncidentRecord incident = writableIncident(actorId, projectId, incidentId, Change.NEW_CHAT);
             ModelDefinition model = modelRegistry.findModel(request.modelId())
                     .orElseThrow(ModelErrors::modelNotFound);
-            investigationChat.requireCallable(model);
+            modelCallability.requireCallable(model);
 
             boolean isDefault = sessionRepository.findDefault(incident.id()).isEmpty();
             String title = request.title() == null ? InvestigationSessionRepository.NEW_CHAT_TITLE : request.title();
@@ -122,7 +125,7 @@ public class InvestigationSessions {
             } else {
                 ModelDefinition model = modelRegistry.findModel(request.modelId())
                         .orElseThrow(ModelErrors::modelNotFound);
-                investigationChat.requireCallable(model);
+                modelCallability.requireCallable(model);
                 investigationReplies.expireAbandonedReplies(session.id());
                 if (messageRepository.hasPendingReply(session.id())) {
                     throw InvestigationErrors.replyPending();

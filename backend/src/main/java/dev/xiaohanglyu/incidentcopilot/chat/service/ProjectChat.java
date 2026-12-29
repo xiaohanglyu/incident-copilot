@@ -11,6 +11,7 @@ import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import dev.xiaohanglyu.incidentcopilot.model.domain.ModelCall;
 import dev.xiaohanglyu.incidentcopilot.model.domain.ModelDefinition;
 import dev.xiaohanglyu.incidentcopilot.model.exception.ModelErrors;
+import dev.xiaohanglyu.incidentcopilot.model.service.ModelCallability;
 import dev.xiaohanglyu.incidentcopilot.model.service.ModelInvoker;
 import dev.xiaohanglyu.incidentcopilot.model.service.ModelRegistry;
 import org.springframework.stereotype.Service;
@@ -29,11 +30,14 @@ public class ProjectChat {
 
     private final ProjectAdministration projectAdministration;
     private final ModelRegistry modelRegistry;
+    private final ModelCallability modelCallability;
     private final ModelInvoker modelInvoker;
 
-    ProjectChat(ProjectAdministration projectAdministration, ModelRegistry modelRegistry, ModelInvoker modelInvoker) {
+    ProjectChat(ProjectAdministration projectAdministration, ModelRegistry modelRegistry,
+            ModelCallability modelCallability, ModelInvoker modelInvoker) {
         this.projectAdministration = projectAdministration;
         this.modelRegistry = modelRegistry;
+        this.modelCallability = modelCallability;
         this.modelInvoker = modelInvoker;
     }
 
@@ -44,8 +48,7 @@ public class ProjectChat {
     public PageResponse<ChatModelView> listModels(UUID projectId, PageQuery page) {
         projectAdministration.find(projectId);
 
-        return PageResponse.slice(modelRegistry.availableModels().stream()
-                .filter(modelInvoker::isSupported)
+        return PageResponse.slice(modelCallability.listCallableModels().stream()
                 .map(ChatModelView::from)
                 .toList(), page);
     }
@@ -60,9 +63,7 @@ public class ProjectChat {
         ChatMessageRequest request = ChatMessageRequest.from(body);
 
         ModelDefinition model = modelRegistry.findModel(request.modelId()).orElseThrow(ModelErrors::modelNotFound);
-        if (!model.isAvailable() || !modelInvoker.isSupported(model)) {
-            throw ModelErrors.modelUnavailable();
-        }
+        modelCallability.requireCallable(model);
 
         return new ModelCall(model, request.prompt(), projectId, userId);
     }

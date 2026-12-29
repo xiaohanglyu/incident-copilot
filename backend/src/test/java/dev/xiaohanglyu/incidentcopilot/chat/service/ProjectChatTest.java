@@ -15,6 +15,7 @@ import dev.xiaohanglyu.incidentcopilot.model.config.ModelProperties;
 import dev.xiaohanglyu.incidentcopilot.model.config.ModelProperties.Model;
 import dev.xiaohanglyu.incidentcopilot.model.config.ModelProperties.Provider;
 import dev.xiaohanglyu.incidentcopilot.model.domain.ModelCall;
+import dev.xiaohanglyu.incidentcopilot.model.service.ModelCallability;
 import dev.xiaohanglyu.incidentcopilot.model.service.ModelInvoker;
 import dev.xiaohanglyu.incidentcopilot.model.service.ModelRegistry;
 import org.junit.jupiter.api.Test;
@@ -42,8 +43,10 @@ class ProjectChatTest {
                     List.of(model("other-chat", true)))));
     private final ModelInvocationProperties invocation = new ModelInvocationProperties(Duration.ofSeconds(5));
     private final ProjectAdministration projectAdministration = mock(ProjectAdministration.class);
-    private final ProjectChat projectChat = new ProjectChat(projectAdministration, new ModelRegistry(properties),
-            new ModelInvoker(new ProviderChatModels(properties, invocation), invocation));
+    private final ModelRegistry modelRegistry = new ModelRegistry(properties);
+    private final ProviderChatModels providerChatModels = new ProviderChatModels(properties, invocation);
+    private final ProjectChat projectChat = new ProjectChat(projectAdministration, modelRegistry,
+            new ModelCallability(modelRegistry, providerChatModels), new ModelInvoker(providerChatModels, invocation));
 
     @Test
     void listsOnlyCallableModelsByIdBeforePaging() {
