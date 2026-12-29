@@ -16,6 +16,7 @@ import { statusLabel, userLabel } from '@/features/incidents/incident-labels'
 import { ServerError } from '@/features/incidents/new-incident-page'
 import { chatKeys, fetchChatModels, modelLabels } from '@/features/project-chat/chat-api'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
+import { logDebug } from '@/lib/logger'
 import {
   fetchDefaultSession,
   fetchSession,
@@ -302,6 +303,7 @@ function FirstMessageForm({ incident, draft }: { incident: Incident; draft: Draf
   function submit(event: FormEvent) {
     event.preventDefault()
     if (!canSend) return
+    logDebug('user.action', { action: 'send-message', projectId: incident.projectId, incidentId: incident.id, streaming: draft.isStreaming })
     send.mutate({ after: 0, scope: draft.begin() }, {
       onError: (error) => {
         if (MODEL_ERRORS.has(toRequestError(error).apiError?.code ?? '')) {
@@ -344,6 +346,7 @@ function FirstMessageForm({ incident, draft }: { incident: Incident; draft: Draf
         </ol>
       )}
       <Composer
+        incident={incident}
         draft={draft}
         isPending={isPending}
         canSend={canSend}
@@ -387,6 +390,13 @@ function SavedConversation({
   function submit(event: FormEvent) {
     event.preventDefault()
     if (!canSend) return
+    logDebug('user.action', {
+      action: 'send-message',
+      projectId: incident.projectId,
+      incidentId: incident.id,
+      sessionId: investigationSession.id,
+      streaming: draft.isStreaming,
+    })
     send.mutate({ after: messages.messages.at(-1)?.sequence ?? 0, scope: draft.begin() })
   }
 
@@ -456,7 +466,14 @@ function SavedConversation({
 
       {canWrite ? (
         <form className="flex min-w-0 flex-col gap-3" onSubmit={submit}>
-          <Composer draft={draft} isPending={isPending} canSend={canSend} submitLabel="Send" />
+          <Composer
+            incident={incident}
+            sessionId={investigationSession.id}
+            draft={draft}
+            isPending={isPending}
+            canSend={canSend}
+            submitLabel="Send"
+          />
         </form>
       ) : (
         incident.actions.canSendInvestigationMessage === false &&
@@ -566,11 +583,16 @@ function LiveTurn({ live }: { live: LiveReply }) {
 }
 
 function Composer({
+  incident,
+  sessionId,
   draft,
   isPending,
   canSend,
   submitLabel,
 }: {
+  incident: Incident
+  /** The chat replying, once it is saved. */
+  sessionId?: string
   draft: Draft
   isPending: boolean
   canSend: boolean
@@ -579,6 +601,12 @@ function Composer({
   const streamingId = useId()
   const { failure, reply } = draft
   const live = reply?.live ?? null
+
+  function stop() {
+    logDebug('user.action', { action: 'stop-reply', projectId: incident.projectId, incidentId: incident.id, sessionId })
+    reply?.controller.abort()
+  }
+
   return (
     <>
       <FormField label="Message">
@@ -611,7 +639,7 @@ function Composer({
             </span>
           )}
           {live && (
-            <Button type="button" variant="outline" onClick={() => reply?.controller.abort()}>
+            <Button type="button" variant="outline" onClick={stop}>
               <Square aria-hidden="true" />
               Stop
             </Button>

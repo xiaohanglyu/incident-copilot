@@ -1,3 +1,4 @@
+import { logDebug, logError } from '@/lib/logger'
 import { invalidResponse, type Decoder } from './decoders'
 import { decodeCsrfToken, type CsrfToken } from './csrf'
 import { RequestError, toRequestError, type ApiErrorBody, type FieldError } from './request-error'
@@ -28,6 +29,24 @@ export type OpenOptions = {
 
 const CSRF_PATH = '/api/v1/csrf'
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * What a request does, for logs: the method and the path without its query, with every
+ * UUID replaced by `{id}`. Filters and identifiers of people never appear in it.
+ */
+export function operationOf(method: HttpMethod, path: string) {
+  const [pathname = ''] = path.split(/[?#]/)
+  const template = pathname
+    .split('/')
+    .map((segment) => (UUID.test(segment) ? '{id}' : segment))
+    .join('/')
+  return `${method} ${template}`
+}
+
+/** A response, and what the caller gets from it. */
+type Exchange<T> = { response: Response; value: T }
+
 /**
  * Same-origin requests with the browser's session cookie. Writes carry the CSRF token
  * from 002, loaded on first use. Failures become a {@link RequestError}; nothing here
@@ -42,24 +61,72 @@ export class ApiClient {
   }
 
   async request<T = void>(path: string, options: RequestOptions<T> = {}): Promise<T> {
-    const { method, body, signal, decode } = options
-    const response = await this.open(path, { method, body, signal, accept: 'application/json' })
-    if (response.status === 204 || !decode) return undefined as T
+    const { method = 'GET', body, signal, decode } = options
+    return this.trace(method, path, async () => {
+      const response = await this.exchange(path, { method, body, signal, accept: 'application/json' })
+      if (response.status === 204 || !decode) return { response, value: undefined as T }
 
-    let json: unknown
-    try {
-      json = await response.json()
-    } catch {
-      throw invalidResponse('not JSON')
-    }
-    return decode(json)
+      let json: unknown
+      try {
+        json = await response.json()
+      } catch {
+        throw invalidResponse('not JSON')
+      }
+      return { response, value: decode(json) }
+    })
   }
 
   /**
    * Sends a request the way {@link request} does and returns the successful response
-   * without reading its body. A failure still becomes a {@link RequestError}.
+   * without reading its body. A failure still becomes a {@link RequestError}. The request
+   * is logged as complete once the response arrives; reading a stream logs its own outcome.
    */
-  async open(path: string, options: OpenOptions): Promise<Response> {
+  open(path: string, options: OpenOptions): Promise<Response> {
+    const method = options.method ?? 'GET'
+    return this.trace(method, path, async () => {
+      const response = await this.exchange(path, options)
+      return { response, value: response }
+    })
+  }
+
+  /**
+   * Logs the request's start and exactly one outcome: completed, cancelled or failed.
+   * A failure nobody should expect, such as a broken response or a server error, is an error.
+   */
+  private async trace<T>(method: HttpMethod, path: string, run: () => Promise<Exchange<T>>): Promise<T> {
+    const operation = operationOf(method, path)
+    const startedAt = performance.now()
+    const durationMs = () => Math.round(performance.now() - startedAt)
+    logDebug('request.started', { operation, method })
+
+    try {
+      const { response, value } = await run()
+      const requestId = response.headers.get('X-Request-ID') ?? undefined
+      logDebug('request.completed', { operation, method, status: response.status, requestId, durationMs: durationMs() })
+      return value
+    } catch (error) {
+      const failure = toRequestError(error)
+      if (failure.kind === 'cancelled') {
+        logDebug('request.cancelled', { operation, method, durationMs: durationMs() })
+        throw error
+      }
+
+      const fields = {
+        operation,
+        method,
+        status: failure.status,
+        requestId: failure.requestId,
+        errorKind: failure.kind,
+        errorCode: failure.apiError?.code,
+        durationMs: durationMs(),
+      }
+      if (isUnexpected(failure)) logError('request.failed', fields)
+      else logDebug('request.failed', fields)
+      throw error
+    }
+  }
+
+  private async exchange(path: string, options: OpenOptions): Promise<Response> {
     const { method = 'GET', body, signal, accept } = options
     const headers: Record<string, string> = { Accept: accept }
     if (method !== 'GET') {
@@ -150,6 +217,10 @@ async function readApiError(response: Response): Promise<ApiErrorBody | undefine
     requestId: typeof requestId === 'string' ? requestId : undefined,
     fieldErrors: Array.isArray(fieldErrors) ? fieldErrors.filter(isFieldError) : [],
   }
+}
+
+function isUnexpected(failure: RequestError) {
+  return failure.kind === 'invalid-response' || (failure.kind === 'http' && (failure.status ?? 0) >= 500)
 }
 
 function isFieldError(value: unknown): value is FieldError {

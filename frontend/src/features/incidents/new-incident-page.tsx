@@ -8,6 +8,7 @@ import { AccessDenied, RequirePermission } from '@/features/access/access-denied
 import { useRefreshGrants } from '@/features/access/use-access'
 import { useProject } from '@/features/projects/use-projects'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
+import { logDebug } from '@/lib/logger'
 import { createIncident, incidentKeys, type IncidentDraft } from './incident-api'
 import { emptyDraft, IncidentForm } from './incident-form'
 
@@ -68,7 +69,10 @@ function NewIncident({ projectId }: { projectId: string }) {
         <IncidentForm
           initial={emptyDraft}
           serverError={failure && <ServerError message={failure.message} requestId={failure.requestId} />}
-          onSubmit={(draft) => create.mutate(draft)}
+          onSubmit={(draft) => {
+            logDebug('user.action', { action: 'report-incident', projectId })
+            create.mutate(draft)
+          }}
           actions={
             <div className="flex flex-wrap gap-2">
               <Button type="submit" disabled={create.isPending}>
