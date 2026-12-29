@@ -11,7 +11,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -35,6 +37,7 @@ public final class FakeModelProvider implements AutoCloseable {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final int WRITE_SLICE_BYTES = 3;
     private static final Duration KEEP_ALIVE = Duration.ofMillis(50);
+    private static final Duration RELEASE_TIMEOUT = Duration.ofSeconds(10);
 
     /** How to answer. Applies to every request until the next {@link #answer} or {@link #reset()}. */
     public sealed interface Answer {
@@ -62,6 +65,14 @@ public final class FakeModelProvider implements AutoCloseable {
 
     /** A 200 whose body is not a chat completion. */
     public record Garbage() implements Answer {
+    }
+
+    /**
+     * Streams these pieces, waits until {@code release} opens, then streams the rest. Lets a
+     * test change something while the reply is surely still running. If {@code release} stays
+     * shut, as when the test fails first, the connection closes without the rest.
+     */
+    public record HoldAfter(List<String> pieces, CountDownLatch release, List<String> rest) implements Answer {
     }
 
     /** One request as the provider saw it. */
@@ -166,6 +177,18 @@ public final class FakeModelProvider implements AutoCloseable {
                 }
                 writeSliced(out, "data: {" + PROVIDER_SECRET_DETAIL + "\n\n");
             }
+            case HoldAfter hold -> {
+                OutputStream out = startStream(exchange);
+                for (String piece : hold.pieces()) {
+                    writeSliced(out, event(chunk(Map.of("content", piece), null)));
+                }
+                awaitRelease(hold.release());
+                for (String piece : hold.rest()) {
+                    writeSliced(out, event(chunk(Map.of("content", piece), null)));
+                }
+                writeSliced(out, event(chunk(Map.of(), "stop")));
+                writeSliced(out, "data: [DONE]\n\n");
+            }
             case StallAfter stall when !request.isStreaming() -> {
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(200, 0);
@@ -244,6 +267,17 @@ public final class FakeModelProvider implements AutoCloseable {
             Thread.sleep(duration);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    private static void awaitRelease(CountDownLatch release) {
+        try {
+            if (!release.await(RELEASE_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
+                throw new IllegalStateException("The test did not release the held reply within " + RELEASE_TIMEOUT);
+            }
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while holding a reply", exception);
         }
     }
 }

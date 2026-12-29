@@ -13,12 +13,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.function.BooleanSupplier;
 
 import dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers;
 import dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers.Actor;
 import dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers.Team;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider;
+import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.HoldAfter;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.Reply;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.StallAfter;
 import dev.xiaohanglyu.incidentcopilot.support.FakeOidcProvider;
@@ -283,7 +285,8 @@ class InvestigationStreamingIT {
     void neverLetsALateDeltaOverwriteAReplyThatAlreadyEnded() {
         Team team = users.team();
         JsonNode incident = report(team);
-        modelProvider.answer(new Reply(List.of("Early. ", "Late. ", "Later."), Duration.ofMillis(500)));
+        CountDownLatch release = new CountDownLatch(1);
+        modelProvider.answer(new HoldAfter(List.of("Early. "), release, List.of("Late. ", "Later.")));
 
         CompletableFuture<HttpResponse<String>> pending = CompletableFuture.supplyAsync(
                 () -> team.onCall().stream(first(team, incident), firstBody(FIRST_PROMPT, 1)));
@@ -293,6 +296,7 @@ class InvestigationStreamingIT {
         jdbcClient.sql("UPDATE investigation_message SET status = 'FAILED' WHERE status = 'PENDING' AND session_id = "
                 + "(SELECT id FROM investigation_session WHERE incident_id = :id)")
                 .param("id", UUID.fromString(incident.get("id").asString())).update();
+        release.countDown();
 
         List<Event> events = events(pending.join().body());
         assertThat(events.getLast().name()).isEqualTo("error");
@@ -306,7 +310,8 @@ class InvestigationStreamingIT {
     void interruptsTheStreamWhenTheIncidentIsResolvedOrTheSenderLosesAccess() {
         Team team = users.team();
         JsonNode incident = report(team);
-        modelProvider.answer(new Reply(List.of("Part one. ", "Part two."), Duration.ofMillis(600)));
+        CountDownLatch resolving = new CountDownLatch(1);
+        modelProvider.answer(new HoldAfter(List.of("Part one. "), resolving, List.of("Part two.")));
 
         CompletableFuture<HttpResponse<String>> pending = CompletableFuture.supplyAsync(
                 () -> team.onCall().stream(first(team, incident), firstBody(FIRST_PROMPT, 1)));
@@ -314,6 +319,7 @@ class InvestigationStreamingIT {
         HttpResponse<String> resolved = team.owner().patch(path(team, incident) + "/status",
                 "{\"status\":\"RESOLVED\",\"version\":2}");
         assertThat(resolved.statusCode()).as(resolved.body()).isEqualTo(200);
+        resolving.countDown();
 
         List<Event> events = events(pending.join().body());
         assertThat(JSON.readTree(events.getLast().data()).get("code").asString()).isEqualTo("REPLY_INTERRUPTED");
@@ -322,12 +328,14 @@ class InvestigationStreamingIT {
         assertThat(reply.get("content").asString()).isEqualTo(deltaText(events));
 
         JsonNode other = report(team);
-        modelProvider.answer(new Reply(List.of("Part one. ", "Part two."), Duration.ofMillis(600)));
+        CountDownLatch removing = new CountDownLatch(1);
+        modelProvider.answer(new HoldAfter(List.of("Part one. "), removing, List.of("Part two.")));
         CompletableFuture<HttpResponse<String>> second = CompletableFuture.supplyAsync(
                 () -> team.onCall().stream(first(team, other), firstBody(FIRST_PROMPT, 1)));
         waitUntil(() -> sessionExists(other) && !latestReply(team, other).get("content").asString().isEmpty());
         jdbcClient.sql("DELETE FROM project_user_role WHERE user_id = :user AND project_id = :project")
                 .param("user", team.onCall().id()).param("project", team.project()).update();
+        removing.countDown();
 
         List<Event> lost = events(second.join().body());
         assertThat(JSON.readTree(lost.getLast().data()).get("code").asString()).isEqualTo("REPLY_INTERRUPTED");
