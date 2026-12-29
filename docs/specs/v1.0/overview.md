@@ -15,7 +15,7 @@ Keep each change small enough to review with its tests in one pull request.
 |---|---|---|
 | Incident | [008](008-incident-management.md#constraints) | `OPEN` → `INVESTIGATING` → `RESOLVED` → `CLOSED`. Reopen returns a resolved incident to `INVESTIGATING`. Cancel moves `OPEN` or `INVESTIGATING` to `CANCELLED`. |
 | Investigation session | [009](009-investigation-chat.md), [010](010-investigation-session-management.md) | An incident can have zero or more sessions. Session access follows incident permissions and status without a separate state machine. |
-| Remediation action | 031 | Each proposed action starts as `PENDING`. It moves to `REJECTED` or `APPROVED`. An approved action enters `EXECUTING` and ends as `SUCCEEDED` or `FAILED`. |
+| Remediation action | 032 | Each proposed action starts as `PENDING`. It moves to `REJECTED` or `APPROVED`. An approved action enters `EXECUTING` and ends as `SUCCEEDED` or `FAILED`. |
 
 **Platform and Access Management**
 
@@ -63,35 +63,38 @@ Keep each change small enough to review with its tests in one pull request.
 | 012 | [Tool Registry](012-tool-registry.md) — Register three general and three incident tools and control access to the global and project catalogs. | Done |
 | 013 | [Tool Execution](013-tool-execution.md) — Test six read-only tools in an investigation session and record each execution outcome. | Done |
 | 014 | [Agent Loop](014-agent-loop.md) — Choose tools, evaluate results, and stop on completion, interruption, or limits. | Draft |
-| 015 | MCP Integration — Discover external tools and apply the same execution rules. | Draft |
+| 015 | [MCP Management](015-mcp-management.md) — Manage global templates and independent project connections, starting with hosted GitHub. | Draft |
+| 015-001 | [MCP Tool Integration](015-001-mcp-tool-integration.md) — Discover read-only tools and verify the agent loop against hosted GitHub. | Draft |
 
-**Phase 4 — Fault Lab & AI Investigation**
-
-| ID | Feature | Status |
-| -- | ------- | ------ |
-| 016 | Fault Lab Foundation — Run isolated services and dependencies in a resettable environment. | Draft |
-| 017 | Failure Scenarios — Reproduce failures with known causes and independent recovery criteria. | Draft |
-| 018 | Observability Tools — Query Fault Lab logs, metrics, and traces. | Draft |
-| 019 | Evidence Management — Keep evidence and link findings to their sources. | Draft |
-| 020 | Incident Memory — Let the investigator save, confirm, correct, and invalidate findings with source references for reuse across sessions. | Draft |
-| 021 | Memory Extraction — Suggest findings from new turns and linked evidence for investigator review. Flag duplicates and conflicting claims. | Draft |
-| 022 | Token Budget — Count input with the selected tokenizer and fit the assembled context within the space left after reserving output tokens and a safety margin. | Draft |
-| 023 | Context Compaction — Summarize older turns within each session while preserving facts, decisions, and references. | Draft |
-| 024 | Large Content Processing — Split, filter, and summarize large tool results without losing source references. | Draft |
-| 025 | Investigation Timeline — Show progress from incident events, investigation steps, and decisions in chronological order. | Draft |
-| 026 | Impact Assessment — Identify affected services, users, and business functions from evidence. | Draft |
-| 027 | Root Cause Analysis — Test competing hypotheses against evidence and report uncertainty. | Draft |
-
-**Phase 5 — Knowledge Integration**
+**Phase 4 — Knowledge Management**
 
 | ID | Feature | Status |
 | -- | ------- | ------ |
 | 028 | Document Management — Maintain project documents and operational knowledge. | Draft |
-| 029 | Knowledge Retrieval — Retrieve authorized excerpts relevant to the incident. | Draft |
+| 029 | Knowledge Retrieval — Index project documents in chunks and retrieve relevant, authorized excerpts with source references. | Draft |
 | 030 | Skill Management — Maintain and apply reusable investigation instructions. | Draft |
-| 031 | Ticket Integration — Review and correct incident details retrieved by ticket ID. | Draft |
 
-**Phase 6 — Remediation**
+**Phase 5 — Fault Lab & Root Cause Investigation**
+
+| ID | Feature | Status |
+| -- | ------- | ------ |
+| 016 | Fault Lab Foundation — Run isolated services and dependencies in a resettable local kind cluster. | Draft |
+| 017 | Failure Scenarios — Reproduce failures with known causes, expected evidence, and independent recovery criteria. | Draft |
+| 018 | Observability Tools — Query Fault Lab metrics, logs, and traces through Grafana with Prometheus, Loki, and Tempo. | Draft |
+| 018-001 | Self-hosted MCP Integrations — Verify read-only Kubernetes, PostgreSQL, and Grafana tools against the Fault Lab. | Draft |
+| 019 | Evidence Management — Keep evidence and link findings to their sources. | Draft |
+| 027 | Root Cause Analysis & Investigation Evaluation — Use the existing agent loop to test competing hypotheses, cite evidence, and report uncertainty. Evaluate completed investigations against hidden Fault Lab scenarios. | Draft |
+
+**Phase 6 — Advanced Investigation**
+
+| ID | Feature | Status |
+| -- | ------- | ------ |
+| 020 | Incident Memory — Let the investigator save, confirm, correct, and invalidate findings with source references for reuse across sessions. | Draft |
+| 021 | Memory Extraction — Suggest findings from new turns and linked evidence for investigator review. Flag duplicates and conflicting claims. | Draft |
+| 025 | Investigation Timeline — Show progress from incident events, investigation steps, and decisions in chronological order. | Draft |
+| 026 | Impact Assessment — Identify affected services, users, and business functions from evidence. | Draft |
+
+**Phase 7 — Remediation**
 
 | ID | Feature | Status |
 | -- | ------- | ------ |
@@ -102,13 +105,13 @@ Keep each change small enough to review with its tests in one pull request.
 
 **Cancellation after execution (late MVP)**
 
-Phase 6 extends the initial cancellation rule in 008 once action execution and recovery verification are available.
+Phase 7 extends the initial cancellation rule in 008 once action execution and recovery verification are available.
 
 - Block cancellation while an action is running or its effects are unknown.
 - For each change, including partial changes after a failure, verify rollback or record the assigned investigator’s decision to keep it.
 - Allow cancellation when all changes are accounted for, including when execution made no changes.
 
-**Phase 7 — Reporting**
+**Phase 8 — Reporting**
 
 | ID | Feature | Status |
 | -- | ------- | ------ |
@@ -116,7 +119,7 @@ Phase 6 extends the initial cancellation rule in 008 once action execution and r
 | 037 | Stakeholder View — Show shared incident summaries, published updates, and authorized reports. | Draft |
 | 038 | Postmortem — Draft a postmortem on resolution and support editing, review, and publication. | Draft |
 
-**Phase 8 — Administration**
+**Phase 9 — Administration**
 
 | ID | Feature | Status |
 | -- | ------- | ------ |
@@ -125,8 +128,20 @@ Phase 6 extends the initial cancellation rule in 008 once action execution and r
 | 041 | Usage & Cost — Review aggregate model usage and estimated costs and manage quotas. | Draft |
 | 042 | Audit Logging — Search sensitive operations, approvals, and administrative changes. | Draft |
 
+**Phase 10 — Final Project Optimization**
+
+| ID | Feature | Status |
+| -- | ------- | ------ |
+| 015-002 | [MCP OAuth 2.0 Authentication](015-002-mcp-oauth-authentication.md) — Support project-level Client Credentials and Authorization Code with PKCE per connection. | Draft |
+| 022 | Token Budget — Count input with the selected tokenizer and fit the assembled context within the space left after reserving output tokens and a safety margin. | Draft |
+| 023 | Context Compaction — Summarize older turns within each session while preserving facts, decisions, and references. | Draft |
+| 024 | Large Content Processing — Split, filter, and summarize large tool results without losing source references. | Draft |
+| 031 | Ticket Integration — Review and correct incident details retrieved by ticket ID. | Draft |
+
 ## Out of Scope
 
+- Multi-agent orchestration and a separate root cause analysis agent.
+- Scheduled MCP health and security checks, automatic reconnection, and circuit breakers. Revisit these as needed.
 - Executing remediation actions outside the Fault Lab.
 - Automatically approving remediation actions.
 - Changing incident status in response to model output, execution results, or recovery checks.
@@ -190,6 +205,7 @@ Phase 6 extends the initial cancellation rule in 008 once action execution and r
 - [ ] Reopening lets the investigator resume any previous session.
 - [ ] The timeline can show repeated remediation attempts while the incident remains `INVESTIGATING`.
 - [ ] The investigator can redirect the agent or stop its current activity.
+- [ ] Before full token budgeting is available, the agent limits retrieved excerpts and tool output to fit the request and discloses truncation.
 - [ ] The agent uses relevant project documents and skills within the caller's permissions.
 - [ ] The agent correlates evidence from multiple sources to assess impact.
 - [ ] The workspace distinguishes observations, hypotheses, and confirmed findings.
@@ -212,6 +228,22 @@ Phase 6 extends the initial cancellation rule in 008 once action execution and r
 - [ ] Reprocessing the same turns does not create duplicate suggestions.
 - [ ] Conflicting suggestions leave confirmed findings unchanged pending review.
 - [ ] An extraction failure does not interrupt chat.
+
+**MCP integrations**
+
+- [ ] A project owner can connect to hosted GitHub without deploying an MCP server or running the Fault Lab.
+- [ ] An investigator can ask about recent changes and verify the answer against GitHub commits and pull requests.
+- [ ] An investigator can query cluster state, database health, and monitoring data through the Fault Lab MCP servers.
+
+**Root cause analysis and investigation evaluation (027)**
+
+- [ ] An investigator can reproduce a known failure and investigate it using the same agent loop, project knowledge, skills, and tools available in a regular investigation.
+- [ ] The scenario's answer key and expected evidence are inaccessible to the agent through prompts, retrieval, and tools.
+- [ ] The investigation result identifies the suspected cause, supporting sources, competing explanations, and remaining uncertainty.
+- [ ] After the investigation ends, evaluation compares the reported cause and cited evidence with the scenario's answer key.
+- [ ] A correct guess without supporting evidence does not count as a successful investigation.
+- [ ] Each run records the scenario, outcome, evidence coverage, tool call count, duration, and token usage when available.
+- [ ] Repeated runs report root cause accuracy and investigation success rate separately.
 
 **Fault Lab and recovery**
 
@@ -266,8 +298,6 @@ Phase 6 extends the initial cancellation rule in 008 once action execution and r
 
 - [ ] Which model provider should be supported initially?
 - [ ] Should the initial ticket integration use a real provider or a simulated ticket service?
-- [ ] Which observability data sources should the Fault Lab expose?
-- [ ] Which capabilities should be provided through MCP?
 
 **Data and Security**
 

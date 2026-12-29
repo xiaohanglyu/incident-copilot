@@ -19,6 +19,8 @@
   through a specific investigation task.
 - **Investigator** — The person who reported the incident and is responsible for
   investigating it.
+- **MCP Connection** — A project's named configuration for accessing an MCP server with its own credentials and tool settings.
+- **MCP Template** — A global definition of the connection settings a project can supply for an MCP server.
 - **Model Availability** — A model is available when both the model and its provider are
   enabled and any required key is present. Availability does not guarantee a response.
 - **Model Callability** — A model is callable when it is available and the backend supports
