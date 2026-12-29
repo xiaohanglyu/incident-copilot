@@ -70,6 +70,7 @@ export class ApiClient {
       try {
         json = await response.json()
       } catch {
+        if (signal?.aborted) throw cancelled()
         throw invalidResponse('not JSON')
       }
       return { response, value: decode(json) }
@@ -185,10 +186,14 @@ export class ApiClient {
     try {
       return await this.fetch(path, { ...init, credentials: 'same-origin' })
     } catch {
-      if (init.signal?.aborted) throw new RequestError('cancelled', 'The request was cancelled.')
+      if (init.signal?.aborted) throw cancelled()
       throw new RequestError('network', 'Could not reach Incident Copilot. Check your connection and try again.')
     }
   }
+}
+
+function cancelled() {
+  return new RequestError('cancelled', 'The request was cancelled.')
 }
 
 async function readError(response: Response): Promise<RequestError> {

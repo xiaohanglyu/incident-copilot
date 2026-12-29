@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { apiError, csrf, fakeFetch, json, noContent } from '@/test/fake-fetch'
 import { captureLogs } from '@/test/capture-logs'
 import { ApiClient, operationOf } from './api-client'
@@ -293,6 +293,26 @@ describe('ApiClient request logging', () => {
 
     await failure(new ApiClient(fetch).request('/api/v1/items', { signal: controller.signal }))
 
+    expect(logs.events('request.')).toEqual(['request.started', 'request.cancelled'])
+    expect(logs.entries.some((entry) => entry.level === 'error')).toBe(false)
+  })
+
+  it('logs a request cancelled while its body is still arriving as cancelled, not as a broken response', async () => {
+    const logs = captureLogs()
+    const controller = new AbortController()
+    const body = new ReadableStream({
+      start(stream) {
+        stream.enqueue(new TextEncoder().encode('{"name":'))
+        controller.signal.addEventListener('abort', () => stream.error(new DOMException('Aborted', 'AbortError')))
+      },
+    })
+    const { fetch } = fakeFetch({ '/api/v1/items': [new Response(body, { status: 200 })] })
+
+    const outcome = failure(new ApiClient(fetch).request('/api/v1/items', { signal: controller.signal, decode: decodeName }))
+    await vi.waitFor(() => expect(body.locked).toBe(true))
+    controller.abort()
+
+    expect((await outcome).kind).toBe('cancelled')
     expect(logs.events('request.')).toEqual(['request.started', 'request.cancelled'])
     expect(logs.entries.some((entry) => entry.level === 'error')).toBe(false)
   })
