@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 
+import ch.qos.logback.classic.Level;
 import dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers;
 import dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers.Actor;
 import dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers.Team;
@@ -17,6 +18,7 @@ import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.Failure;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.Reply;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.StallAfter;
 import dev.xiaohanglyu.incidentcopilot.support.FakeOidcProvider;
+import dev.xiaohanglyu.incidentcopilot.support.LogCapture;
 import dev.xiaohanglyu.incidentcopilot.support.SharedSessionContainers;
 import dev.xiaohanglyu.incidentcopilot.support.TestBrowser;
 import org.junit.jupiter.api.AfterAll;
@@ -165,6 +167,22 @@ class InvestigationChatIT {
         assertThat(providerBody.get("model").asString()).isEqualTo("fake-chat-v1");
         assertThat(turns(providerBody)).containsExactly("user:" + FIRST_PROMPT);
         assertThat(providerBody.toString()).doesNotContain(team.project().toString(), team.onCall().id().toString());
+    }
+
+    @Test
+    void logsOneStatusChangeWhenTheFirstMessageStartsTheInvestigation() {
+        Team team = users.team();
+        JsonNode incident = report(team);
+
+        try (LogCapture logs = LogCapture.begin()) {
+            assertThat(sendFirst(team.onCall(), team, incident, MODEL, FIRST_PROMPT, 1).statusCode()).isEqualTo(200);
+            sendFollowUp(team.onCall(), team, incident, defaultSession(team, incident), "And now?", 1);
+
+            assertThat(logs.messages(Level.INFO, "Incident status changed")).containsExactly(
+                    "Incident status changed: actorId=" + team.onCall().id() + " projectId=" + team.project()
+                            + " incidentId=" + incident.get("id").asString()
+                            + " previousStatus=OPEN newStatus=INVESTIGATING");
+        }
     }
 
     @Test

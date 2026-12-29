@@ -18,8 +18,13 @@ import dev.xiaohanglyu.incidentcopilot.access.repository.AccountRepository;
 import dev.xiaohanglyu.incidentcopilot.access.security.AccessGuard;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logAfterCommit;
+import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logAfterCompletion;
 
 /**
  * Admin management of accounts: search, global roles, and status. OIDC-managed names,
@@ -31,6 +36,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class UserAdministration {
+
+    private static final Logger log = LoggerFactory.getLogger(UserAdministration.class);
 
     private final AccountRepository accountRepository;
     private final AccessLock accessLock;
@@ -52,6 +59,11 @@ public class UserAdministration {
 
     @Transactional
     public void replaceGlobalRoles(UUID actorId, UUID userId, List<String> roleCodes) {
+        log.debug("User global roles replacement started: actorId={} userId={}", actorId, userId);
+        logAfterCompletion(outcome -> log.debug(
+                "User global roles replacement finished: actorId={} userId={} outcome={}",
+                actorId, userId, outcome));
+
         Set<Role> roles = RequestValues.roles(roleCodes, RoleScope.GLOBAL, true);
         accessLock.acquire();
         accessGuard.require(actorId, Permission.MANAGE_USERS_AND_ROLES, null);
@@ -64,10 +76,19 @@ public class UserAdministration {
             throw AccessErrors.lastActiveAdmin();
         }
         accountRepository.replaceGlobalRoles(userId, roles);
+
+        logAfterCommit(() -> log.info(
+                "User global roles replaced: actorId={} userId={} newRoles={}",
+                actorId, userId, roles));
     }
 
     @Transactional
     public void changeStatus(UUID actorId, UUID userId, String statusValue) {
+        log.debug("User status change started: actorId={} userId={}", actorId, userId);
+        logAfterCompletion(outcome -> log.debug(
+                "User status change finished: actorId={} userId={} outcome={}",
+                actorId, userId, outcome));
+
         AccountStatus status = RequestValues.status(statusValue);
         accessLock.acquire();
         accessGuard.require(actorId, Permission.MANAGE_USERS_AND_ROLES, null);
@@ -78,6 +99,12 @@ public class UserAdministration {
         if (status == currentStatus) {
             return;
         }
+
+        // Covers both branches below: neither a rejection nor a rollback leaves this line.
+        logAfterCommit(() -> log.info(
+                "User status changed: actorId={} userId={} previousStatus={} newStatus={}",
+                actorId, userId, currentStatus, status));
+
         if (status == AccountStatus.ACTIVE) {
             accountRepository.enable(userId);
             return;

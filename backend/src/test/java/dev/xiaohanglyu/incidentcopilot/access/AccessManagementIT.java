@@ -12,9 +12,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.function.Supplier;
 
+import ch.qos.logback.classic.Level;
 import dev.xiaohanglyu.incidentcopilot.IncidentCopilotApplication;
+import dev.xiaohanglyu.incidentcopilot.access.service.UserAdministration;
 import dev.xiaohanglyu.incidentcopilot.support.FakeOidcProvider;
 import dev.xiaohanglyu.incidentcopilot.support.FakeOidcProvider.Identity;
+import dev.xiaohanglyu.incidentcopilot.support.LogCapture;
 import dev.xiaohanglyu.incidentcopilot.support.SharedSessionContainers;
 import dev.xiaohanglyu.incidentcopilot.support.TestBrowser;
 import org.junit.jupiter.api.AfterAll;
@@ -32,6 +35,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -65,6 +69,12 @@ class AccessManagementIT {
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
     private RequestMappingHandlerMapping handlerMapping;
+
+    @Autowired
+    private UserAdministration userAdministration;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     @DynamicPropertySource
     static void providerProperties(DynamicPropertyRegistry registry) {
@@ -898,6 +908,130 @@ class AccessManagementIT {
 
     // Helpers
 
+    // Logging
+
+    @Test
+    void logsWhoChangedWhichUserAndProject() {
+        Actor admin = admin("Admin");
+        Actor owner = signIn("Owner");
+        Actor user = signIn("User");
+
+        try (LogCapture logs = LogCapture.begin()) {
+            String userPath = "/api/v1/users/" + user.id();
+            UUID project = createProject(admin, "Logged", owner.id());
+            String projectPath = "/api/v1/projects/" + project;
+            String member = membersPath(project, user.id());
+            assertNoContent(admin.send("PUT", userPath + "/roles", "{\"roles\":[\"ADMIN\"]}"));
+            assertNoContent(admin.send("PATCH", userPath + "/status", "{\"status\":\"DISABLED\"}"));
+            assertNoContent(admin.send("PATCH", userPath + "/status", "{\"status\":\"ACTIVE\"}"));
+            assertThat(owner.send("POST", membersPath(project), addByUserId(user.id(), "STAKEHOLDER")).statusCode())
+                    .isEqualTo(201);
+            assertNoContent(owner.send("PUT", member + "/roles", "{\"roles\":[\"ON_CALL_ENGINEER\"]}"));
+            assertNoContent(owner.send("DELETE", member, null));
+            assertNoContent(admin.send("PATCH", projectPath + "/status", "{\"status\":\"DISABLED\"}"));
+
+            String byAdmin = "actorId=" + admin.id();
+            String byOwner = "actorId=" + owner.id() + " projectId=" + project + " userId=" + user.id();
+            assertThat(logs.messages(Level.INFO, "actorId=")).containsExactly(
+                    "Project created: " + byAdmin + " projectId=" + project + " ownerIds=[" + owner.id() + "]",
+                    "User global roles replaced: " + byAdmin + " userId=" + user.id() + " newRoles=[ADMIN]",
+                    "User status changed: " + byAdmin + " userId=" + user.id()
+                            + " previousStatus=ACTIVE newStatus=DISABLED",
+                    "User status changed: " + byAdmin + " userId=" + user.id()
+                            + " previousStatus=DISABLED newStatus=ACTIVE",
+                    "Project member added: " + byOwner + " newRoles=[STAKEHOLDER]",
+                    "Project member roles replaced: " + byOwner
+                            + " previousRoles=[STAKEHOLDER] newRoles=[ON_CALL_ENGINEER]",
+                    "Project member removed: " + byOwner + " previousRoles=[ON_CALL_ENGINEER]",
+                    "Project status changed: " + byAdmin + " projectId=" + project
+                            + " previousStatus=ACTIVE newStatus=DISABLED");
+        }
+    }
+
+    @Test
+    void logsTheStartAndFinishOfAnOperation() {
+        Actor admin = admin("Admin");
+        Actor user = signIn("User");
+
+        try (LogCapture logs = LogCapture.begin()) {
+            disable(admin, user);
+
+            String ids = "actorId=" + admin.id() + " userId=" + user.id();
+            assertThat(logs.messages(Level.DEBUG, "User status change")).containsExactly(
+                    "User status change started: " + ids,
+                    "User status change finished: " + ids + " outcome=COMMITTED");
+        }
+    }
+
+    @Test
+    void logsNoChangeWhenTheStatusStaysTheSame() {
+        Actor admin = admin("Admin");
+        Actor user = signIn("User");
+
+        try (LogCapture logs = LogCapture.begin()) {
+            assertNoContent(admin.send("PATCH", "/api/v1/users/" + user.id() + "/status",
+                    "{\"status\":\"ACTIVE\"}"));
+
+            assertThat(logs.messages(Level.DEBUG, "User status change finished")).hasSize(1);
+            assertThat(logs.messages(Level.INFO, "actorId=")).isEmpty();
+        }
+    }
+
+    @Test
+    void logsNoCommittedChangeForARejectedOrRolledBackOperation() {
+        Actor admin = admin("Admin");
+        Actor owner = signIn("Sole owner");
+        Actor user = signIn("User");
+        UUID project = createProject(admin, "Rejected", owner.id());
+
+        try (LogCapture logs = LogCapture.begin()) {
+            assertError(admin.send("PATCH", "/api/v1/users/" + owner.id() + "/status", "{\"status\":\"DISABLED\"}"),
+                    409, "LAST_ACTIVE_PROJECT_OWNER");
+            assertError(admin.send("DELETE", membersPath(project, owner.id()), null), 409,
+                    "LAST_ACTIVE_PROJECT_OWNER");
+            transactionTemplate.executeWithoutResult(transaction -> {
+                userAdministration.changeStatus(admin.id(), user.id(), "DISABLED");
+                transaction.setRollbackOnly();
+            });
+
+            assertThat(json(admin.get("/api/v1/users/" + user.id())).get("status").asString()).isEqualTo("ACTIVE");
+            assertThat(logs.messages(Level.INFO, "actorId=")).isEmpty();
+            assertThat(logs.messages(Level.DEBUG, " finished: ")).hasSize(3)
+                    .allSatisfy(message -> assertThat(message).endsWith("outcome=ROLLED_BACK"));
+        }
+    }
+
+    @Test
+    void keepsNamesEmailsAndProjectTextOutOfTheLog() {
+        Actor admin = admin("Admin");
+        Actor owner = signIn("Owner");
+        Actor user = signIn("User");
+        String name = unique("name-marker");
+        String description = unique("description-marker");
+        String unknownEmail = "email-marker-" + UUID.randomUUID() + "@example.com";
+        String body = "{\"name\":\"" + name + "\",\"description\":\"" + description + "\",\"ownerIds\":[\""
+                + owner.id() + "\"]}";
+
+        try (LogCapture logs = LogCapture.begin()) {
+            HttpResponse<String> created = admin.send("POST", "/api/v1/projects", body);
+            assertThat(created.statusCode()).isEqualTo(201);
+            UUID project = UUID.fromString(json(created).get("id").asString());
+            assertThat(owner.send("PATCH", "/api/v1/projects/" + project,
+                    "{\"description\":\"" + description + "\"}").statusCode()).isEqualTo(200);
+            assertThat(owner.send("POST", membersPath(project), addByEmail(user.email(), "STAKEHOLDER")).statusCode())
+                    .isEqualTo(201);
+
+            assertError(admin.send("POST", "/api/v1/projects", body), 409, "PROJECT_NAME_ALREADY_EXISTS");
+            assertError(owner.send("POST", membersPath(project), addByEmail(unknownEmail, "STAKEHOLDER")), 404,
+                    "USER_NOT_FOUND");
+
+            assertThat(logs.messages(Level.DEBUG, "outcome=COMMITTED")).hasSize(3);
+            assertThat(logs.messages(Level.DEBUG, "outcome=ROLLED_BACK")).hasSize(2);
+            assertThat(logs.text()).doesNotContain(name, description, unknownEmail, admin.name(), admin.email(),
+                    owner.name(), owner.email(), user.name(), user.email());
+        }
+    }
+
     /** A signed-in user with their CSRF token. */
     private record Actor(UUID id, String name, String email, TestBrowser browser, String csrfHeader, String csrfToken) {
 
@@ -1102,6 +1236,10 @@ class AccessManagementIT {
         assertThat(error.get("code").asString()).isEqualTo(code);
         assertThat(error.get("message").asString()).isNotBlank();
         assertThat(response.headers().firstValue("X-Request-ID")).hasValue(error.get("requestId").asString());
+    }
+
+    private static void assertNoContent(HttpResponse<String> response) {
+        assertThat(response.statusCode()).as(response.uri() + " " + response.body()).isEqualTo(204);
     }
 
     private static void assertNoStoreWithRequestId(HttpResponse<String> response) {

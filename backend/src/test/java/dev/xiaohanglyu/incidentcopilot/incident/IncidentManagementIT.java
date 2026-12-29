@@ -7,9 +7,13 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 
+import ch.qos.logback.classic.Level;
 import dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers.Actor;
 import dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers.Team;
+import dev.xiaohanglyu.incidentcopilot.incident.repository.IncidentRepository;
+import dev.xiaohanglyu.incidentcopilot.incident.service.IncidentManagement;
 import dev.xiaohanglyu.incidentcopilot.support.FakeOidcProvider;
+import dev.xiaohanglyu.incidentcopilot.support.LogCapture;
 import dev.xiaohanglyu.incidentcopilot.support.SharedSessionContainers;
 import dev.xiaohanglyu.incidentcopilot.support.TestBrowser;
 import org.junit.jupiter.api.AfterAll;
@@ -25,6 +29,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 import static dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers.assertError;
@@ -49,6 +54,15 @@ class IncidentManagementIT {
 
     @Autowired
     private JdbcClient jdbcClient;
+
+    @Autowired
+    private IncidentManagement incidentManagement;
+
+    @Autowired
+    private IncidentRepository incidentRepository;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     private IncidentTestUsers users;
 
@@ -688,6 +702,74 @@ class IncidentManagementIT {
         assertThat(page1.get("totalElements").asLong()).isEqualTo(3);
         assertThat(page1.get("content").get(0).get("version").asLong()).isEqualTo(3);
         assertError(team.owner().get(path(team, incident) + "/timeline?size=0"), 400, "INVALID_REQUEST");
+    }
+
+    // Logging
+
+    @Test
+    void logsTheReportAndEachStatusChangeWithItsIncidentAndStatuses() {
+        Team team = users.team();
+
+        try (LogCapture logs = LogCapture.begin()) {
+            JsonNode incident = report(team.onCall(), team);
+            assertThat(changeStatus(team.owner(), team, incident, "INVESTIGATING", 1, null).statusCode())
+                    .isEqualTo(200);
+
+            String ids = " projectId=" + team.project() + " incidentId=" + incident.get("id").asString();
+            String byOwner = "actorId=" + team.owner().id() + ids;
+            assertThat(logs.messages(Level.INFO, "actorId=")).containsExactly(
+                    "Incident reported: actorId=" + team.onCall().id() + ids + " newStatus=OPEN",
+                    "Incident status changed: " + byOwner + " previousStatus=OPEN newStatus=INVESTIGATING");
+            assertThat(logs.messages(Level.DEBUG, "Incident status change")).containsExactly(
+                    "Incident status change started: " + byOwner,
+                    "Incident status change finished: " + byOwner + " outcome=COMMITTED");
+        }
+    }
+
+    @Test
+    void logsNoCommittedChangeForARejectedOrRolledBackStatusChange() {
+        Team team = users.team();
+        JsonNode incident = report(team.onCall(), team);
+        UUID incidentId = UUID.fromString(incident.get("id").asString());
+
+        try (LogCapture logs = LogCapture.begin()) {
+            assertError(changeStatus(team.owner(), team, incident, "INVESTIGATING", 7, null), 409,
+                    "INCIDENT_VERSION_CONFLICT");
+            transactionTemplate.executeWithoutResult(transaction -> {
+                incidentManagement.startInvestigationByFirstMessage(team.onCall().id(),
+                        incidentRepository.find(team.project(), incidentId).orElseThrow());
+                transaction.setRollbackOnly();
+            });
+
+            assertThat(json(team.owner().get(path(team, incident))).get("status").asString()).isEqualTo("OPEN");
+            assertThat(logs.messages(Level.INFO, "actorId=")).isEmpty();
+            assertThat(logs.messages(Level.DEBUG, "Incident status change finished")).hasSize(2)
+                    .allSatisfy(message -> assertThat(message).endsWith("outcome=ROLLED_BACK"));
+        }
+    }
+
+    @Test
+    void keepsIncidentTextAndReasonsOutOfTheLog() {
+        Team team = users.team();
+        String title = "title-marker-" + UUID.randomUUID();
+        String symptoms = "symptoms-marker-" + UUID.randomUUID();
+        String reason = "reason-marker-" + UUID.randomUUID();
+
+        try (LogCapture logs = LogCapture.begin()) {
+            JsonNode incident = report(team.onCall(), team, title, "SEV2");
+            assertThat(team.onCall().patch(path(team, incident),
+                    "{\"version\":1,\"symptoms\":\"" + symptoms + "\"}").statusCode()).isEqualTo(200);
+            assertError(changeStatus(team.onCall(), team, incident, "CANCELLED", 1, reason), 409,
+                    "INCIDENT_VERSION_CONFLICT");
+            assertError(team.onCall().patch(path(team, incident),
+                    "{\"version\":1,\"symptoms\":\"" + symptoms + "\"}"), 409, "INCIDENT_VERSION_CONFLICT");
+            assertThat(changeStatus(team.onCall(), team, incident, "CANCELLED", 2, reason).statusCode())
+                    .isEqualTo(200);
+
+            assertThat(logs.messages(Level.DEBUG, "outcome=COMMITTED")).hasSize(3);
+            assertThat(logs.messages(Level.DEBUG, "outcome=ROLLED_BACK")).hasSize(2);
+            assertThat(logs.text()).doesNotContain(title, symptoms, reason, "Customers cannot pay.");
+        }
     }
 
     private static JsonNode report(Actor actor, Team team) {

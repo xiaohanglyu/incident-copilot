@@ -24,8 +24,13 @@ import dev.xiaohanglyu.incidentcopilot.incident.repository.IncidentRecord;
 import dev.xiaohanglyu.incidentcopilot.incident.repository.IncidentRepository;
 import dev.xiaohanglyu.incidentcopilot.incident.service.IncidentAccess.ProjectAccess;
 import dev.xiaohanglyu.incidentcopilot.incident.service.IncidentAccess.Visibility;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logAfterCommit;
+import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logAfterCompletion;
 
 /**
  * Reports, finds, corrects, and moves incidents through their lifecycle.
@@ -40,6 +45,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class IncidentManagement {
+
+    private static final Logger log = LoggerFactory.getLogger(IncidentManagement.class);
 
     /** A new number, with a new UUID, at most this many times after the first. */
     static final int NUMBER_RETRIES = 3;
@@ -60,11 +67,20 @@ public class IncidentManagement {
     /** Reports an OPEN incident, with the actor as its creator and investigator. */
     @Transactional
     public IncidentView create(UUID actorId, UUID projectId, IncidentDetails details) {
+        log.debug("Incident report started: actorId={} projectId={}", actorId, projectId);
+        logAfterCompletion(outcome -> log.debug(
+                "Incident report finished: actorId={} projectId={} outcome={}",
+                actorId, projectId, outcome));
+
         ProjectAccess access = incidentAccess.load(actorId, projectId);
         incidentAccess.requireCreatable(access);
 
         UUID incidentId = insertWithUniqueNumber(actorId, projectId, details);
         eventRepository.append(incidentId, 1, IncidentEventType.CREATED, actorId, null, IncidentStatus.OPEN, null);
+
+        logAfterCommit(() -> log.info(
+                "Incident reported: actorId={} projectId={} incidentId={} newStatus={}",
+                actorId, projectId, incidentId, IncidentStatus.OPEN));
 
         return viewOf(access, find(projectId, incidentId));
     }
@@ -96,6 +112,12 @@ public class IncidentManagement {
     /** Corrects reported details, leaving identity, assignment, and status as they are. */
     @Transactional
     public IncidentView updateDetails(UUID actorId, UUID projectId, UUID incidentId, DetailsChange change) {
+        log.debug("Incident details update started: actorId={} projectId={} incidentId={}",
+                actorId, projectId, incidentId);
+        logAfterCompletion(outcome -> log.debug(
+                "Incident details update finished: actorId={} projectId={} incidentId={} outcome={}",
+                actorId, projectId, incidentId, outcome));
+
         ProjectAccess access = incidentAccess.requireProjectWideReadable(actorId, projectId);
         IncidentRecord incident = find(projectId, incidentId);
         incidentAccess.requireManageable(access, incident);
@@ -118,6 +140,12 @@ public class IncidentManagement {
     /** Takes one lifecycle transition. Nothing else ever changes the status. */
     @Transactional
     public IncidentView changeStatus(UUID actorId, UUID projectId, UUID incidentId, StatusChange change) {
+        log.debug("Incident status change started: actorId={} projectId={} incidentId={}",
+                actorId, projectId, incidentId);
+        logAfterCompletion(outcome -> log.debug(
+                "Incident status change finished: actorId={} projectId={} incidentId={} outcome={}",
+                actorId, projectId, incidentId, outcome));
+
         ProjectAccess access = incidentAccess.requireProjectWideReadable(actorId, projectId);
         IncidentRecord incident = find(projectId, incidentId);
         incidentAccess.requireManageable(access, incident);
@@ -139,6 +167,10 @@ public class IncidentManagement {
         eventRepository.append(incidentId, change.expectedVersion() + 1, IncidentEventType.STATUS_CHANGED, actorId,
                 incident.status(), transition.to(), change.reason());
 
+        logAfterCommit(() -> log.info(
+                "Incident status changed: actorId={} projectId={} incidentId={} previousStatus={} newStatus={}",
+                actorId, projectId, incidentId, incident.status(), transition.to()));
+
         return viewOf(access, find(projectId, incidentId));
     }
 
@@ -149,6 +181,12 @@ public class IncidentManagement {
      * incident's lock and has already checked access, status, and version.
      */
     public void startInvestigationByFirstMessage(UUID actorId, IncidentRecord incident) {
+        log.debug("Incident status change started: actorId={} projectId={} incidentId={}", actorId,
+                incident.projectId(), incident.id());
+        logAfterCompletion(outcome -> log.debug(
+                "Incident status change finished: actorId={} projectId={} incidentId={} outcome={}",
+                actorId, incident.projectId(), incident.id(), outcome));
+
         IncidentTransition transition = IncidentTransition.START_INVESTIGATION;
         if (!incidentRepository.updateStatus(incident.projectId(), incident.id(), incident.version(),
                 incident.status(), transition.to())) {
@@ -156,6 +194,10 @@ public class IncidentManagement {
         }
         eventRepository.append(incident.id(), incident.version() + 1, IncidentEventType.STATUS_CHANGED, actorId,
                 incident.status(), transition.to(), null);
+
+        logAfterCommit(() -> log.info(
+                "Incident status changed: actorId={} projectId={} incidentId={} previousStatus={} newStatus={}",
+                actorId, incident.projectId(), incident.id(), incident.status(), transition.to()));
     }
 
     private UUID insertWithUniqueNumber(UUID actorId, UUID projectId, IncidentDetails details) {

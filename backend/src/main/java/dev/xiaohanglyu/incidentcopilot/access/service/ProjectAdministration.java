@@ -24,10 +24,15 @@ import dev.xiaohanglyu.incidentcopilot.access.security.AccessPolicy;
 import dev.xiaohanglyu.incidentcopilot.common.exception.ApiException;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
+
+import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logAfterCommit;
+import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logAfterCompletion;
 
 /**
  * Projects and their membership. Admins create projects and change their status; admins
@@ -39,6 +44,8 @@ import tools.jackson.databind.JsonNode;
  */
 @Service
 public class ProjectAdministration {
+
+    private static final Logger log = LoggerFactory.getLogger(ProjectAdministration.class);
 
     private static final Set<String> METADATA_FIELDS = Set.of("name", "description");
 
@@ -57,6 +64,11 @@ public class ProjectAdministration {
 
     @Transactional
     public ProjectView create(UUID actorId, CreateProjectRequest request) {
+        log.debug("Project creation started: actorId={}", actorId);
+        logAfterCompletion(outcome -> log.debug(
+                "Project creation finished: actorId={} outcome={}",
+                actorId, outcome));
+
         String name = RequestValues.projectName(request.name());
         String description = RequestValues.description(request.description());
         List<UUID> ownerIds = distinctOwnerIds(request.ownerIds());
@@ -83,6 +95,11 @@ public class ProjectAdministration {
         for (UUID ownerId : ownerIds) {
             projectRepository.replaceMemberRoles(project.id(), ownerId, Set.of(Role.PROJECT_OWNER));
         }
+
+        logAfterCommit(() -> log.info(
+                "Project created: actorId={} projectId={} ownerIds={}",
+                actorId, project.id(), ownerIds));
+
         return project;
     }
 
@@ -100,6 +117,11 @@ public class ProjectAdministration {
 
     @Transactional
     public ProjectView updateMetadata(UUID actorId, UUID projectId, JsonNode body) {
+        log.debug("Project metadata update started: actorId={} projectId={}", actorId, projectId);
+        logAfterCompletion(outcome -> log.debug(
+                "Project metadata update finished: actorId={} projectId={} outcome={}",
+                actorId, projectId, outcome));
+
         MetadataChange change = MetadataChange.from(body);
         accessLock.acquire();
         ProjectView project = find(projectId);
@@ -119,6 +141,11 @@ public class ProjectAdministration {
 
     @Transactional
     public void changeStatus(UUID actorId, UUID projectId, String statusValue) {
+        log.debug("Project status change started: actorId={} projectId={}", actorId, projectId);
+        logAfterCompletion(outcome -> log.debug(
+                "Project status change finished: actorId={} projectId={} outcome={}",
+                actorId, projectId, outcome));
+
         AccountStatus status = RequestValues.status(statusValue);
         accessLock.acquire();
         ProjectView project = find(projectId);
@@ -130,6 +157,10 @@ public class ProjectAdministration {
             throw AccessErrors.lastActiveProjectOwner();
         }
         projectRepository.updateStatus(projectId, status);
+
+        logAfterCommit(() -> log.info(
+                "Project status changed: actorId={} projectId={} previousStatus={} newStatus={}",
+                actorId, projectId, project.status(), status));
     }
 
     public PageResponse<MemberView> listMembers(UUID projectId, PageQuery page) {
@@ -144,6 +175,11 @@ public class ProjectAdministration {
      */
     @Transactional
     public MemberView addMember(UUID actorId, UUID projectId, AddMemberRequest request) {
+        log.debug("Project member addition started: actorId={} projectId={}", actorId, projectId);
+        logAfterCompletion(outcome -> log.debug(
+                "Project member addition finished: actorId={} projectId={} outcome={}",
+                actorId, projectId, outcome));
+
         MemberIdentifier identifier = MemberIdentifier.of(request.email(), request.userId());
         Set<Role> roles = RequestValues.roles(request.roles(), RoleScope.PROJECT, false);
         accessLock.acquire();
@@ -161,11 +197,22 @@ public class ProjectAdministration {
             throw AccessErrors.userDisabledConflict();
         }
         projectRepository.replaceMemberRoles(projectId, userId, roles);
+
+        logAfterCommit(() -> log.info(
+                "Project member added: actorId={} projectId={} userId={} newRoles={}",
+                actorId, projectId, userId, roles));
+
         return projectRepository.findMember(projectId, userId).orElseThrow();
     }
 
     @Transactional
     public void replaceMemberRoles(UUID actorId, UUID projectId, UUID userId, List<String> roleCodes) {
+        log.debug("Project member roles replacement started: actorId={} projectId={} userId={}",
+                actorId, projectId, userId);
+        logAfterCompletion(outcome -> log.debug(
+                "Project member roles replacement finished: actorId={} projectId={} userId={} outcome={}",
+                actorId, projectId, userId, outcome));
+
         Set<Role> roles = RequestValues.roles(roleCodes, RoleScope.PROJECT, false);
         accessLock.acquire();
         ProjectView project = find(projectId);
@@ -182,10 +229,19 @@ public class ProjectAdministration {
             requireAnotherActiveOwner(project, userId, userStatus, currentRoles);
         }
         projectRepository.replaceMemberRoles(projectId, userId, roles);
+
+        logAfterCommit(() -> log.info(
+                "Project member roles replaced: actorId={} projectId={} userId={} previousRoles={} newRoles={}",
+                actorId, projectId, userId, currentRoles, roles));
     }
 
     @Transactional
     public void removeMember(UUID actorId, UUID projectId, UUID userId) {
+        log.debug("Project member removal started: actorId={} projectId={} userId={}", actorId, projectId, userId);
+        logAfterCompletion(outcome -> log.debug(
+                "Project member removal finished: actorId={} projectId={} userId={} outcome={}",
+                actorId, projectId, userId, outcome));
+
         accessLock.acquire();
         ProjectView project = find(projectId);
         accessGuard.require(actorId, Permission.MANAGE_PROJECT_MEMBERS, projectId);
@@ -200,6 +256,10 @@ public class ProjectAdministration {
         }
         requireAnotherActiveOwner(project, userId, userStatus, currentRoles);
         projectRepository.removeMember(projectId, userId);
+
+        logAfterCommit(() -> log.info(
+                "Project member removed: actorId={} projectId={} userId={} previousRoles={}",
+                actorId, projectId, userId, currentRoles));
     }
 
     private UUID resolveUser(MemberIdentifier identifier) {
