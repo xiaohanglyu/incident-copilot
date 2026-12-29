@@ -131,3 +131,4 @@ Follow this document structure:
 ## `docs/specs/**/*.md`
 
 - Follow [Writing Specs](specs/spec.md).
+- Mark a spec Done in `overview.md` only after all acceptance criteria pass, in the same change as the code. Change only the status.
