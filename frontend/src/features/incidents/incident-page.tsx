@@ -23,6 +23,7 @@ import { AccessDenied, RequirePermission } from '@/features/access/access-denied
 import { useRefreshGrants } from '@/features/access/use-access'
 import { InvestigationChat } from '@/features/investigation/investigation-chat'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
+import { logDebug } from '@/lib/logger'
 import {
   changeIncidentStatus,
   fetchIncident,
@@ -294,6 +295,13 @@ function TransitionDialog({ incident, action, onClose }: { incident: Incident; a
       return
     }
     setReasonError(undefined)
+    logDebug('user.action', {
+      action: 'transition-incident',
+      projectId: incident.projectId,
+      incidentId: incident.id,
+      fromStatus: incident.status,
+      toStatus: action.targetStatus,
+    })
     change.mutate(undefined)
   }
 

@@ -22,6 +22,7 @@ import { formatDateTime } from '@/features/incidents/incident-labels'
 import { ServerError } from '@/features/incidents/new-incident-page'
 import { chatKeys, fetchChatModels, modelLabels } from '@/features/project-chat/chat-api'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
+import { logDebug } from '@/lib/logger'
 import {
   createSession,
   investigationKeys,
@@ -196,6 +197,7 @@ function NewChatDialog({
   function submit(event: FormEvent) {
     event.preventDefault()
     if (modelId === '' || create.isPending) return
+    logDebug('user.action', { action: 'create-session', projectId: incident.projectId, incidentId: incident.id })
     create.mutate()
   }
 
@@ -300,6 +302,12 @@ export function SessionTitle({
   function submit(event: FormEvent) {
     event.preventDefault()
     if (title === null || title.trim() === '' || rename.isPending) return
+    logDebug('user.action', {
+      action: 'rename-session',
+      projectId: incident.projectId,
+      incidentId: incident.id,
+      sessionId: investigationSession.id,
+    })
     rename.mutate({ version: investigationSession.version, title: title.trim() })
   }
 
@@ -392,6 +400,12 @@ export function SessionModelPicker({
   function submit(event: FormEvent) {
     event.preventDefault()
     if (modelId === investigationSession.modelId || change.isPending || isBusy) return
+    logDebug('user.action', {
+      action: 'change-session-model',
+      projectId: incident.projectId,
+      incidentId: incident.id,
+      sessionId: investigationSession.id,
+    })
     change.mutate({ version: investigationSession.version, modelId })
   }
 

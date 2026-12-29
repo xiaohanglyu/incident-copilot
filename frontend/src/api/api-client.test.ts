@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { apiError, csrf, fakeFetch, json, noContent } from '@/test/fake-fetch'
-import { ApiClient } from './api-client'
+import { captureLogs } from '@/test/capture-logs'
+import { ApiClient, operationOf } from './api-client'
 import { asObject, requiredString } from './decoders'
 import { RequestError } from './request-error'
 
@@ -233,5 +234,87 @@ describe('ApiClient writes', () => {
 
     expect(error.status).toBe(500)
     expect(callsTo('/api/v1/items')).toHaveLength(1)
+  })
+})
+
+describe('ApiClient request logging', () => {
+  const INCIDENT = '0193e4b8-7c2a-7d5e-b3f1-2a4c6e8d0f12'
+  const SECRET = 'Payroll-db password is hunter2'
+
+  it('logs the start and completion of a successful write, with the operation and request ID', async () => {
+    const logs = captureLogs()
+    const { fetch } = fakeFetch({ '/api/v1/csrf': [csrf()], [`/api/v1/incidents/${INCIDENT}`]: [json({ name: 'ok' }, 200)] })
+
+    await new ApiClient(fetch).request(`/api/v1/incidents/${INCIDENT}?q=${encodeURIComponent(SECRET)}`, {
+      method: 'PATCH',
+      body: { description: SECRET },
+      decode: decodeName,
+    })
+
+    const operation = 'PATCH /api/v1/incidents/{id}'
+    expect(logs.find('request.started', { operation, method: 'PATCH' })).toHaveLength(1)
+    expect(logs.find('request.completed', { operation, status: 200, requestId: 'header-request-id' })).toHaveLength(1)
+    expect(logs.text()).not.toContain('hunter2')
+    expect(logs.text()).not.toContain(INCIDENT)
+    expect(logs.text()).not.toContain('token-1')
+  })
+
+  it('logs a failure with the request ID from the error body, or from the header without one', async () => {
+    const logs = captureLogs()
+    const { fetch } = fakeFetch({
+      '/api/v1/items': [apiError(409, 'CONFLICT', SECRET, 'req-body'), new Response('oops', { status: 400, headers: { 'X-Request-ID': 'req-header' } })],
+    })
+    const client = new ApiClient(fetch)
+
+    await failure(client.request('/api/v1/items'))
+    await failure(client.request('/api/v1/items'))
+
+    expect(logs.find('request.failed', { status: 409, requestId: 'req-body', errorCode: 'CONFLICT', errorKind: 'http' })).toHaveLength(1)
+    expect(logs.find('request.failed', { status: 400, requestId: 'req-header' })).toHaveLength(1)
+    expect(logs.entries.every((entry) => entry.level === 'debug')).toBe(true)
+    expect(logs.text()).not.toContain('hunter2')
+  })
+
+  it('logs one failure outcome for a network failure without a response', async () => {
+    const logs = captureLogs()
+    const { fetch } = fakeFetch({ '/api/v1/items': [new TypeError('Failed to fetch')] })
+
+    await failure(new ApiClient(fetch).request('/api/v1/items'))
+
+    expect(logs.events('request.')).toEqual(['request.started', 'request.failed'])
+    expect(logs.find('request.failed', { errorKind: 'network' })[0]?.fields.status).toBeUndefined()
+  })
+
+  it('logs a cancelled request as cancelled, not as a failure', async () => {
+    const logs = captureLogs()
+    const controller = new AbortController()
+    controller.abort()
+    const { fetch } = fakeFetch({ '/api/v1/items': [new DOMException('Aborted', 'AbortError')] })
+
+    await failure(new ApiClient(fetch).request('/api/v1/items', { signal: controller.signal }))
+
+    expect(logs.events('request.')).toEqual(['request.started', 'request.cancelled'])
+    expect(logs.entries.some((entry) => entry.level === 'error')).toBe(false)
+  })
+
+  it('logs a server error or a broken response once as an unexpected error', async () => {
+    const logs = captureLogs()
+    const { fetch } = fakeFetch({ '/api/v1/items': [apiError(500, 'INTERNAL_ERROR', 'Boom.'), json({ wrong: true })] })
+    const client = new ApiClient(fetch)
+
+    await failure(client.request('/api/v1/items'))
+    await failure(client.request('/api/v1/items', { decode: decodeName }))
+
+    const errors = logs.entries.filter((entry) => entry.level === 'error')
+    expect(errors.map((entry) => [entry.event, entry.fields.errorKind])).toEqual([
+      ['request.failed', 'http'],
+      ['request.failed', 'invalid-response'],
+    ])
+    expect(logs.events('request.failed')).toHaveLength(2)
+  })
+
+  it('names an operation by method and path, without the query and with UUIDs replaced', () => {
+    expect(operationOf('GET', `/api/v1/projects/${INCIDENT}/incidents?search=secret&page=0`)).toBe('GET /api/v1/projects/{id}/incidents')
+    expect(operationOf('PATCH', '/api/v1/models/local-gemma')).toBe('PATCH /api/v1/models/local-gemma')
   })
 })

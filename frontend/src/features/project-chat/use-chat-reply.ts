@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toRequestError, type RequestError } from '@/api/request-error'
 import { useSession } from '@/features/session/session-context'
+import { logDebug } from '@/lib/logger'
 import { requestReply, streamReply, type ChatMessage } from './chat-api'
 
 export type ChatReply =
@@ -30,6 +31,7 @@ export function useChatReply(projectId: string) {
 
   const send = useCallback(
     async (message: ChatMessage, isStreaming: boolean) => {
+      logDebug('user.action', { action: 'send-message', projectId, streaming: isStreaming })
       abort()
       const controller = new AbortController()
       const number = current.current.number
@@ -60,9 +62,10 @@ export function useChatReply(projectId: string) {
 
   const stop = useCallback(() => {
     if (!current.current.controller) return
+    logDebug('user.action', { action: 'stop-reply', projectId })
     abort()
     setReply((previous) => previous && { status: 'stopped', text: previous.text })
-  }, [abort])
+  }, [abort, projectId])
 
   return { reply, send, stop }
 }

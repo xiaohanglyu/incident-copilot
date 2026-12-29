@@ -3,6 +3,7 @@ import type { ApiClient, OpenOptions, RequestOptions, Requester } from '@/api/ap
 import type { CsrfToken } from '@/api/csrf'
 import { RequestError, toRequestError } from '@/api/request-error'
 import { decodeUserProfile, type UserProfile } from './profile'
+import { logDebug } from '@/lib/logger'
 
 export type SessionState =
   | { status: 'loading' }
@@ -135,6 +136,9 @@ export class Session implements Requester {
   }
 
   private setState(next: SessionState) {
+    if (next.status !== this.state.status) {
+      logDebug('session.state-changed', { fromStatus: this.state.status, toStatus: next.status })
+    }
     this.state = next
     for (const listener of this.listeners) listener()
   }

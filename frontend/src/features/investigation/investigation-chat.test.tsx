@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { Grants } from '@/features/access/grants'
 import type { Incident, IncidentStatus } from '@/features/incidents/incident-api'
+import { captureLogs } from '@/test/capture-logs'
 import { renderApp } from '@/test/render-app'
 import { act } from 'react'
 import { alice, apiError, deferred, eventStream, json, page, testBackend, type TestRequest } from '@/test/test-backend'
@@ -1269,5 +1270,36 @@ describe('Investigation session refresh', () => {
     await waitFor(() => expect(within(area).queryByLabelText('Message')).not.toBeInTheDocument())
     expect(within(area).queryByRole('button', { name: 'Send' })).not.toBeInTheDocument()
     expect(backend.sends).toHaveLength(0)
+  })
+})
+
+describe('Investigation logging', () => {
+  it('logs Send and Stop with the chat, a cancelled reply and no prompt or reply text', async () => {
+    const logs = captureLogs()
+    const backend = chatBackend({
+      initial: incident('INVESTIGATING', {}, 2),
+      session: savedSession(),
+      streamSend: (request, stream, save) => {
+        stream.write('event: delta\ndata: {"text":"Rotate hunter2 now"}\n\n')
+        save('Rotate hunter2 now', 'PENDING')
+        request.signal?.addEventListener('abort', () => save('Rotate hunter2 now', 'INTERRUPTED'))
+      },
+    })
+    await renderApp(`/projects/${PROJECT}/incidents/${INCIDENT}`, backend)
+
+    const area = await screen.findByRole('region', { name: 'Investigation' })
+    await userEvent.type(await within(area).findByLabelText('Message'), 'Is hunter2 the payroll password?')
+    await userEvent.click(within(area).getByRole('button', { name: 'Send' }))
+    expect(await within(area).findByText('Rotate hunter2 now')).toBeInTheDocument()
+    expect(logs.events('reply.')).toEqual([])
+    await userEvent.click(within(area).getByRole('button', { name: 'Stop' }))
+    expect(await within(area).findByText('Stopped before it finished.')).toBeInTheDocument()
+
+    const chat = { incidentId: INCIDENT, sessionId: SESSION }
+    expect(logs.find('user.action', { action: 'send-message', streaming: true, ...chat })).toHaveLength(1)
+    expect(logs.find('user.action', { action: 'stop-reply', ...chat })).toHaveLength(1)
+    expect(logs.events('reply.')).toEqual(['reply.cancelled'])
+    expect(logs.entries.filter((entry) => entry.level === 'error')).toEqual([])
+    expect(logs.text()).not.toContain('hunter2')
   })
 })

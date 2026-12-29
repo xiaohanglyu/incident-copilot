@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { Grants } from '@/features/access/grants'
+import { captureLogs } from '@/test/capture-logs'
 import { renderApp } from '@/test/render-app'
 import { alice, apiError, json, page, testBackend, type TestRequest } from '@/test/test-backend'
 import type { Incident, IncidentEvent, IncidentStatus, TransitionAction } from './incident-api'
@@ -398,5 +399,43 @@ describe('Incident workspace', () => {
     await renderApp(`/projects/${PROJECT}/incidents/${INCIDENT}`, refused)
 
     await waitFor(() => expect(screen.getByText("You don't have access to this page")).toBeInTheDocument())
+  })
+})
+
+describe('Incident logging', () => {
+  it('logs reporting an incident with its request start and completion, and none of what was typed', async () => {
+    const logs = captureLogs()
+    await renderApp(`/projects/${PROJECT}/incidents/new`, incidentBackend())
+
+    await userEvent.type(await screen.findByLabelText('Title'), 'Payroll hunter2 outage')
+    await userEvent.selectOptions(screen.getByLabelText('Severity'), 'SEV3')
+    await userEvent.type(screen.getByLabelText('Description'), 'alice@example.com sees card 4111-1111')
+    await userEvent.click(screen.getByRole('button', { name: 'Report incident' }))
+    expect(await screen.findByRole('heading', { name: 'Payroll hunter2 outage' })).toBeInTheDocument()
+
+    const operation = 'POST /api/v1/projects/{id}/incidents'
+    expect(logs.find('user.action', { action: 'report-incident', projectId: PROJECT })).toHaveLength(1)
+    expect(logs.find('request.started', { operation })).toHaveLength(1)
+    expect(logs.find('request.completed', { operation, status: 201 })).toHaveLength(1)
+    const reported = logs.events().indexOf('user.action')
+    expect(logs.events().indexOf('request.started', reported)).toBeGreaterThan(reported)
+    for (const secret of ['hunter2', 'alice@example.com', '4111-1111']) expect(logs.text()).not.toContain(secret)
+  })
+
+  it('logs a status transition with both statuses and no note', async () => {
+    const logs = captureLogs()
+    await renderApp(`/projects/${PROJECT}/incidents/${INCIDENT}`, incidentBackend())
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Start Investigation' }))
+    const dialog = screen.getByRole('dialog')
+    await userEvent.type(within(dialog).getByLabelText('Note (optional)'), 'paged hunter2')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start Investigation' }))
+    expect(await screen.findByText('Changed status from Open to Investigating')).toBeInTheDocument()
+
+    expect(
+      logs.find('user.action', { action: 'transition-incident', incidentId: INCIDENT, fromStatus: 'OPEN', toStatus: 'INVESTIGATING' }),
+    ).toHaveLength(1)
+    expect(logs.find('request.completed', { operation: 'PATCH /api/v1/projects/{id}/incidents/{id}/status', status: 200 })).toHaveLength(1)
+    expect(logs.text()).not.toContain('hunter2')
   })
 })

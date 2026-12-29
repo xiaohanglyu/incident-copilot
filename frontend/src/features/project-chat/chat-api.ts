@@ -1,10 +1,11 @@
 import type { Requester } from '@/api/api-client'
 import { asObject, invalidResponse, pageOf, requiredString, type Decoder } from '@/api/decoders'
 import { MAX_PAGE_SIZE } from '@/api/pagination'
-import { RequestError } from '@/api/request-error'
+import { RequestError, toRequestError } from '@/api/request-error'
 import { fetchAllPages } from '@/features/access/grants'
 import { projectKeys, projectPath } from '@/features/projects/project-api'
 import type { Session } from '@/features/session/session'
+import { logDebug, logError } from '@/lib/logger'
 import { readServerSentEvents } from './server-sent-events'
 
 /** A model a project member can chat with. */
@@ -84,13 +85,32 @@ export async function streamReply(
  * Reads a reply stream: passes each `delta` to `onText`, resolves on `done`, and rejects
  * with the server's error on `error`, as cancelled when the signal aborts, and as
  * interrupted when the stream ends without either. Project Chat and investigation chat
- * share this format.
+ * share this format. Logs one outcome for the reply, never its text or single events.
  */
 export async function readStreamedReply(
   response: Response,
   signal: AbortSignal,
   onText: (text: string) => void,
 ): Promise<void> {
+  const requestId = response.headers.get('X-Request-ID') ?? undefined
+  try {
+    await readReplyEvents(response, signal, onText)
+    logDebug('reply.completed', { requestId })
+  } catch (error) {
+    const failure = toRequestError(error)
+    if (failure.kind === 'cancelled') logDebug('reply.cancelled', { requestId })
+    else if (failure.kind === 'network') logDebug('reply.interrupted', { requestId })
+    else {
+      const fields = { requestId: failure.requestId ?? requestId, errorKind: failure.kind, errorCode: failure.apiError?.code }
+      // A broken stream is unexpected; an error the server reports is an outcome.
+      if (failure.kind === 'invalid-response') logError('reply.failed', fields)
+      else logDebug('reply.failed', fields)
+    }
+    throw error
+  }
+}
+
+async function readReplyEvents(response: Response, signal: AbortSignal, onText: (text: string) => void): Promise<void> {
   if (!response.body || !response.headers.get('Content-Type')?.startsWith('text/event-stream')) {
     throw invalidResponse('not an event stream')
   }

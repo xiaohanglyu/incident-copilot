@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ApiClient } from '@/api/api-client'
 import { createQueryClient } from '@/api/queries'
 import { RequestError } from '@/api/request-error'
 import { Session } from '@/features/session/session'
+import { captureLogs } from '@/test/capture-logs'
 import { apiError, eventStream, testBackend, type TestRequest } from '@/test/test-backend'
 import { modelLabels, streamReply } from './chat-api'
 
@@ -117,5 +118,82 @@ describe('streamReply', () => {
     const { session } = await signedInSession(() => new Response('{"text":"x"}', { headers: { 'Content-Type': 'application/json' } }))
 
     expect((await collect(session)).error?.kind).toBe('invalid-response')
+  })
+})
+
+describe('streamReply logging', () => {
+  const PRIVATE_PROMPT = { modelId: 'primary-chat', prompt: 'Is payroll-db leaking hunter2?' }
+  const send = (session: Session, signal = new AbortController().signal) =>
+    streamReply(session, PROJECT, PRIVATE_PROMPT, signal, () => {}).then(
+      () => null,
+      (error: unknown) => error as RequestError,
+    )
+
+  it('logs no completed reply when the stream opens, only once done arrives', async () => {
+    const logs = captureLogs()
+    let stream!: ReturnType<typeof eventStream>
+    const { session } = await signedInSession(({ signal }) => {
+      stream = eventStream(signal)
+      stream.write('event: delta\ndata: {"text":"Partial hunter2 answer"}\n\n')
+      return stream.response
+    })
+
+    const outcome = send(session)
+    await vi.waitFor(() => expect(logs.find('request.completed', { operation: 'POST /api/v1/projects/{id}/chat/messages', status: 200 })).toHaveLength(1))
+    expect(logs.events('reply.')).toEqual([])
+
+    stream.write('event: done\ndata: {}\n\n')
+    stream.close()
+
+    expect(await outcome).toBeNull()
+    expect(logs.events('reply.')).toEqual(['reply.completed'])
+    expect(logs.text()).not.toContain('hunter2')
+  })
+
+  it('logs an error event as a failed reply with its request ID, and no success', async () => {
+    const logs = captureLogs()
+    const { session } = await signedInSession(({ signal }) => {
+      const stream = eventStream(signal)
+      stream.write('event: delta\ndata: {"text":"Partial"}\n\n')
+      stream.write('event: error\ndata: {"code":"MODEL_TIMEOUT","message":"The model timed out.","requestId":"req-7"}\n\n')
+      return stream.response
+    })
+
+    await send(session)
+
+    expect(logs.events('reply.')).toEqual(['reply.failed'])
+    expect(logs.find('reply.failed', { requestId: 'req-7', errorCode: 'MODEL_TIMEOUT' })).toHaveLength(1)
+    expect(logs.text()).not.toContain('hunter2')
+  })
+
+  it('logs a stream that ends without a terminal event as interrupted, not completed', async () => {
+    const logs = captureLogs()
+    const { session } = await signedInSession(({ signal }) => {
+      const stream = eventStream(signal)
+      stream.write('event: delta\ndata: {"text":"Half"}\n\n')
+      stream.close()
+      return stream.response
+    })
+
+    await send(session)
+
+    expect(logs.events('reply.')).toEqual(['reply.interrupted'])
+  })
+
+  it('logs Stop as a cancelled reply without an unexpected error', async () => {
+    const logs = captureLogs()
+    const controller = new AbortController()
+    const { session } = await signedInSession(({ signal }) => {
+      const stream = eventStream(signal)
+      stream.write('event: delta\ndata: {"text":"Half"}\n\n')
+      setTimeout(() => controller.abort(), 0)
+      return stream.response
+    })
+
+    const error = await send(session, controller.signal)
+
+    expect(error?.kind).toBe('cancelled')
+    expect(logs.events('reply.')).toEqual(['reply.cancelled'])
+    expect(logs.entries.filter((entry) => entry.level === 'error')).toEqual([])
   })
 })
