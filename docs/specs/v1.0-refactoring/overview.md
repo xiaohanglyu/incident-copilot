@@ -32,7 +32,7 @@ Link each spec when drafted. Mark an item Done after verifying its acceptance cr
 
 | ID | Feature | Priority | Status |
 | -- | ------- | -------- | ------ |
-| 007 | [Tool Registry](007-tool-registry.md) — Unify tool input definitions and validation, and separate registration from catalog queries. | High | Draft |
+| 007 | [Tool Registry](007-tool-registry.md) — Unify tool input definitions and validation, and separate registration from catalog queries. | High | Done |
 
 **Phase 4 — Maintainability**
 
@@ -50,8 +50,8 @@ Add a regression test for each fix. Preserve behavior outside those scenarios.
 | -- | ------- | -------- | ------ |
 | 012 | [Investigation Session Isolation](012-investigation-session-isolation.md) — Keep drafts and late replies in their originating session. | High | Done |
 | 011 | [List Query Keys](011-list-query-keys.md) — Share list key construction while preserving scoped cache invalidation. | Low | Done |
-| 013 | [Investigation Session Refresh](013-investigation-session-refresh.md) — Decouple session edits from background reads and recover from failed or stale reads. | High | Draft |
-| 010 | [Frontend Logging](010-frontend-logging.md) — Trace user actions and request outcomes without exposing private data. | Medium | Draft |
+| 013 | [Investigation Session Refresh](013-investigation-session-refresh.md) — Decouple session edits from background reads and recover from failed or stale reads. | High | Done |
+| 010 | [Frontend Logging](010-frontend-logging.md) — Trace user actions and request outcomes without exposing private data. | Medium | Done |
 
 ## Out of Scope
 
