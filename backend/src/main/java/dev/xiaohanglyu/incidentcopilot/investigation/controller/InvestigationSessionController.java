@@ -32,8 +32,8 @@ import reactor.core.publisher.Flux;
 import tools.jackson.databind.JsonNode;
 
 /**
- * An incident's investigation sessions. {@link InvestigationChat} checks the actor's grants
- * on every call, because who may read or send depends on the incident's investigator.
+ * An incident's investigation sessions. The services check the actor's grants on every
+ * call, because who may read or send depends on the incident's investigator.
  * The session is always resolved through both the project and the incident.
  *
  * <p>Both sends share their path with a streamed variant: {@code Accept: text/event-stream}
@@ -86,7 +86,7 @@ class InvestigationSessionController {
     @GetMapping("/default")
     ResponseEntity<InvestigationSessionView> getDefaultSession(@AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID projectId, @PathVariable UUID incidentId) {
-        return investigationChat.getDefaultSession(actor.userId(), projectId, incidentId)
+        return investigationSessions.getDefault(actor.userId(), projectId, incidentId)
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }

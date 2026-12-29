@@ -26,7 +26,7 @@ Link each spec when drafted. Mark an item Done after verifying its acceptance cr
 | -- | ------- | -------- | ------ |
 | 004 | [Access Control](004-access-control.md) — Share the project-wide incident read check across incidents and investigations. | High | Done |
 | 005 | [Model Callability](005-model-availability.md) — Centralize the rules for calling a model from project chat and investigations. | High | Done |
-| 006 | [Investigation Services](006-investigation-services.md) — Separate message handling from session management and shared access checks. | High | Draft |
+| 006 | [Investigation Services](006-investigation-services.md) — Separate message handling from session management and shared access checks. | High | Done |
 
 **Phase 3 — Tool foundation**
 

@@ -169,6 +169,23 @@ class InvestigationSessionsIT {
         assertThat(turns(modelProvider.requests().getFirst().body())).containsExactly("user:Any lock waits?");
     }
 
+    @Test
+    void sendsInOneSessionWhileAnotherWaitsForItsReply() {
+        Team team = users.team();
+        JsonNode incident = report(team);
+        sendFirst(team, incident, "Why slow?");
+        JsonNode waiting = json(team.onCall().get(sessions(team, incident) + "/default"));
+        JsonNode other = created(team.onCall().post(sessions(team, incident), newChat(MODEL, "Other")));
+        insertPendingPair(waiting);
+
+        assertError(sendFollowUp(team, incident, waiting, "Anyone there?", 1), 409, "REPLY_PENDING");
+        HttpResponse<String> sent = sendFollowUp(team, incident, other, "Any lock waits?", 1);
+
+        assertThat(sent.statusCode()).as(sent.body()).isEqualTo(200);
+        assertThat(json(team.onCall().get(messages(team, incident, waiting))).get("content").get(0).get("status")
+                .asString()).as("still waiting").isEqualTo("PENDING");
+    }
+
     // Editing
 
     @Test
@@ -239,12 +256,7 @@ class InvestigationSessionsIT {
         JsonNode incident = report(team);
         sendFirst(team, incident, "Why slow?");
         JsonNode original = json(team.onCall().get(sessions(team, incident) + "/default"));
-        jdbcClient.sql("""
-                INSERT INTO investigation_message (session_id, sequence, role, content, status, model_id, created_at,
-                                                   updated_at)
-                VALUES (:id, 3, 'USER', 'Waiting', 'COMPLETE', NULL, now(), now()),
-                       (:id, 4, 'ASSISTANT', 'Half', 'PENDING', 'controlled-chat', now(), now())
-                """).param("id", UUID.fromString(original.get("id").asString())).update();
+        insertPendingPair(original);
 
         assertError(team.onCall().patch(session(team, incident, original),
                 "{\"version\":1,\"modelId\":\"" + OTHER_MODEL + "\"}"), 409, "REPLY_PENDING");
@@ -474,6 +486,16 @@ class InvestigationSessionsIT {
             long version) {
         return team.onCall().post(messages(team, incident, session),
                 JSON.createObjectNode().put("prompt", prompt).put("version", version).toString());
+    }
+
+    /** A second prompt in the session, whose reply has not finished. */
+    private void insertPendingPair(JsonNode session) {
+        jdbcClient.sql("""
+                INSERT INTO investigation_message (session_id, sequence, role, content, status, model_id, created_at,
+                                                   updated_at)
+                VALUES (:id, 3, 'USER', 'Waiting', 'COMPLETE', NULL, now(), now()),
+                       (:id, 4, 'ASSISTANT', 'Half', 'PENDING', 'controlled-chat', now(), now())
+                """).param("id", UUID.fromString(session.get("id").asString())).update();
     }
 
     private static JsonNode created(HttpResponse<String> response) {

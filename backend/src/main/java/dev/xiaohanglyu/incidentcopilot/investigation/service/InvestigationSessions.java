@@ -1,13 +1,11 @@
 package dev.xiaohanglyu.incidentcopilot.investigation.service;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
-import dev.xiaohanglyu.incidentcopilot.incident.domain.IncidentStatus;
 import dev.xiaohanglyu.incidentcopilot.incident.repository.IncidentRecord;
-import dev.xiaohanglyu.incidentcopilot.incident.service.IncidentAccess;
-import dev.xiaohanglyu.incidentcopilot.incident.service.IncidentAccess.ProjectAccess;
 import dev.xiaohanglyu.incidentcopilot.investigation.domain.InvestigationSession;
 import dev.xiaohanglyu.incidentcopilot.investigation.dto.InvestigationSessionView;
 import dev.xiaohanglyu.incidentcopilot.investigation.dto.NewSessionRequest;
@@ -21,7 +19,6 @@ import dev.xiaohanglyu.incidentcopilot.model.service.ModelCallability;
 import dev.xiaohanglyu.incidentcopilot.model.service.ModelRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -39,8 +36,7 @@ public class InvestigationSessions {
 
     private static final Logger log = LoggerFactory.getLogger(InvestigationSessions.class);
 
-    private final InvestigationChat investigationChat;
-    private final IncidentAccess incidentAccess;
+    private final InvestigationAccess investigationAccess;
     private final InvestigationSessionRepository sessionRepository;
     private final InvestigationMessageRepository messageRepository;
     private final InvestigationReplies investigationReplies;
@@ -48,12 +44,10 @@ public class InvestigationSessions {
     private final ModelCallability modelCallability;
     private final TransactionTemplate transactionTemplate;
 
-    InvestigationSessions(InvestigationChat investigationChat, IncidentAccess incidentAccess,
-            InvestigationSessionRepository sessionRepository, InvestigationMessageRepository messageRepository,
-            InvestigationReplies investigationReplies, ModelRegistry modelRegistry,
-            ModelCallability modelCallability, TransactionTemplate transactionTemplate) {
-        this.investigationChat = investigationChat;
-        this.incidentAccess = incidentAccess;
+    InvestigationSessions(InvestigationAccess investigationAccess, InvestigationSessionRepository sessionRepository,
+            InvestigationMessageRepository messageRepository, InvestigationReplies investigationReplies,
+            ModelRegistry modelRegistry, ModelCallability modelCallability, TransactionTemplate transactionTemplate) {
+        this.investigationAccess = investigationAccess;
         this.sessionRepository = sessionRepository;
         this.messageRepository = messageRepository;
         this.investigationReplies = investigationReplies;
@@ -62,20 +56,27 @@ public class InvestigationSessions {
         this.transactionTemplate = transactionTemplate;
     }
 
+    /** The incident's default session, or empty when it has no session yet. */
+    public Optional<InvestigationSessionView> getDefault(UUID actorId, UUID projectId, UUID incidentId) {
+        investigationAccess.requireReadable(actorId, projectId, incidentId);
+
+        return sessionRepository.findDefault(incidentId).map(this::viewOf);
+    }
+
     /** A page of the incident's sessions, newest first. */
     public PageResponse<InvestigationSessionView> list(UUID actorId, UUID projectId, UUID incidentId,
             PageQuery page) {
-        investigationChat.readableIncident(actorId, projectId, incidentId);
+        investigationAccess.requireReadable(actorId, projectId, incidentId);
 
         PageResponse<InvestigationSession> sessions = sessionRepository.listPage(incidentId, page);
-        return new PageResponse<>(sessions.content().stream().map(investigationChat::viewOf).toList(),
+        return new PageResponse<>(sessions.content().stream().map(this::viewOf).toList(),
                 sessions.page(), sessions.size(), sessions.totalElements(), sessions.totalPages());
     }
 
     public InvestigationSessionView get(UUID actorId, UUID projectId, UUID incidentId, UUID sessionId) {
-        investigationChat.readableIncident(actorId, projectId, incidentId);
+        investigationAccess.requireReadable(actorId, projectId, incidentId);
 
-        return sessionRepository.find(incidentId, sessionId).map(investigationChat::viewOf)
+        return sessionRepository.find(incidentId, sessionId).map(this::viewOf)
                 .orElseThrow(InvestigationErrors::sessionNotFound);
     }
 
@@ -87,7 +88,8 @@ public class InvestigationSessions {
         NewSessionRequest request = NewSessionRequest.from(body);
 
         UUID sessionId = transactionTemplate.execute(transaction -> {
-            IncidentRecord incident = writableIncident(actorId, projectId, incidentId, Change.NEW_CHAT);
+            IncidentRecord incident = investigationAccess.lockForNewSession(actorId, projectId, incidentId);
+            investigationAccess.requireInvestigating(incident);
             ModelDefinition model = modelRegistry.findModel(request.modelId())
                     .orElseThrow(ModelErrors::modelNotFound);
             modelCallability.requireCallable(model);
@@ -112,7 +114,8 @@ public class InvestigationSessions {
         SessionUpdateRequest request = SessionUpdateRequest.from(body);
 
         transactionTemplate.executeWithoutResult(transaction -> {
-            IncidentRecord incident = writableIncident(actorId, projectId, incidentId, Change.EDIT);
+            IncidentRecord incident = investigationAccess.lockForExistingSession(actorId, projectId, incidentId);
+            investigationAccess.requireInvestigating(incident);
             InvestigationSession session = sessionRepository.find(incident.id(), sessionId)
                     .orElseThrow(InvestigationErrors::sessionNotFound);
             if (session.version() != request.version()) {
@@ -142,24 +145,10 @@ public class InvestigationSessions {
         return get(actorId, projectId, incidentId, sessionId);
     }
 
-    /** The locked incident, if the actor is its investigator and the investigation is active. */
-    private IncidentRecord writableIncident(UUID actorId, UUID projectId, UUID incidentId, Change change) {
-        ProjectAccess access = incidentAccess.requireProjectWideReadable(actorId, projectId);
-        IncidentRecord incident = investigationChat.lockIncident(projectId, incidentId);
-        boolean isAllowed = change == Change.NEW_CHAT ? incidentAccess.canSendFirstMessage(access, incident)
-                : incidentAccess.canContinueInvestigation(access, incident);
-        if (!isAllowed) {
-            throw new AccessDeniedException("Not the assigned investigator");
-        }
-        if (incident.status() != IncidentStatus.INVESTIGATING) {
-            throw InvestigationErrors.investigationNotActive();
-        }
-        return incident;
-    }
-
-    /** New Chat needs START_INVESTIGATION; a rename or model change, CONTINUE_INVESTIGATION. */
-    private enum Change {
-        NEW_CHAT,
-        EDIT
+    private InvestigationSessionView viewOf(InvestigationSession session) {
+        boolean modelAvailable = modelRegistry.findModel(session.modelId())
+                .filter(modelCallability::isCallable)
+                .isPresent();
+        return InvestigationSessionView.from(session, modelAvailable);
     }
 }

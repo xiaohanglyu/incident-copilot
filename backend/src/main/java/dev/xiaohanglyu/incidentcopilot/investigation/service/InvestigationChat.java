@@ -1,7 +1,6 @@
 package dev.xiaohanglyu.incidentcopilot.investigation.service;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
@@ -10,15 +9,12 @@ import dev.xiaohanglyu.incidentcopilot.incident.domain.IncidentStatus;
 import dev.xiaohanglyu.incidentcopilot.incident.exception.IncidentErrors;
 import dev.xiaohanglyu.incidentcopilot.incident.repository.IncidentRecord;
 import dev.xiaohanglyu.incidentcopilot.incident.repository.IncidentRepository;
-import dev.xiaohanglyu.incidentcopilot.incident.service.IncidentAccess;
-import dev.xiaohanglyu.incidentcopilot.incident.service.IncidentAccess.ProjectAccess;
 import dev.xiaohanglyu.incidentcopilot.incident.service.IncidentManagement;
 import dev.xiaohanglyu.incidentcopilot.investigation.domain.InvestigationMessage;
 import dev.xiaohanglyu.incidentcopilot.investigation.domain.InvestigationSession;
 import dev.xiaohanglyu.incidentcopilot.investigation.dto.FirstMessageRequest;
 import dev.xiaohanglyu.incidentcopilot.investigation.dto.FollowUpMessageRequest;
 import dev.xiaohanglyu.incidentcopilot.investigation.dto.InvestigationMessageView;
-import dev.xiaohanglyu.incidentcopilot.investigation.dto.InvestigationSessionView;
 import dev.xiaohanglyu.incidentcopilot.investigation.exception.InvestigationErrors;
 import dev.xiaohanglyu.incidentcopilot.investigation.repository.InvestigationMessageRepository;
 import dev.xiaohanglyu.incidentcopilot.investigation.repository.InvestigationSessionRepository;
@@ -29,14 +25,14 @@ import dev.xiaohanglyu.incidentcopilot.model.service.ModelCallability;
 import dev.xiaohanglyu.incidentcopilot.model.service.ModelRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Flux;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Investigation chat (spec 009): the incident's default session, its messages, and sends.
+ * Investigation chat (spec 009): the messages of a session, and sends, the first of
+ * which creates the incident's default session.
  *
  * <p>Access is read again on every request and derived from the incident: there is no
  * session state machine. Reads never create a session.
@@ -51,7 +47,7 @@ public class InvestigationChat {
 
     private static final Logger log = LoggerFactory.getLogger(InvestigationChat.class);
 
-    private final IncidentAccess incidentAccess;
+    private final InvestigationAccess investigationAccess;
     private final IncidentRepository incidentRepository;
     private final IncidentManagement incidentManagement;
     private final InvestigationSessionRepository sessionRepository;
@@ -62,12 +58,12 @@ public class InvestigationChat {
     private final ModelCallability modelCallability;
     private final TransactionTemplate transactionTemplate;
 
-    InvestigationChat(IncidentAccess incidentAccess, IncidentRepository incidentRepository,
+    InvestigationChat(InvestigationAccess investigationAccess, IncidentRepository incidentRepository,
             IncidentManagement incidentManagement, InvestigationSessionRepository sessionRepository,
             InvestigationMessageRepository messageRepository, InvestigationReplies investigationReplies,
             InvestigationContext investigationContext, ModelRegistry modelRegistry,
             ModelCallability modelCallability, TransactionTemplate transactionTemplate) {
-        this.incidentAccess = incidentAccess;
+        this.investigationAccess = investigationAccess;
         this.incidentRepository = incidentRepository;
         this.incidentManagement = incidentManagement;
         this.sessionRepository = sessionRepository;
@@ -79,17 +75,10 @@ public class InvestigationChat {
         this.transactionTemplate = transactionTemplate;
     }
 
-    /** The incident's default session, or empty when nobody has sent a message yet. */
-    public Optional<InvestigationSessionView> getDefaultSession(UUID actorId, UUID projectId, UUID incidentId) {
-        readableIncident(actorId, projectId, incidentId);
-
-        return sessionRepository.findDefault(incidentId).map(this::viewOf);
-    }
-
     /** A page of the session's messages, newest first. An abandoned pending reply is expired first. */
     public PageResponse<InvestigationMessageView> listMessages(UUID actorId, UUID projectId, UUID incidentId,
             UUID sessionId, PageQuery page) {
-        readableIncident(actorId, projectId, incidentId);
+        investigationAccess.requireReadable(actorId, projectId, incidentId);
         InvestigationSession session = sessionRepository.find(incidentId, sessionId)
                 .orElseThrow(InvestigationErrors::sessionNotFound);
 
@@ -133,11 +122,7 @@ public class InvestigationChat {
         FirstMessageRequest request = FirstMessageRequest.from(body);
 
         return transactionTemplate.execute(transaction -> {
-            ProjectAccess access = incidentAccess.requireProjectWideReadable(actorId, projectId);
-            IncidentRecord incident = lockIncident(projectId, incidentId);
-            if (!incidentAccess.canSendFirstMessage(access, incident)) {
-                throw new AccessDeniedException("Not the assigned investigator");
-            }
+            IncidentRecord incident = investigationAccess.lockForNewSession(actorId, projectId, incidentId);
             requireActiveInvestigation(incident);
             if (incident.version() != request.incidentVersion()) {
                 throw IncidentErrors.staleVersion();
@@ -168,16 +153,10 @@ public class InvestigationChat {
         FollowUpMessageRequest request = FollowUpMessageRequest.from(body);
 
         return transactionTemplate.execute(transaction -> {
-            ProjectAccess access = incidentAccess.requireProjectWideReadable(actorId, projectId);
-            IncidentRecord incident = lockIncident(projectId, incidentId);
-            if (!incidentAccess.canContinueInvestigation(access, incident)) {
-                throw new AccessDeniedException("Not the assigned investigator");
-            }
+            IncidentRecord incident = investigationAccess.lockForExistingSession(actorId, projectId, incidentId);
             InvestigationSession session = sessionRepository.find(incidentId, sessionId)
                     .orElseThrow(InvestigationErrors::sessionNotFound);
-            if (incident.status() != IncidentStatus.INVESTIGATING) {
-                throw InvestigationErrors.investigationNotActive();
-            }
+            investigationAccess.requireInvestigating(incident);
             if (session.version() != request.version()) {
                 throw InvestigationErrors.sessionVersionConflict();
             }
@@ -211,31 +190,9 @@ public class InvestigationChat {
         return new AdmittedMessage(incident.projectId(), incident.id(), sessionId, replyId, call);
     }
 
-    /** The incident, if the actor may read its investigation history. */
-    IncidentRecord readableIncident(UUID actorId, UUID projectId, UUID incidentId) {
-        ProjectAccess access = incidentAccess.requireProjectWideReadable(actorId, projectId);
-        IncidentRecord incident = incidentRepository.find(projectId, incidentId)
-                .orElseThrow(IncidentErrors::incidentNotFound);
-        if (!incidentAccess.canViewInvestigationHistory(access, incident)) {
-            throw new AccessDeniedException("Not allowed to read the investigation");
-        }
-        return incident;
-    }
-
-    IncidentRecord lockIncident(UUID projectId, UUID incidentId) {
-        return incidentRepository.lockForUpdate(projectId, incidentId).orElseThrow(IncidentErrors::incidentNotFound);
-    }
-
     private static void requireActiveInvestigation(IncidentRecord incident) {
         if (!incident.status().acceptsInvestigationMessages()) {
             throw InvestigationErrors.investigationNotActive();
         }
-    }
-
-    InvestigationSessionView viewOf(InvestigationSession session) {
-        boolean modelAvailable = modelRegistry.findModel(session.modelId())
-                .filter(modelCallability::isCallable)
-                .isPresent();
-        return InvestigationSessionView.from(session, modelAvailable);
     }
 }
