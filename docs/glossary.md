@@ -21,6 +21,8 @@
   investigating it.
 - **Model Availability** — A model is available when both the model and its provider are
   enabled and any required key is present. Availability does not guarantee a response.
+- **Model Callability** — A model is callable when it is available and the backend supports
+  its provider type. Callability does not guarantee a response.
 - **Model Invocation** — A single request to a model provider for a reply from one
   selected model.
 - **Model Provider** — A service that hosts one or more AI models and responds to prompts.

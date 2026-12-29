@@ -1,4 +1,4 @@
-# 005 - Model Availability
+# 005 - Model Callability
 
 ## Goal
 
@@ -7,12 +7,12 @@ Give project chat and investigations a single way to determine whether a configu
 ## Problems
 
 - Project chat and investigations independently combine configuration availability with provider support.
-- A saved session can reference a model that is no longer configured.
+- Every rule change requires edits in four places.
 
 ## Requirements
 
 - Keep the configuration availability check separate from runtime support.
-- Define callability in the model domain or service layer using both checks.
+- Define callability in the model service layer using both checks.
 - Use that decision for project model lists, chat sends, session views, model selection, and investigation sends.
 - Keep the caller's distinction between a submitted model ID and a saved session model ID.
 
@@ -24,6 +24,7 @@ Give project chat and investigations a single way to determine whether a configu
 
 ## Acceptance Criteria
 
+- [ ] Project chat and investigations use the same callability check.
 - [ ] Unit tests cover enabled and disabled models, disabled providers, missing required credentials, and unsupported provider types.
 - [ ] A configured but unsupported model retains its admin availability and is absent from the project model list.
 - [ ] A callable model appears in the project list and can be selected for a session.
