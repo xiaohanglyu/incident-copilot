@@ -22,6 +22,14 @@
 
 ## Java Conventions
 
+### Comments
+
+- Prefer clear names over comments. Do not add comments that restate method names, parameters, or return types.
+- Use comments to explain non-obvious business rules, constraints, or design decisions.
+- Use `//` for implementation comments.
+- Use Javadoc only for contracts the signature cannot express, such as null semantics, exceptions, side effects, or thread safety.
+- Always use multiline Javadoc, even for a single sentence.
+
 ### Naming
 
 - Use descriptive names that express intent.
@@ -47,6 +55,7 @@
 - Start boolean method names with `is`, `has`, `can`, or `should`.
 - Do not use vague verbs such as `handle`, `process`, or `do` unless
   their meaning is clear from the domain.
+- Factory, conversion, and accessor methods may use noun phrases, such as `incidentNotFound` and `summaryOf`.
 - Use consistent verbs for similar operations across the codebase.
 
 ### Variables
