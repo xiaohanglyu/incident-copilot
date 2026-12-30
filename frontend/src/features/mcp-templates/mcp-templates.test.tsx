@@ -102,6 +102,16 @@ describe('MCP templates list', () => {
     expect(await screen.findByText("You don't have access to this page")).toBeInTheDocument()
   })
 
+  it('says the list is loading until it arrives', async () => {
+    const answer = deferred<Response>()
+    await renderApp('/admin/mcp-templates', templatesBackend({ [`GET ${TEMPLATES}`]: () => answer.promise }))
+
+    expect(await screen.findByText('Loading MCP templates…')).toBeInTheDocument()
+    answer.resolve(page([summaryOf(github())], new URLSearchParams()))
+    expect(await screen.findByRole('link', { name: 'GitHub' })).toBeInTheDocument()
+    expect(screen.queryByText('Loading MCP templates…')).not.toBeInTheDocument()
+  })
+
   it('shows an empty list and a failure that can be retried', async () => {
     let isBroken = true
     await renderApp(
@@ -329,6 +339,24 @@ describe('An MCP template', () => {
 
     expect(await screen.findByText('No MCP templates yet')).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/admin/mcp-templates')
+  })
+
+  it('says the template and its versions are loading until they arrive', async () => {
+    const template = deferred<Response>()
+    const versions = deferred<Response>()
+    await renderApp(
+      `/admin/mcp-templates/${GITHUB}`,
+      templatesBackend({
+        [`GET ${GITHUB_PATH}`]: () => template.promise,
+        [`GET ${GITHUB_PATH}/versions`]: () => versions.promise,
+      }),
+    )
+
+    expect(await screen.findByText('Loading MCP template…')).toBeInTheDocument()
+    template.resolve(json(github()))
+    expect(await screen.findByText('Loading versions…')).toBeInTheDocument()
+    versions.resolve(page([seeded], new URLSearchParams()))
+    expect(await screen.findByRole('table', { name: 'Version history' })).toBeInTheDocument()
   })
 
   it('says when a template does not exist', async () => {

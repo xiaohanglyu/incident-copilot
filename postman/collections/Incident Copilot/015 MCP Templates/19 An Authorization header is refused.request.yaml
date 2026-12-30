@@ -11,9 +11,9 @@ body:
   type: json
   content: |-
     {
-      "name": "{{templateName}} http",
+      "name": "{{templateName}} authorization",
       "authenticationType": "NONE",
-      "defaultUrl": "http://mcp.example.com"
+      "headers": [{ "name": "Authorization" }]
     }
 settings:
   disableCookies: true
@@ -22,7 +22,7 @@ scripts:
   - type: afterResponse
     language: text/javascript
     code: |-
-      pm.test('A default URL without TLS returns 400 INVALID_REQUEST', () => {
+      pm.test('A header authentication sets returns 400 INVALID_REQUEST', () => {
         pm.response.to.have.status(400);
         pm.expect(pm.response.json().code).to.equal('INVALID_REQUEST');
       });

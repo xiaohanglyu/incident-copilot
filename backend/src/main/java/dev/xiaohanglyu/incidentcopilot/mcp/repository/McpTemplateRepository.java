@@ -50,22 +50,19 @@ public class McpTemplateRepository {
     public Optional<McpTemplate> find(UUID templateId) {
         return jdbcClient.sql(SELECT_TEMPLATE + " AND t.id = :id")
                 .param("id", templateId)
-                .query(this::templateOf)
+                .query(this::mapTemplate)
                 .optional();
     }
 
     /**
      * Holds the template until the surrounding transaction ends, so its changes are taken
-     * one at a time. Must run in a transaction.
-     *
-     * @return whether the template exists
+     * one at a time. Must run in a transaction. Does nothing if the template is missing.
      */
-    public boolean lock(UUID templateId) {
-        return jdbcClient.sql("SELECT id FROM mcp_template WHERE id = :id AND deleted_at IS NULL FOR UPDATE")
+    public void lockForUpdate(UUID templateId) {
+        jdbcClient.sql("SELECT id FROM mcp_template WHERE id = :id AND deleted_at IS NULL FOR UPDATE")
                 .param("id", templateId)
                 .query(UUID.class)
-                .optional()
-                .isPresent();
+                .optional();
     }
 
     /** A page of templates by name. */
@@ -77,7 +74,7 @@ public class McpTemplateRepository {
                 .sql(SELECT_TEMPLATE + " ORDER BY lower(t.name), t.id LIMIT :limit OFFSET :offset")
                 .param("limit", page.size())
                 .param("offset", page.offset())
-                .query(this::templateOf)
+                .query(this::mapTemplate)
                 .list();
         return PageResponse.of(templates, page, total);
     }
@@ -97,7 +94,7 @@ public class McpTemplateRepository {
                 .param("templateId", templateId)
                 .param("limit", page.size())
                 .param("offset", page.offset())
-                .query(this::versionOf)
+                .query(this::mapVersion)
                 .list();
         return PageResponse.of(versions, page, total);
     }
@@ -152,13 +149,13 @@ public class McpTemplateRepository {
                 .update();
     }
 
-    private McpTemplate templateOf(ResultSet row, int rowNumber) throws SQLException {
+    private McpTemplate mapTemplate(ResultSet row, int rowNumber) throws SQLException {
         return new McpTemplate(row.getObject("id", UUID.class), row.getString("name"), row.getBoolean("enabled"),
                 row.getObject("created_at", OffsetDateTime.class).toInstant(),
-                row.getObject("updated_at", OffsetDateTime.class).toInstant(), versionOf(row, rowNumber));
+                row.getObject("updated_at", OffsetDateTime.class).toInstant(), mapVersion(row, rowNumber));
     }
 
-    private McpTemplateVersion versionOf(ResultSet row, int rowNumber) throws SQLException {
+    private McpTemplateVersion mapVersion(ResultSet row, int rowNumber) throws SQLException {
         UUID authorId = row.getObject("created_by", UUID.class);
         UserReference author = authorId == null ? null : new UserReference(authorId, row.getString("author_name"));
         return new McpTemplateVersion(row.getLong("version_number"), row.getString("description"),

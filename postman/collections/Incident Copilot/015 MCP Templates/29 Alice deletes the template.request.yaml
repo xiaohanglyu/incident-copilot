@@ -1,10 +1,12 @@
 $kind: http-request
-method: GET
+method: DELETE
 url: '{{baseUrl}}/api/v1/mcp-templates/{{templateId}}'
-order: 28000
+order: 29000
 headers:
   - key: 'Cookie'
     value: 'SESSION={{adminSessionId}}'
+  - key: '{{adminCsrfHeader}}'
+    value: '{{adminCsrfToken}}'
 settings:
   disableCookies: true
   followRedirects: false
@@ -12,7 +14,7 @@ scripts:
   - type: afterResponse
     language: text/javascript
     code: |-
-      pm.test('A deleted template returns 404 MCP_TEMPLATE_NOT_FOUND', () => {
-        pm.response.to.have.status(404);
-        pm.expect(pm.response.json().code).to.equal('MCP_TEMPLATE_NOT_FOUND');
+      pm.test('Deletion returns 204 without a body', () => {
+        pm.response.to.have.status(204);
+        pm.expect(pm.response.text()).to.equal('');
       });

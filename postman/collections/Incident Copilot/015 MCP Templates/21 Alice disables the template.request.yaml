@@ -1,7 +1,7 @@
 $kind: http-request
 method: PATCH
 url: '{{baseUrl}}/api/v1/mcp-templates/{{templateId}}/enabled'
-order: 20000
+order: 21000
 headers:
   - key: 'Cookie'
     value: 'SESSION={{adminSessionId}}'

@@ -48,7 +48,7 @@ class McpTemplateController {
     @PostMapping
     ResponseEntity<McpTemplateView> createTemplate(@AuthenticationPrincipal AuthenticatedUser actor,
             @RequestBody JsonNode body) {
-        McpTemplateView template = templateManagement.create(actor.userId(), McpTemplateInput.newTemplate(body));
+        McpTemplateView template = templateManagement.create(actor.userId(), McpTemplateInput.parseNewTemplate(body));
         return ResponseEntity.created(ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{templateId}").buildAndExpand(template.id()).toUri()).body(template);
     }
@@ -61,13 +61,13 @@ class McpTemplateController {
     @PutMapping("/{templateId}")
     McpTemplateView saveTemplate(@AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID templateId,
             @RequestBody JsonNode body) {
-        return templateManagement.saveEdit(actor.userId(), templateId, McpTemplateInput.edit(body));
+        return templateManagement.saveEdit(actor.userId(), templateId, McpTemplateInput.parseEdit(body));
     }
 
     @PatchMapping("/{templateId}/enabled")
     McpTemplateView changeEnabled(@AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID templateId,
             @RequestBody JsonNode body) {
-        return templateManagement.changeEnabled(actor.userId(), templateId, McpTemplateInput.enabled(body));
+        return templateManagement.changeEnabled(actor.userId(), templateId, McpTemplateInput.isEnabled(body));
     }
 
     @DeleteMapping("/{templateId}")

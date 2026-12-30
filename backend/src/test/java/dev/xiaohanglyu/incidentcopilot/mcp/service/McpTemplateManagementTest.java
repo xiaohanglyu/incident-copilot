@@ -18,6 +18,7 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -28,6 +29,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -49,7 +51,6 @@ class McpTemplateManagementTest {
     @BeforeEach
     void beginTransactionWithATemplateAtVersionThree() {
         TransactionSynchronizationManager.initSynchronization();
-        when(templateRepository.lock(TEMPLATE)).thenReturn(true);
         when(templateRepository.find(TEMPLATE)).thenReturn(Optional.of(new McpTemplate(TEMPLATE, "Grafana", true,
                 Instant.EPOCH, Instant.EPOCH, new McpTemplateVersion(3, null, McpTransport.STREAMABLE_HTTP, null,
                         McpAuthenticationType.NONE, List.of(), null, Instant.EPOCH))));
@@ -120,13 +121,23 @@ class McpTemplateManagementTest {
 
     @Test
     void refusesEveryChangeToAMissingTemplate() {
-        when(templateRepository.lock(TEMPLATE)).thenReturn(false);
+        when(templateRepository.find(TEMPLATE)).thenReturn(Optional.empty());
 
         assertRefused(() -> templateManagement.saveEdit(ACTOR, TEMPLATE, new McpTemplateInput.Edit(3, INPUT)),
                 "MCP_TEMPLATE_NOT_FOUND");
         assertRefused(() -> templateManagement.changeEnabled(ACTOR, TEMPLATE, false), "MCP_TEMPLATE_NOT_FOUND");
         assertRefused(() -> templateManagement.delete(ACTOR, TEMPLATE), "MCP_TEMPLATE_NOT_FOUND");
         verify(templateRepository, never()).softDelete(any());
+    }
+
+    @Test
+    void readsATemplateOnlyAfterLockingIt() {
+        templateManagement.delete(ACTOR, TEMPLATE);
+
+        InOrder calls = inOrder(templateRepository);
+        calls.verify(templateRepository).lockForUpdate(TEMPLATE);
+        calls.verify(templateRepository).find(TEMPLATE);
+        calls.verify(templateRepository).softDelete(TEMPLATE);
     }
 
     @Test
@@ -142,7 +153,7 @@ class McpTemplateManagementTest {
         }
 
         verify(templateRepository, never()).insert(any());
-        verify(templateRepository, never()).lock(any());
+        verify(templateRepository, never()).lockForUpdate(any());
     }
 
     private static void assertRefused(ThrowingCallable change, String code) {

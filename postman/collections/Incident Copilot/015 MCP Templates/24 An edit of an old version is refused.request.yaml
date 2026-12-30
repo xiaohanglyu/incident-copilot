@@ -1,7 +1,7 @@
 $kind: http-request
 method: PUT
 url: '{{baseUrl}}/api/v1/mcp-templates/{{templateId}}'
-order: 22000
+order: 24000
 headers:
   - key: 'Cookie'
     value: 'SESSION={{adminSessionId}}'

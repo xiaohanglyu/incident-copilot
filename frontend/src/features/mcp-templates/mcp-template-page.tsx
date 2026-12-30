@@ -237,8 +237,11 @@ function EditTemplateDialog({ template, onClose }: { template: McpTemplate; onCl
   const reload = useMutation({
     mutationFn: () => fetchMcpTemplate(session, template.id),
     retry: false,
-    onSuccess: (latest) => {
-      queryClient.setQueryData(mcpTemplateKeys.details(me.id, template.id), latest)
+    onSuccess: async (latest) => {
+      const detailsKey = mcpTemplateKeys.details(me.id, template.id)
+      // A read that started before this one must not put an older template back.
+      await queryClient.cancelQueries({ queryKey: detailsKey })
+      queryClient.setQueryData(detailsKey, latest)
       void queryClient.invalidateQueries({ queryKey: mcpTemplateKeys.versions(me.id, template.id) })
       save.reset()
       setEdited(latest)
@@ -263,7 +266,15 @@ function EditTemplateDialog({ template, onClose }: { template: McpTemplate; onCl
               {save.isError && (
                 <ChangeError error={save.error}>
                   {isConflict && (
-                    <Button variant="outline" size="sm" disabled={reload.isPending} onClick={() => reload.mutate()}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={reload.isPending}
+                      onClick={() => {
+                        logDebug('user.action', { action: 'reload-mcp-template', templateId: template.id })
+                        reload.mutate()
+                      }}
+                    >
                       Discard my changes and load the latest version
                     </Button>
                   )}

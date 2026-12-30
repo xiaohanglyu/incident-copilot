@@ -1,7 +1,7 @@
 $kind: http-request
 method: POST
 url: '{{baseUrl}}/api/v1/mcp-templates'
-order: 15000
+order: 18000
 headers:
   - key: 'Cookie'
     value: 'SESSION={{adminSessionId}}'
@@ -11,8 +11,9 @@ body:
   type: json
   content: |-
     {
-      "name": "{{templateName}}",
-      "authenticationType": "NONE"
+      "name": "{{templateName}} repeated",
+      "authenticationType": "NONE",
+      "headers": [{ "name": "X-Org" }, { "name": "x-org" }]
     }
 settings:
   disableCookies: true
@@ -21,7 +22,7 @@ scripts:
   - type: afterResponse
     language: text/javascript
     code: |-
-      pm.test('A second template with the same name returns 409 MCP_TEMPLATE_NAME_ALREADY_EXISTS', () => {
-        pm.response.to.have.status(409);
-        pm.expect(pm.response.json().code).to.equal('MCP_TEMPLATE_NAME_ALREADY_EXISTS');
+      pm.test('Header names that differ only in case returns 400 INVALID_REQUEST', () => {
+        pm.response.to.have.status(400);
+        pm.expect(pm.response.json().code).to.equal('INVALID_REQUEST');
       });

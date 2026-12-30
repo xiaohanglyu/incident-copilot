@@ -1,7 +1,7 @@
 $kind: http-request
-method: POST
-url: '{{baseUrl}}/api/v1/mcp-templates'
-order: 18000
+method: PATCH
+url: '{{baseUrl}}/api/v1/mcp-templates/{{templateId}}/enabled'
+order: 22000
 headers:
   - key: 'Cookie'
     value: 'SESSION={{adminSessionId}}'
@@ -10,11 +10,7 @@ headers:
 body:
   type: json
   content: |-
-    {
-      "name": "{{templateName}} authorization",
-      "authenticationType": "NONE",
-      "headers": [{ "name": "Authorization" }]
-    }
+    { "enabled": "false" }
 settings:
   disableCookies: true
   followRedirects: false
@@ -22,7 +18,7 @@ scripts:
   - type: afterResponse
     language: text/javascript
     code: |-
-      pm.test('A header authentication sets returns 400 INVALID_REQUEST', () => {
+      pm.test('A text value for enabled returns 400 INVALID_REQUEST', () => {
         pm.response.to.have.status(400);
         pm.expect(pm.response.json().code).to.equal('INVALID_REQUEST');
       });

@@ -1,7 +1,7 @@
 $kind: http-request
 method: GET
 url: '{{baseUrl}}/api/v1/mcp-templates?size=101'
-order: 26000
+order: 28000
 headers:
   - key: 'Cookie'
     value: 'SESSION={{adminSessionId}}'

@@ -1,7 +1,7 @@
 $kind: http-request
 method: POST
 url: '{{baseUrl}}/api/v1/mcp-templates'
-order: 17000
+order: 20000
 headers:
   - key: 'Cookie'
     value: 'SESSION={{adminSessionId}}'
@@ -11,9 +11,9 @@ body:
   type: json
   content: |-
     {
-      "name": "{{templateName}} repeated",
+      "name": "{{templateName}} http",
       "authenticationType": "NONE",
-      "headers": [{ "name": "X-Org" }, { "name": "x-org" }]
+      "defaultUrl": "http://mcp.example.com"
     }
 settings:
   disableCookies: true
@@ -22,7 +22,7 @@ scripts:
   - type: afterResponse
     language: text/javascript
     code: |-
-      pm.test('Header names that differ only in case returns 400 INVALID_REQUEST', () => {
+      pm.test('A default URL without TLS returns 400 INVALID_REQUEST', () => {
         pm.response.to.have.status(400);
         pm.expect(pm.response.json().code).to.equal('INVALID_REQUEST');
       });

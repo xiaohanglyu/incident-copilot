@@ -72,6 +72,7 @@ public class McpTemplateManagement {
                 actorId, outcome));
 
         accessGuard.require(actorId, Permission.MANAGE_TOOL_INTEGRATIONS, null);
+
         UUID templateId;
         try {
             templateId = templateRepository.insert(input.name());
@@ -106,6 +107,7 @@ public class McpTemplateManagement {
         } catch (DuplicateKeyException exception) {
             throw McpTemplateErrors.nameExists();
         }
+
         long newVersionNumber = latestVersionNumber + 1;
         templateRepository.appendVersion(templateId, newVersionNumber, edit.input(), actorId);
 
@@ -155,9 +157,8 @@ public class McpTemplateManagement {
     /** Reads the template only once it is locked, so its latest version cannot move on. */
     private McpTemplate lockForChange(UUID actorId, UUID templateId) {
         accessGuard.require(actorId, Permission.MANAGE_TOOL_INTEGRATIONS, null);
-        if (!templateRepository.lock(templateId)) {
-            throw McpTemplateErrors.templateNotFound();
-        }
+        templateRepository.lockForUpdate(templateId);
+
         return find(templateId);
     }
 

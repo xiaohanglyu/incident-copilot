@@ -63,20 +63,21 @@ public record McpTemplateInput(String name, String description, String defaultUr
     private static final ProviderEndpointValidator ENDPOINT_VALIDATOR = new ProviderEndpointValidator();
 
     /** A new template: name and authentication type required, everything else optional. */
-    public static McpTemplateInput newTemplate(JsonNode body) {
+    public static McpTemplateInput parseNewTemplate(JsonNode body) {
         requireOnly(body, CREATE_FIELDS);
 
-        return read(body);
+        return parseSettings(body);
     }
 
     /** A complete replacement of the settings, based on the version the admin edited. */
-    public static Edit edit(JsonNode body) {
+    public static Edit parseEdit(JsonNode body) {
         requireOnly(body, EDIT_FIELDS);
 
-        return new Edit(versionNumber(body.get(VERSION_NUMBER)), read(body));
+        return new Edit(parseVersionNumber(body.get(VERSION_NUMBER)), parseSettings(body));
     }
 
-    public static boolean enabled(JsonNode body) {
+    /** Whether an enable or disable request asks for enabled. */
+    public static boolean isEnabled(JsonNode body) {
         requireOnly(body, Set.of(ENABLED));
 
         JsonNode value = body.get(ENABLED);
@@ -90,11 +91,11 @@ public record McpTemplateInput(String name, String description, String defaultUr
     public record Edit(long expectedVersionNumber, McpTemplateInput input) {
     }
 
-    private static McpTemplateInput read(JsonNode body) {
-        return new McpTemplateInput(name(body.get(NAME)),
-                optionalText(body.get(DESCRIPTION), DESCRIPTION, MAX_DESCRIPTION_LENGTH),
-                defaultUrl(body.get(DEFAULT_URL)), authenticationType(body.get(AUTHENTICATION_TYPE)),
-                headers(body.get(HEADERS)));
+    private static McpTemplateInput parseSettings(JsonNode body) {
+        return new McpTemplateInput(parseName(body.get(NAME)),
+                parseOptionalText(body.get(DESCRIPTION), DESCRIPTION, MAX_DESCRIPTION_LENGTH),
+                parseDefaultUrl(body.get(DEFAULT_URL)), parseAuthenticationType(body.get(AUTHENTICATION_TYPE)),
+                parseHeaders(body.get(HEADERS)));
     }
 
     private static void requireOnly(JsonNode body, Set<String> accepted) {
@@ -112,8 +113,8 @@ public record McpTemplateInput(String name, String description, String defaultUr
         }
     }
 
-    private static String name(JsonNode value) {
-        String name = optionalText(value, NAME, MAX_NAME_LENGTH);
+    private static String parseName(JsonNode value) {
+        String name = parseOptionalText(value, NAME, MAX_NAME_LENGTH);
         if (name == null) {
             throw ApiException.invalidRequest("name is required.");
         }
@@ -124,23 +125,25 @@ public record McpTemplateInput(String name, String description, String defaultUr
     }
 
     /** Trimmed text. Absent, null, and blank all mean none. */
-    private static String optionalText(JsonNode value, String field, int maxLength) {
+    private static String parseOptionalText(JsonNode value, String field, int maxLength) {
         if (value == null || value.isNull()) {
             return null;
         }
         if (!value.isString()) {
             throw ApiException.invalidRequest(field + " must be a string or null.");
         }
+
         String text = value.stringValue().strip();
         if (text.length() > maxLength) {
             throw ApiException.invalidRequest(field + " must be at most " + maxLength + " characters.");
         }
+
         return text.isEmpty() ? null : text;
     }
 
     /** The URL rule is the one identity provider endpoints follow. Nothing is contacted. */
-    private static String defaultUrl(JsonNode value) {
-        String url = optionalText(value, DEFAULT_URL, MAX_URL_LENGTH);
+    private static String parseDefaultUrl(JsonNode value) {
+        String url = parseOptionalText(value, DEFAULT_URL, MAX_URL_LENGTH);
         if (url != null && !isSecureEndpoint(url)) {
             throw ApiException.invalidRequest("defaultUrl must be an absolute https URL without credentials or a "
                     + "fragment. Plain http is allowed only for localhost.");
@@ -156,7 +159,7 @@ public record McpTemplateInput(String name, String description, String defaultUr
         }
     }
 
-    private static McpAuthenticationType authenticationType(JsonNode value) {
+    private static McpAuthenticationType parseAuthenticationType(JsonNode value) {
         if (value != null && value.isString()) {
             for (McpAuthenticationType type : McpAuthenticationType.values()) {
                 if (type.name().equals(value.stringValue())) {
@@ -167,7 +170,7 @@ public record McpTemplateInput(String name, String description, String defaultUr
         throw ApiException.invalidRequest("authenticationType must be NONE, BEARER_TOKEN, API_KEY, or BASIC.");
     }
 
-    private static long versionNumber(JsonNode value) {
+    private static long parseVersionNumber(JsonNode value) {
         if (value == null || !value.isIntegralNumber() || !value.canConvertToLong() || value.longValue() < 1) {
             throw ApiException.invalidRequest("versionNumber must be the version you edited.");
         }
@@ -175,7 +178,7 @@ public record McpTemplateInput(String name, String description, String defaultUr
     }
 
     /** The headers in the order given. Absent and null mean none. */
-    private static List<McpHeaderDefinition> headers(JsonNode value) {
+    private static List<McpHeaderDefinition> parseHeaders(JsonNode value) {
         if (value == null || value.isNull()) {
             return List.of();
         }
@@ -189,7 +192,7 @@ public record McpTemplateInput(String name, String description, String defaultUr
         List<McpHeaderDefinition> headers = new ArrayList<>();
         Set<String> seenNames = new HashSet<>();
         for (JsonNode element : value) {
-            McpHeaderDefinition header = header(element);
+            McpHeaderDefinition header = parseHeader(element);
             if (!seenNames.add(header.name().toLowerCase(Locale.ROOT))) {
                 throw ApiException.invalidRequest("Header " + header.name() + " is listed more than once.");
             }
@@ -198,15 +201,15 @@ public record McpTemplateInput(String name, String description, String defaultUr
         return List.copyOf(headers);
     }
 
-    private static McpHeaderDefinition header(JsonNode element) {
+    private static McpHeaderDefinition parseHeader(JsonNode element) {
         if (!element.isObject()) {
             throw ApiException.invalidRequest("Each header must be a JSON object.");
         }
         requireKnownFields(element, HEADER_FIELDS);
 
-        String name = headerName(element.get(NAME));
+        String name = parseHeaderName(element.get(NAME));
         boolean isSecret = isSecret(element.get(IS_SECRET));
-        String defaultValue = optionalText(element.get(DEFAULT_VALUE), DEFAULT_VALUE, MAX_HEADER_VALUE_LENGTH);
+        String defaultValue = parseOptionalText(element.get(DEFAULT_VALUE), DEFAULT_VALUE, MAX_HEADER_VALUE_LENGTH);
         if (defaultValue == null) {
             return new McpHeaderDefinition(name, null, isSecret);
         }
@@ -222,8 +225,8 @@ public record McpTemplateInput(String name, String description, String defaultUr
         return new McpHeaderDefinition(name, defaultValue, false);
     }
 
-    private static String headerName(JsonNode value) {
-        String name = optionalText(value, "Header name", MAX_HEADER_NAME_LENGTH);
+    private static String parseHeaderName(JsonNode value) {
+        String name = parseOptionalText(value, "Header name", MAX_HEADER_NAME_LENGTH);
         if (name == null) {
             throw ApiException.invalidRequest("Each header needs a name.");
         }

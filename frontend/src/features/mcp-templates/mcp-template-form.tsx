@@ -14,8 +14,8 @@ import {
   type McpTemplateInput,
 } from './mcp-template-api'
 
-export const MAX_NAME_LENGTH = 100
-export const MAX_HEADERS = 20
+const MAX_NAME_LENGTH = 100
+const MAX_HEADERS = 20
 
 /** A header row being edited. `key` tells rows apart while their names change. */
 type HeaderDraft = { key: number; name: string; defaultValue: string; isSecret: boolean }
