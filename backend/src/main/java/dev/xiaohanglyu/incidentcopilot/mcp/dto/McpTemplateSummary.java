@@ -10,7 +10,7 @@ import dev.xiaohanglyu.incidentcopilot.mcp.domain.McpTemplate;
 public record McpTemplateSummary(UUID id, String name, String description, long versionNumber,
         McpAuthenticationType authenticationType, boolean enabled, Instant createdAt, Instant updatedAt) {
 
-    public static McpTemplateSummary from(McpTemplate template) {
+    public static McpTemplateSummary createFrom(McpTemplate template) {
         return new McpTemplateSummary(template.id(), template.name(), template.latestVersion().description(),
                 template.latestVersion().versionNumber(), template.latestVersion().authenticationType(),
                 template.enabled(), template.createdAt(), template.updatedAt());

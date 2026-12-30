@@ -9,8 +9,8 @@ import dev.xiaohanglyu.incidentcopilot.mcp.domain.McpTemplate;
 public record McpTemplateView(UUID id, String name, boolean enabled, Instant createdAt, Instant updatedAt,
         McpTemplateVersionView latestVersion) {
 
-    public static McpTemplateView from(McpTemplate template) {
+    public static McpTemplateView createFrom(McpTemplate template) {
         return new McpTemplateView(template.id(), template.name(), template.enabled(), template.createdAt(),
-                template.updatedAt(), McpTemplateVersionView.from(template.latestVersion()));
+                template.updatedAt(), McpTemplateVersionView.createFrom(template.latestVersion()));
     }
 }

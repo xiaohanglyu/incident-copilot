@@ -46,12 +46,12 @@ public class McpTemplateManagement {
 
     public PageResponse<McpTemplateSummary> list(PageQuery page) {
         PageResponse<McpTemplate> templates = templateRepository.list(page);
-        return new PageResponse<>(templates.content().stream().map(McpTemplateSummary::from).toList(),
+        return new PageResponse<>(templates.content().stream().map(McpTemplateSummary::createFrom).toList(),
                 templates.page(), templates.size(), templates.totalElements(), templates.totalPages());
     }
 
     public McpTemplateView get(UUID templateId) {
-        return McpTemplateView.from(find(templateId));
+        return McpTemplateView.createFrom(find(templateId));
     }
 
     /** A page of the template's versions, newest first. */
@@ -59,7 +59,7 @@ public class McpTemplateManagement {
         find(templateId);
 
         PageResponse<McpTemplateVersion> versions = templateRepository.listVersions(templateId, page);
-        return new PageResponse<>(versions.content().stream().map(McpTemplateVersionView::from).toList(),
+        return new PageResponse<>(versions.content().stream().map(McpTemplateVersionView::createFrom).toList(),
                 versions.page(), versions.size(), versions.totalElements(), versions.totalPages());
     }
 
@@ -77,7 +77,7 @@ public class McpTemplateManagement {
         try {
             templateId = templateRepository.insert(input.name());
         } catch (DuplicateKeyException exception) {
-            throw McpTemplateErrors.nameExists();
+            throw McpTemplateErrors.createNameExists();
         }
         templateRepository.appendVersion(templateId, 1, input, actorId);
 
@@ -99,13 +99,13 @@ public class McpTemplateManagement {
         McpTemplate template = lockForChange(actorId, templateId);
         long latestVersionNumber = template.latestVersion().versionNumber();
         if (edit.expectedVersionNumber() != latestVersionNumber) {
-            throw McpTemplateErrors.versionConflict();
+            throw McpTemplateErrors.createVersionConflict();
         }
 
         try {
             templateRepository.updateName(templateId, edit.input().name());
         } catch (DuplicateKeyException exception) {
-            throw McpTemplateErrors.nameExists();
+            throw McpTemplateErrors.createNameExists();
         }
 
         long newVersionNumber = latestVersionNumber + 1;
@@ -128,7 +128,7 @@ public class McpTemplateManagement {
 
         McpTemplate template = lockForChange(actorId, templateId);
         if (template.enabled() == enabled) {
-            return McpTemplateView.from(template);
+            return McpTemplateView.createFrom(template);
         }
         templateRepository.updateEnabled(templateId, enabled);
 
@@ -163,6 +163,6 @@ public class McpTemplateManagement {
     }
 
     private McpTemplate find(UUID templateId) {
-        return templateRepository.find(templateId).orElseThrow(McpTemplateErrors::templateNotFound);
+        return templateRepository.find(templateId).orElseThrow(McpTemplateErrors::createTemplateNotFound);
     }
 }

@@ -18,7 +18,7 @@ public record McpTemplateVersionView(long versionNumber, String description, Mcp
         String defaultUrl, McpAuthenticationType authenticationType, List<McpHeaderDefinition> headers,
         UserReference createdBy, Instant createdAt) {
 
-    public static McpTemplateVersionView from(McpTemplateVersion version) {
+    public static McpTemplateVersionView createFrom(McpTemplateVersion version) {
         return new McpTemplateVersionView(version.versionNumber(), version.description(), version.transport(),
                 version.defaultUrl(), version.authenticationType(), version.headers(), version.createdBy(),
                 version.createdAt());

@@ -64,21 +64,21 @@ public record McpTemplateInput(String name, String description, String defaultUr
 
     /** A new template: name and authentication type required, everything else optional. */
     public static McpTemplateInput parseNewTemplate(JsonNode body) {
-        requireOnly(body, CREATE_FIELDS);
+        requireOnlyFields(body, CREATE_FIELDS);
 
         return parseSettings(body);
     }
 
     /** A complete replacement of the settings, based on the version the admin edited. */
     public static Edit parseEdit(JsonNode body) {
-        requireOnly(body, EDIT_FIELDS);
+        requireOnlyFields(body, EDIT_FIELDS);
 
         return new Edit(parseVersionNumber(body.get(VERSION_NUMBER)), parseSettings(body));
     }
 
     /** Whether an enable or disable request asks for enabled. */
     public static boolean isEnabled(JsonNode body) {
-        requireOnly(body, Set.of(ENABLED));
+        requireOnlyFields(body, Set.of(ENABLED));
 
         JsonNode value = body.get(ENABLED);
         if (value == null || !value.isBoolean()) {
@@ -98,7 +98,7 @@ public record McpTemplateInput(String name, String description, String defaultUr
                 parseHeaders(body.get(HEADERS)));
     }
 
-    private static void requireOnly(JsonNode body, Set<String> accepted) {
+    private static void requireOnlyFields(JsonNode body, Set<String> accepted) {
         if (body == null || !body.isObject()) {
             throw ApiException.invalidRequest("The body must be a JSON object.");
         }
