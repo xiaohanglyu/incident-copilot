@@ -14,6 +14,7 @@ export type Permission =
   | 'CREATE_INCIDENT'
   | 'VIEW_TOOL_REGISTRY'
   | 'VIEW_PROJECT_TOOLS'
+  | 'MANAGE_DOCUMENTS'
 
 export type RoleGrant = { role: string; projectId: string | null }
 export type PermissionGrant = { permission: string; scope: string; projectId: string | null }

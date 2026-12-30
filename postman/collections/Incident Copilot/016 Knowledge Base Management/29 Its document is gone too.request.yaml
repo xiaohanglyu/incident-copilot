@@ -1,0 +1,18 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/projects/{{knowledgeProjectId}}/documents/{{documentId}}'
+order: 29000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('A document of a deleted knowledge base returns 404 DOCUMENT_NOT_FOUND', () => {
+        pm.response.to.have.status(404);
+        pm.expect(pm.response.json().code).to.equal('DOCUMENT_NOT_FOUND');
+      });

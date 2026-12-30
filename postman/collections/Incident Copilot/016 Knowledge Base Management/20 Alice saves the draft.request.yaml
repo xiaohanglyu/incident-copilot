@@ -1,0 +1,33 @@
+$kind: http-request
+method: PUT
+url: '{{baseUrl}}/api/v1/projects/{{knowledgeProjectId}}/documents/{{documentId}}/draft'
+order: 20000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+  - key: '{{adminCsrfHeader}}'
+    value: '{{adminCsrfToken}}'
+body:
+  type: json
+  content: |-
+    {
+      "revision": 1,
+      "title": "Database failover",
+      "type": "RUNBOOK",
+      "tags": ["database"],
+      "body": "# Steps\n\n1. Promote the replica."
+    }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Saving the draft returns 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test('The revision is 2', () => {
+        pm.expect(pm.response.json().revision).to.equal(2);
+      });

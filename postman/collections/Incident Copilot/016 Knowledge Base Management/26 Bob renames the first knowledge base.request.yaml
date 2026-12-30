@@ -1,0 +1,29 @@
+$kind: http-request
+method: PATCH
+url: '{{baseUrl}}/api/v1/projects/{{knowledgeProjectId}}/knowledge-bases/{{operationsBaseId}}'
+order: 26000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+body:
+  type: json
+  content: |-
+    { "revision": 1, "name": "Runbooks" }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Renaming returns 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test('The name changed and the description stayed', () => {
+        const base = pm.response.json();
+        pm.expect(base.name).to.equal('Runbooks');
+        pm.expect(base.description).to.equal('Runbooks');
+      });

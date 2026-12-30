@@ -6,9 +6,10 @@ import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 
 /*
- * Model output is untrusted. react-markdown never creates elements from raw HTML: it shows
- * the HTML as text. Its default URL check empties javascript: and other unsafe destinations.
- * Images are never loaded: only their description is shown.
+ * The Markdown is untrusted, whether a model or a person wrote it. react-markdown never
+ * creates elements from raw HTML: it shows the HTML as text. Its default URL check empties
+ * javascript: and other unsafe destinations. Images are never loaded: only their description
+ * is shown.
  */
 const components: Components = {
   h1: ({ node: _, ...props }) => <h1 className="mt-4 text-xl font-semibold first:mt-0" {...props} />,
@@ -55,10 +56,10 @@ const remarkPlugins = [remarkGfm, remarkMath]
 const rehypePlugins = [rehypeKatex]
 
 /**
- * An assistant reply rendered from Markdown, with tables and math. Used for saved replies
- * and for the text of a reply still streaming in; incomplete formatting shows as text.
+ * Markdown rendered with tables and math. Safe for text still being typed or streamed in:
+ * incomplete formatting shows as text.
  */
-export const ReplyContent = memo(function ReplyContent({ text }: { text: string }) {
+export const MarkdownContent = memo(function MarkdownContent({ text }: { text: string }) {
   return (
     <div className="min-w-0 [overflow-wrap:anywhere] [&_.katex-display]:max-w-full [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden [&_.katex-display]:py-1">
       <Markdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components}>

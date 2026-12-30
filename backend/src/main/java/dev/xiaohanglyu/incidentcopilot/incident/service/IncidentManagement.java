@@ -30,7 +30,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logAfterCommit;
-import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logAfterCompletion;
+import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logStartAndCompletion;
 
 /**
  * Reports, finds, corrects, and moves incidents through their lifecycle.
@@ -67,10 +67,7 @@ public class IncidentManagement {
     /** Reports an OPEN incident, with the actor as its creator and investigator. */
     @Transactional
     public IncidentView create(UUID actorId, UUID projectId, IncidentDetails details) {
-        log.debug("Incident report started: actorId={} projectId={}", actorId, projectId);
-        logAfterCompletion(outcome -> log.debug(
-                "Incident report finished: actorId={} projectId={} outcome={}",
-                actorId, projectId, outcome));
+        logStartAndCompletion(log, "Incident report", "actorId={} projectId={}", actorId, projectId);
 
         ProjectAccess access = incidentAccess.load(actorId, projectId);
         incidentAccess.requireCreatable(access);
@@ -112,11 +109,8 @@ public class IncidentManagement {
     /** Corrects reported details, leaving identity, assignment, and status as they are. */
     @Transactional
     public IncidentView updateDetails(UUID actorId, UUID projectId, UUID incidentId, DetailsChange change) {
-        log.debug("Incident details update started: actorId={} projectId={} incidentId={}",
+        logStartAndCompletion(log, "Incident details update", "actorId={} projectId={} incidentId={}",
                 actorId, projectId, incidentId);
-        logAfterCompletion(outcome -> log.debug(
-                "Incident details update finished: actorId={} projectId={} incidentId={} outcome={}",
-                actorId, projectId, incidentId, outcome));
 
         ProjectAccess access = incidentAccess.requireProjectWideReadable(actorId, projectId);
         IncidentRecord incident = find(projectId, incidentId);
@@ -140,11 +134,8 @@ public class IncidentManagement {
     /** Takes one lifecycle transition. Nothing else ever changes the status. */
     @Transactional
     public IncidentView changeStatus(UUID actorId, UUID projectId, UUID incidentId, StatusChange change) {
-        log.debug("Incident status change started: actorId={} projectId={} incidentId={}",
+        logStartAndCompletion(log, "Incident status change", "actorId={} projectId={} incidentId={}",
                 actorId, projectId, incidentId);
-        logAfterCompletion(outcome -> log.debug(
-                "Incident status change finished: actorId={} projectId={} incidentId={} outcome={}",
-                actorId, projectId, incidentId, outcome));
 
         ProjectAccess access = incidentAccess.requireProjectWideReadable(actorId, projectId);
         IncidentRecord incident = find(projectId, incidentId);
@@ -181,11 +172,8 @@ public class IncidentManagement {
      * incident's lock and has already checked access, status, and version.
      */
     public void startInvestigationByFirstMessage(UUID actorId, IncidentRecord incident) {
-        log.debug("Incident status change started: actorId={} projectId={} incidentId={}", actorId,
-                incident.projectId(), incident.id());
-        logAfterCompletion(outcome -> log.debug(
-                "Incident status change finished: actorId={} projectId={} incidentId={} outcome={}",
-                actorId, incident.projectId(), incident.id(), outcome));
+        logStartAndCompletion(log, "Incident status change", "actorId={} projectId={} incidentId={}",
+                actorId, incident.projectId(), incident.id());
 
         IncidentTransition transition = IncidentTransition.START_INVESTIGATION;
         if (!incidentRepository.updateStatus(incident.projectId(), incident.id(), incident.version(),

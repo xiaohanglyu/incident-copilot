@@ -1,0 +1,36 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects/{{knowledgeProjectId}}/knowledge-bases'
+order: 15000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+body:
+  type: json
+  content: |-
+    { "name": "Operations", "description": "Runbooks" }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Creating a knowledge base returns 201', () => {
+        pm.response.to.have.status(201);
+      });
+
+      const created = pm.response.json();
+
+      pm.test('Location points at the new knowledge base', () => {
+        pm.expect(pm.response.headers.get('Location')).to.match(new RegExp('/knowledge-bases/' + created.id + '$'));
+      });
+
+      pm.variables.set('operationsBaseId', created.id);
+
+      pm.test('AI Retrieval is on and the revision is 1', () => {
+        pm.expect(created.enabled).to.equal(true);
+        pm.expect(created.revision).to.equal(1);
+      });

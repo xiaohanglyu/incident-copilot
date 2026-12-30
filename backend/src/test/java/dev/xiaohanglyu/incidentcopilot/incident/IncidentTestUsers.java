@@ -51,6 +51,14 @@ public final class IncidentTestUsers {
         public HttpResponse<String> patch(String path, String jsonBody) {
             return browser.sendJson("PATCH", path, jsonBody, csrfHeader, csrfToken);
         }
+
+        public HttpResponse<String> put(String path, String jsonBody) {
+            return browser.sendJson("PUT", path, jsonBody, csrfHeader, csrfToken);
+        }
+
+        public HttpResponse<String> delete(String path) {
+            return browser.sendJson("DELETE", path, null, csrfHeader, csrfToken);
+        }
     }
 
     /**

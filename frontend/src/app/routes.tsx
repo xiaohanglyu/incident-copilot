@@ -6,6 +6,9 @@ import { HomePage } from '@/features/home/home-page'
 import { IncidentPage } from '@/features/incidents/incident-page'
 import { IncidentsPage } from '@/features/incidents/incidents-page'
 import { NewIncidentPage } from '@/features/incidents/new-incident-page'
+import { DocumentPage } from '@/features/knowledge/document-page'
+import { KnowledgePage } from '@/features/knowledge/knowledge-page'
+import { NewDocumentPage } from '@/features/knowledge/new-document-page'
 import { ModelDetailPage } from '@/features/model-registry/model-detail-page'
 import { ModelsPage } from '@/features/model-registry/models-page'
 import { ProviderDetailPage } from '@/features/model-registry/provider-detail-page'
@@ -49,6 +52,9 @@ export const routes: RouteObject[] = [
           { path: 'incidents/new', element: <NewIncidentPage />, handle: handle('New Incident') },
           { path: 'incidents/:incidentId', element: <IncidentPage />, handle: handle('Incident') },
           { path: 'chat', element: <ProjectChatPage />, handle: handle('Project Chat') },
+          { path: 'knowledge', element: <KnowledgePage />, handle: handle('Knowledge') },
+          { path: 'knowledge/documents/new', element: <NewDocumentPage />, handle: handle('New Document') },
+          { path: 'knowledge/documents/:documentId', element: <DocumentPage />, handle: handle('Document') },
           { path: 'tools', element: <ProjectToolsPage />, handle: handle('Tools') },
           { path: 'members', element: <MembersPage />, handle: handle('Members') },
         ],

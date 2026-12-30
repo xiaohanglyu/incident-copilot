@@ -1,0 +1,30 @@
+$kind: http-request
+method: PUT
+url: '{{baseUrl}}/api/v1/projects/{{knowledgeProjectId}}/documents/{{documentId}}/draft'
+order: 21000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+body:
+  type: json
+  content: |-
+    {
+      "revision": 1,
+      "title": "Database failover",
+      "type": "RUNBOOK",
+      "tags": ["database"],
+      "body": "# Steps\n\n1. Restart the primary."
+    }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('A stale save returns 409 DOCUMENT_DRAFT_REVISION_CONFLICT', () => {
+        pm.response.to.have.status(409);
+        pm.expect(pm.response.json().code).to.equal('DOCUMENT_DRAFT_REVISION_CONFLICT');
+      });

@@ -24,7 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logAfterCommit;
-import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logAfterCompletion;
+import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logStartAndCompletion;
 
 /**
  * Admin management of accounts: search, global roles, and status. OIDC-managed names,
@@ -59,10 +59,7 @@ public class UserAdministration {
 
     @Transactional
     public void replaceGlobalRoles(UUID actorId, UUID userId, List<String> roleCodes) {
-        log.debug("User global roles replacement started: actorId={} userId={}", actorId, userId);
-        logAfterCompletion(outcome -> log.debug(
-                "User global roles replacement finished: actorId={} userId={} outcome={}",
-                actorId, userId, outcome));
+        logStartAndCompletion(log, "User global roles replacement", "actorId={} userId={}", actorId, userId);
 
         Set<Role> roles = RequestValues.roles(roleCodes, RoleScope.GLOBAL, true);
         accessLock.acquire();
@@ -84,10 +81,7 @@ public class UserAdministration {
 
     @Transactional
     public void changeStatus(UUID actorId, UUID userId, String statusValue) {
-        log.debug("User status change started: actorId={} userId={}", actorId, userId);
-        logAfterCompletion(outcome -> log.debug(
-                "User status change finished: actorId={} userId={} outcome={}",
-                actorId, userId, outcome));
+        logStartAndCompletion(log, "User status change", "actorId={} userId={}", actorId, userId);
 
         AccountStatus status = RequestValues.status(statusValue);
         accessLock.acquire();

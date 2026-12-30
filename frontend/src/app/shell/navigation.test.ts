@@ -40,6 +40,16 @@ describe('navigationSections', () => {
     expect(labels(ready(incidentReader), 'another-project', true)).toEqual(['Main: Home'])
   })
 
+  it('adds Knowledge for those who manage the project’s documents', () => {
+    const documentManager: Grants = {
+      roles: [{ role: 'PROJECT_OWNER', projectId: PROJECT }],
+      permissions: ['VIEW_PROJECT', 'MANAGE_DOCUMENTS'].map((permission) => ({ permission, scope: 'PROJECT', projectId: PROJECT })),
+    }
+
+    expect(labels(ready(documentManager), PROJECT)).toEqual(['Main: Home', 'Project: Overview, Knowledge'])
+    expect(labels(ready(documentManager), 'another-project')).toEqual(['Main: Home'])
+  })
+
   it('shows nothing of a project the user has no grant in', () => {
     expect(labels(ready(ownerOf(PROJECT)), 'another-project', true)).toEqual(['Main: Home'])
   })

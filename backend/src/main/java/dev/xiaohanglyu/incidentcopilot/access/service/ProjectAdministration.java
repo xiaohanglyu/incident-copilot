@@ -32,7 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
 import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logAfterCommit;
-import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logAfterCompletion;
+import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logStartAndCompletion;
 
 /**
  * Projects and their membership. Admins create projects and change their status; admins
@@ -64,10 +64,7 @@ public class ProjectAdministration {
 
     @Transactional
     public ProjectView create(UUID actorId, CreateProjectRequest request) {
-        log.debug("Project creation started: actorId={}", actorId);
-        logAfterCompletion(outcome -> log.debug(
-                "Project creation finished: actorId={} outcome={}",
-                actorId, outcome));
+        logStartAndCompletion(log, "Project creation", "actorId={}", actorId);
 
         String name = RequestValues.projectName(request.name());
         String description = RequestValues.description(request.description());
@@ -117,10 +114,7 @@ public class ProjectAdministration {
 
     @Transactional
     public ProjectView updateMetadata(UUID actorId, UUID projectId, JsonNode body) {
-        log.debug("Project metadata update started: actorId={} projectId={}", actorId, projectId);
-        logAfterCompletion(outcome -> log.debug(
-                "Project metadata update finished: actorId={} projectId={} outcome={}",
-                actorId, projectId, outcome));
+        logStartAndCompletion(log, "Project metadata update", "actorId={} projectId={}", actorId, projectId);
 
         MetadataChange change = MetadataChange.from(body);
         accessLock.acquire();
@@ -141,10 +135,7 @@ public class ProjectAdministration {
 
     @Transactional
     public void changeStatus(UUID actorId, UUID projectId, String statusValue) {
-        log.debug("Project status change started: actorId={} projectId={}", actorId, projectId);
-        logAfterCompletion(outcome -> log.debug(
-                "Project status change finished: actorId={} projectId={} outcome={}",
-                actorId, projectId, outcome));
+        logStartAndCompletion(log, "Project status change", "actorId={} projectId={}", actorId, projectId);
 
         AccountStatus status = RequestValues.status(statusValue);
         accessLock.acquire();
@@ -175,10 +166,7 @@ public class ProjectAdministration {
      */
     @Transactional
     public MemberView addMember(UUID actorId, UUID projectId, AddMemberRequest request) {
-        log.debug("Project member addition started: actorId={} projectId={}", actorId, projectId);
-        logAfterCompletion(outcome -> log.debug(
-                "Project member addition finished: actorId={} projectId={} outcome={}",
-                actorId, projectId, outcome));
+        logStartAndCompletion(log, "Project member addition", "actorId={} projectId={}", actorId, projectId);
 
         MemberIdentifier identifier = MemberIdentifier.of(request.email(), request.userId());
         Set<Role> roles = RequestValues.roles(request.roles(), RoleScope.PROJECT, false);
@@ -207,11 +195,8 @@ public class ProjectAdministration {
 
     @Transactional
     public void replaceMemberRoles(UUID actorId, UUID projectId, UUID userId, List<String> roleCodes) {
-        log.debug("Project member roles replacement started: actorId={} projectId={} userId={}",
+        logStartAndCompletion(log, "Project member roles replacement", "actorId={} projectId={} userId={}",
                 actorId, projectId, userId);
-        logAfterCompletion(outcome -> log.debug(
-                "Project member roles replacement finished: actorId={} projectId={} userId={} outcome={}",
-                actorId, projectId, userId, outcome));
 
         Set<Role> roles = RequestValues.roles(roleCodes, RoleScope.PROJECT, false);
         accessLock.acquire();
@@ -237,10 +222,8 @@ public class ProjectAdministration {
 
     @Transactional
     public void removeMember(UUID actorId, UUID projectId, UUID userId) {
-        log.debug("Project member removal started: actorId={} projectId={} userId={}", actorId, projectId, userId);
-        logAfterCompletion(outcome -> log.debug(
-                "Project member removal finished: actorId={} projectId={} userId={} outcome={}",
-                actorId, projectId, userId, outcome));
+        logStartAndCompletion(log, "Project member removal", "actorId={} projectId={} userId={}",
+                actorId, projectId, userId);
 
         accessLock.acquire();
         ProjectView project = find(projectId);

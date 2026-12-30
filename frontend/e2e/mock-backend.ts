@@ -30,6 +30,7 @@ const OWNER_PERMISSIONS = [
   'VIEW_INCIDENT',
   'CREATE_INCIDENT',
   'VIEW_PROJECT_TOOLS',
+  'MANAGE_DOCUMENTS',
 ]
 const ADMIN_PERMISSIONS = [
   'MANAGE_USERS_AND_ROLES',
@@ -115,6 +116,35 @@ export type MockIncident = {
   events: { id: string; version: number; eventType: string; actorId: string; previousStatus: string | null; newStatus: string | null; reason: string | null; createdAt: string }[]
 }
 
+export type MockKnowledgeBase = {
+  id: string
+  projectId: string
+  name: string
+  description: string | null
+  enabled: boolean
+  revision: number
+}
+
+export type MockDraft = {
+  title: string
+  description: string | null
+  type: string
+  tags: string[]
+  body: string
+  revision: number
+  updatedBy: string
+  updatedAt: string
+}
+
+export type MockDocument = {
+  id: string
+  projectId: string
+  knowledgeBaseId: string
+  enabled: boolean
+  revision: number
+  draft: MockDraft
+}
+
 export type MockInvestigationMessage = {
   id: string
   sequence: number
@@ -196,6 +226,8 @@ export class MockBackend {
   chatAnswer: MockChatAnswer = { text: 'Requests are back to their usual speed.', ending: 'done' }
   readonly chatRequests: MockChatRequest[] = []
   readonly incidents: MockIncident[] = []
+  readonly knowledgeBases: MockKnowledgeBase[] = []
+  readonly documents: MockDocument[] = []
   readonly investigationSessions: MockInvestigationSession[] = []
   /** Every investigation Send, in order, as the browser sent it. */
   readonly investigationSends: Record<string, unknown>[] = []
@@ -467,6 +499,14 @@ export class MockBackend {
       const [, projectId, incidentId, sessionId, messages] = sessionMatch
       const accept = headers['accept'] ?? ''
       return this.answerInvestigation(me, projectId!, incidentId!, sessionId ?? null, Boolean(messages), method, search, input, accept)
+    }
+
+    const knowledgeMatch = path.match(/^\/api\/v1\/projects\/([^/]+)\/(knowledge-bases|documents)(?:\/([^/]+)(\/draft)?)?$/)
+    if (knowledgeMatch) {
+      const [, projectId, collection, id, draft] = knowledgeMatch
+      if (!this.can(me, 'MANAGE_DOCUMENTS', projectId!)) return error(403, 'FORBIDDEN')
+      if (collection === 'knowledge-bases') return this.answerKnowledgeBases(projectId!, id, method, search, input)
+      return this.answerDocuments(me, projectId!, id, draft !== undefined, method, search, input)
     }
 
     const incidentMatch = path.match(/^\/api\/v1\/projects\/([^/]+)\/incidents(?:\/([^/]+)(\/status|\/timeline)?)?$/)
@@ -911,6 +951,137 @@ export class MockBackend {
       modelAvailable: model ? this.modelView(model).available : false,
       createdBy: this.person(createdBy),
     }
+  }
+
+  private knowledgeBaseView(base: MockKnowledgeBase) {
+    return { ...base, documentCount: this.documents.filter((document) => document.knowledgeBaseId === base.id).length }
+  }
+
+  private answerKnowledgeBases(
+    projectId: string,
+    id: string | undefined,
+    method: string,
+    search: URLSearchParams,
+    input: Record<string, unknown>,
+  ): Reply {
+    const bases = this.knowledgeBases.filter((base) => base.projectId === projectId)
+    const isNameTaken = bases.some(
+      (base) => base.id !== id && base.name.toLowerCase() === String(input.name ?? '').toLowerCase(),
+    )
+    if (!id) {
+      if (method === 'GET') {
+        const byName = bases.sort((left, right) => left.name.localeCompare(right.name))
+        return this.page(byName.map((base) => this.knowledgeBaseView(base)), search)
+      }
+      if (isNameTaken) return error(409, 'KNOWLEDGE_BASE_NAME_ALREADY_EXISTS', 'Another knowledge base has this name.')
+      const created: MockKnowledgeBase = {
+        id: uuid('base'),
+        projectId,
+        name: String(input.name),
+        description: (input.description as string | null) ?? null,
+        enabled: input.enabled !== false,
+        revision: 1,
+      }
+      this.knowledgeBases.push(created)
+      return { status: 201, body: this.knowledgeBaseView(created) }
+    }
+
+    const base = bases.find((candidate) => candidate.id === id)
+    if (!base) return error(404, 'KNOWLEDGE_BASE_NOT_FOUND')
+    if (method === 'DELETE') {
+      this.knowledgeBases.splice(this.knowledgeBases.indexOf(base), 1)
+      const kept = this.documents.filter((document) => document.knowledgeBaseId !== id)
+      this.documents.splice(0, this.documents.length, ...kept)
+      return { status: 204 }
+    }
+    if (method === 'PATCH') {
+      if (input.revision !== base.revision) return error(409, 'KNOWLEDGE_BASE_REVISION_CONFLICT', 'The knowledge base changed.')
+      if (isNameTaken) return error(409, 'KNOWLEDGE_BASE_NAME_ALREADY_EXISTS', 'Another knowledge base has this name.')
+      Object.assign(base, input, { revision: base.revision + 1 })
+    }
+    return { status: 200, body: this.knowledgeBaseView(base) }
+  }
+
+  private documentView({ draft, ...document }: MockDocument) {
+    const { title, description, type, tags, updatedAt } = draft
+    return { ...document, title, description, type, tags, updatedAt }
+  }
+
+  private answerDocuments(
+    me: MockUser,
+    projectId: string,
+    id: string | undefined,
+    isDraft: boolean,
+    method: string,
+    search: URLSearchParams,
+    input: Record<string, unknown>,
+  ): Reply {
+    const documents = this.documents.filter((document) => document.projectId === projectId)
+    const content = (revision: number): MockDraft => ({
+      title: String(input.title),
+      description: (input.description as string | null) ?? null,
+      type: String(input.type),
+      tags: (input.tags as string[]) ?? [],
+      body: String(input.body),
+      revision,
+      updatedBy: me.id,
+      updatedAt: new Date().toISOString(),
+    })
+    const isTitleTaken = (knowledgeBaseId: unknown, title: string) =>
+      documents.some(
+        (other) =>
+          other.id !== id &&
+          other.knowledgeBaseId === knowledgeBaseId &&
+          other.draft.title.toLowerCase() === title.toLowerCase(),
+      )
+    const titleTaken = error(409, 'DOCUMENT_TITLE_ALREADY_EXISTS', 'Another document in this knowledge base has this title.')
+    const isBaseHere = (baseId: unknown) => this.knowledgeBases.some((base) => base.id === baseId && base.projectId === projectId)
+
+    if (!id) {
+      if (method === 'GET') {
+        const baseId = search.get('knowledgeBaseId')
+        const matching = documents.filter((document) => !baseId || document.knowledgeBaseId === baseId)
+        return this.page(matching.map((document) => this.documentView(document)), search)
+      }
+      if (!isBaseHere(input.knowledgeBaseId)) return error(404, 'KNOWLEDGE_BASE_NOT_FOUND')
+      if (isTitleTaken(input.knowledgeBaseId, String(input.title))) return titleTaken
+      const created: MockDocument = {
+        id: uuid('document'),
+        projectId,
+        knowledgeBaseId: String(input.knowledgeBaseId),
+        enabled: true,
+        revision: 1,
+        draft: content(1),
+      }
+      this.documents.push(created)
+      return { status: 201, body: this.documentView(created) }
+    }
+
+    const document = documents.find((candidate) => candidate.id === id)
+    if (!document) return error(404, 'DOCUMENT_NOT_FOUND')
+    if (isDraft) {
+      if (method === 'PUT') {
+        if (input.revision !== document.draft.revision) {
+          return error(409, 'DOCUMENT_DRAFT_REVISION_CONFLICT', 'Someone else saved this draft.')
+        }
+        if (isTitleTaken(document.knowledgeBaseId, String(input.title))) return titleTaken
+        document.draft = content(document.draft.revision + 1)
+      }
+      return { status: 200, body: { ...document.draft, documentId: id, updatedBy: this.person(document.draft.updatedBy) } }
+    }
+    if (method === 'DELETE') {
+      this.documents.splice(this.documents.indexOf(document), 1)
+      return { status: 204 }
+    }
+    if (method === 'PATCH') {
+      if (input.revision !== document.revision) return error(409, 'DOCUMENT_REVISION_CONFLICT', 'The document changed.')
+      if (input.knowledgeBaseId !== undefined) {
+        if (!isBaseHere(input.knowledgeBaseId)) return error(404, 'KNOWLEDGE_BASE_NOT_FOUND')
+        if (isTitleTaken(input.knowledgeBaseId, document.draft.title)) return titleTaken
+      }
+      Object.assign(document, input, { revision: document.revision + 1 })
+    }
+    return { status: 200, body: this.documentView(document) }
   }
 
   private answerRegistry(me: MockUser, path: string, search: URLSearchParams): Reply {

@@ -1,21 +1,21 @@
 import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { ReplyContent } from './reply-content'
+import { MarkdownContent } from './markdown-content'
 
-function renderReply(text: string) {
-  return render(<ReplyContent text={text} />).container
+function renderMarkdown(text: string) {
+  return render(<MarkdownContent text={text} />).container
 }
 
-describe('ReplyContent', () => {
+describe('MarkdownContent', () => {
   it('shows a heading without the leading hashes', () => {
-    renderReply('### 核心问题诊断\n\n连接池耗尽。')
+    renderMarkdown('### 核心问题诊断\n\n连接池耗尽。')
 
     expect(screen.getByRole('heading', { level: 3, name: '核心问题诊断' })).toBeInTheDocument()
     expect(screen.queryByText(/###/)).not.toBeInTheDocument()
   })
 
   it('keeps nested list hierarchy and inline emphasis', () => {
-    const container = renderReply('- Database\n  - **pool** is *full*\n  - ~~cache~~ ruled out\n- Network')
+    const container = renderMarkdown('- Database\n  - **pool** is *full*\n  - ~~cache~~ ruled out\n- Network')
 
     const outer = container.querySelector('ul')!
     const inner = outer.querySelector<HTMLUListElement>('li ul')!
@@ -26,7 +26,7 @@ describe('ReplyContent', () => {
   })
 
   it('shows a quote, a horizontal rule, and an HTTPS link as separate elements', () => {
-    const container = renderReply('> Seen before.\n\n---\n\nSee [runbook](https://example.com/runbook).')
+    const container = renderMarkdown('> Seen before.\n\n---\n\nSee [runbook](https://example.com/runbook).')
 
     expect(container.querySelector('blockquote')).toHaveTextContent('Seen before.')
     expect(container.querySelector('hr')).toBeInTheDocument()
@@ -36,7 +36,7 @@ describe('ReplyContent', () => {
   })
 
   it('shows table headers above their data cells', () => {
-    renderReply('| Service | Errors |\n|---|---|\n| checkout | 184 |')
+    renderMarkdown('| Service | Errors |\n|---|---|\n| checkout | 184 |')
 
     const table = screen.getByRole('table')
     const headers = within(table).getAllByRole('columnheader').map((cell) => cell.textContent)
@@ -47,7 +47,7 @@ describe('ReplyContent', () => {
   })
 
   it('shows inline code in a monospace element within the sentence', () => {
-    renderReply('执行 `SELECT * FROM orders` to check the queue.')
+    renderMarkdown('执行 `SELECT * FROM orders` to check the queue.')
 
     const code = screen.getByText('SELECT * FROM orders')
     expect(code.tagName).toBe('CODE')
@@ -58,7 +58,7 @@ describe('ReplyContent', () => {
   it('keeps whitespace and formatting characters in fenced code', () => {
     const sql = 'SELECT *\n  FROM orders\n WHERE note = \'**urgent**\';'
     const java = 'class Pool {\n    int _size_ = 10; // # not a heading\n}'
-    const container = renderReply(`\`\`\`sql\n${sql}\n\`\`\`\n\n\`\`\`java\n${java}\n\`\`\``)
+    const container = renderMarkdown(`\`\`\`sql\n${sql}\n\`\`\`\n\n\`\`\`java\n${java}\n\`\`\``)
 
     const blocks = container.querySelectorAll('pre > code')
     expect(blocks).toHaveLength(2)
@@ -69,7 +69,7 @@ describe('ReplyContent', () => {
   })
 
   it('renders inline math within the sentence', () => {
-    const container = renderReply('Lost orders: $184 \\times 7.5 \\approx 1{,}380$ in total.')
+    const container = renderMarkdown('Lost orders: $184 \\times 7.5 \\approx 1{,}380$ in total.')
 
     const paragraph = container.querySelector('p')!
     const math = paragraph.querySelector('.katex')!
@@ -81,7 +81,7 @@ describe('ReplyContent', () => {
   })
 
   it('renders display math on its own line', () => {
-    const container = renderReply('Total:\n\n$$\nE = mc^2\n$$\n\nDone.')
+    const container = renderMarkdown('Total:\n\n$$\nE = mc^2\n$$\n\nDone.')
 
     const display = container.querySelector('.katex-display')
     expect(display).toBeInTheDocument()
@@ -89,7 +89,7 @@ describe('ReplyContent', () => {
   })
 
   it('shows an invalid formula as its source while the rest renders', () => {
-    const container = renderReply('## Result\n\nBad: $\\frac{1}{$ here.\n\nGood: $x^2$')
+    const container = renderMarkdown('## Result\n\nBad: $\\frac{1}{$ here.\n\nGood: $x^2$')
 
     expect(screen.getByRole('heading', { level: 2, name: 'Result' })).toBeInTheDocument()
     expect(container.querySelector('.katex-error')).toHaveTextContent('\\frac{1}{')
@@ -97,13 +97,13 @@ describe('ReplyContent', () => {
   })
 
   it('keeps plain text readable', () => {
-    renderReply('The pool is exhausted.\nRestart the service.')
+    renderMarkdown('The pool is exhausted.\nRestart the service.')
 
     expect(screen.getByText(/The pool is exhausted\.\s+Restart the service\./)).toBeInTheDocument()
   })
 
   it('stays readable before closing delimiters arrive', () => {
-    const container = renderReply('## Cause\n\nThe **pool is $x \\times\n\n```sql\nSELECT 1')
+    const container = renderMarkdown('## Cause\n\nThe **pool is $x \\times\n\n```sql\nSELECT 1')
 
     expect(screen.getByRole('heading', { name: 'Cause' })).toBeInTheDocument()
     expect(container).toHaveTextContent('The **pool is $x \\times')
@@ -111,7 +111,7 @@ describe('ReplyContent', () => {
   })
 
   it('shows a script tag as text and creates no script element', () => {
-    const container = renderReply('<script>window.hacked = true</script>\n\nHi <img src=x onerror=alert(1)>')
+    const container = renderMarkdown('<script>window.hacked = true</script>\n\nHi <img src=x onerror=alert(1)>')
 
     expect(container.querySelector('script')).toBeNull()
     expect(container.querySelector('img')).toBeNull()
@@ -120,7 +120,7 @@ describe('ReplyContent', () => {
   })
 
   it('does not link to a javascript: destination', () => {
-    const container = renderReply('[click](javascript:alert(1)) and [also](JaVaScRiPt:alert(2))')
+    const container = renderMarkdown('[click](javascript:alert(1)) and [also](JaVaScRiPt:alert(2))')
 
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
     expect(container.innerHTML).not.toMatch(/javascript:/i)
@@ -128,15 +128,15 @@ describe('ReplyContent', () => {
   })
 
   it('shows an image reference as text without loading it', () => {
-    const container = renderReply('![error graph](https://images.example.com/graph.png)')
+    const container = renderMarkdown('![error graph](https://images.example.com/graph.png)')
 
     expect(container.querySelector('img')).toBeNull()
     expect(container.innerHTML).not.toContain('images.example.com')
     expect(container).toHaveTextContent('[Image: error graph]')
   })
 
-  it('lets wide display equations scroll inside the reply', () => {
-    const container = renderReply('$$\nx = 1\n$$')
+  it('lets wide display equations scroll inside the content', () => {
+    const container = renderMarkdown('$$\nx = 1\n$$')
 
     expect(container.firstElementChild).toHaveClass('[&_.katex-display]:overflow-x-auto', 'min-w-0')
   })
