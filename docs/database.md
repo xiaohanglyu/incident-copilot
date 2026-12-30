@@ -48,6 +48,12 @@ erDiagram
     investigation_session ||--o{ investigation_message : contains
     app_user ||--o{ tool_execution : attempts
     investigation_session o|--o{ tool_execution : scopes
+    project ||--o{ knowledge_base : contains
+    app_user ||--o{ knowledge_base : "creates, updates"
+    knowledge_base ||--o{ document : groups
+    app_user ||--o{ document : "creates, updates"
+    document ||--|| document_draft : "is edited in"
+    app_user ||--o{ document_draft : "creates, updates"
 ```
 
 | Table | Primary key | Purpose |
@@ -63,6 +69,9 @@ erDiagram
 | `investigation_session` | `id` | Stores an incident conversation’s title, selected model, creator, and version. |
 | `investigation_message` | `id` | Stores a user message or assistant reply in session order. |
 | `tool_execution` | `id` | Records one tool attempt and its outcome by request ID without inputs or results. |
+| `knowledge_base` | `id` | Groups a project’s documents under a name and holds their shared AI Retrieval setting. |
+| `document` | `id` | Stores a document’s knowledge base, source, and AI Retrieval setting. |
+| `document_draft` | `document_id` | Stores the editable title, description, type, tags, and Markdown body of a document. |
 
 - **Identity.** `(issuer, subject)` is unique. Multiple accounts can share an email address.
 - **Roles.** Both assignment tables reference `role(code, scope)` through `(role_code, role_scope)`.
@@ -86,6 +95,11 @@ erDiagram
 - **Tool executions.** Rejected attempts omit unverified identifiers. Composite keys
   keep the project, incident, and session consistent. Only a running attempt can
   receive a final outcome.
+- **Knowledge.** Deletion sets `deleted_at` and keeps the row. Knowledge base names are
+  unique per project and document titles per knowledge base, ignoring case and deleted
+  rows. Titles are in `document_draft` and their knowledge base in `document`, so no index
+  can enforce that rule: every knowledge write locks the project row first. A document and
+  its draft have separate `revision` numbers, which work like `version`.
 
 ## Schema Changes
 

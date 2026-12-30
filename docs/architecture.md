@@ -29,6 +29,7 @@ groups code by domain, then by responsibility within each domain.
 | `access` | Users, projects, memberships, role assignments, and permission checks |
 | `incident` | Incident reports, search, status transitions, investigator access, and event history |
 | `investigation` | Incident conversations, message history, model context, and reply processing |
+| `knowledge` | Project knowledge bases, their documents, and Markdown drafts |
 | `chat` | Single-prompt Project Chat with a complete or streamed reply and no saved conversation, and the event stream format both chats use |
 | `model` | Configured providers and models, connection checks, and model calls for both chat features |
 | `tool` | Built-in tool contracts, global and project catalogs, and audited read-only execution within investigation sessions |
@@ -46,6 +47,7 @@ Paths are relative to [frontend/src/](../frontend/src/).
 | `features/users/`, `features/admin-projects/` | User and project administration |
 | `features/projects/`, `features/members/` | Project selection, project details, and membership management |
 | `features/incidents/`, `features/investigation/` | Incident lists, reports, details, and investigation conversations |
+| `features/knowledge/` | Knowledge bases, document lists and settings, and the Markdown draft editor with its preview |
 | `features/model-registry/`, `features/project-chat/` | Provider and model inspection, connection checks, and Project Chat |
 | `features/tools/` | Global and project tool catalogs and manual tests in a selected investigation session |
 | `api/` | Session-aware requests, CSRF headers, response decoding, and error handling |
@@ -76,7 +78,7 @@ Paths are relative to [frontend/src/](../frontend/src/).
 | TanStack Query | Shared query keys let views refresh affected server data after a change. |
 | Fetch API and server-sent events | Project Chat and investigation chat can stream a reply over the same authenticated POST that submits the prompt. |
 | Tailwind CSS, shadcn/ui, and Lucide | Shared styles, controls, and icons keep screens consistent. |
-| react-markdown and remark-gfm | Headings, lists, and tables make long investigation replies easier to scan. |
+| react-markdown and remark-gfm | Investigation replies and document previews render as formatted text without running embedded HTML. |
 | remark-math, rehype-katex, and KaTeX | The browser renders equations alongside the text that explains them. |
 | Vite | The development proxy keeps API and sign-in requests on the frontend origin. |
 

@@ -1,0 +1,23 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/projects/{{knowledgeProjectId}}/documents?knowledgeBaseId={{archiveBaseId}}'
+order: 25000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('The list returns 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test('Only the moved document is listed, without its body', () => {
+        const page = pm.response.json();
+        pm.expect(page.content.map((document) => document.id)).to.eql([pm.variables.get('documentId')]);
+        pm.expect(page.content[0]).to.not.have.property('body');
+      });

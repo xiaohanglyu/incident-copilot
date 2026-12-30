@@ -1,0 +1,43 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects/{{knowledgeProjectId}}/documents'
+order: 19000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+body:
+  type: json
+  content: |-
+    {
+      "knowledgeBaseId": "{{operationsBaseId}}",
+      "title": "Database failover",
+      "type": "RUNBOOK",
+      "tags": ["database"],
+      "body": "# Steps"
+    }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Creating a document returns 201', () => {
+        pm.response.to.have.status(201);
+      });
+
+      const created = pm.response.json();
+
+      pm.test('Location points at the new document', () => {
+        pm.expect(pm.response.headers.get('Location')).to.match(new RegExp('/documents/' + created.id + '$'));
+      });
+
+      pm.variables.set('documentId', created.id);
+
+      pm.test('The document is an enabled manual draft', () => {
+        pm.expect(created.status).to.equal('DRAFT');
+        pm.expect(created.source).to.equal('MANUAL');
+        pm.expect(created.enabled).to.equal(true);
+      });

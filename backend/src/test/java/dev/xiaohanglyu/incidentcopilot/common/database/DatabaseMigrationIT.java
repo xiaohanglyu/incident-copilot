@@ -64,7 +64,7 @@ class DatabaseMigrationIT {
         List<String> versions = jdbcTemplate.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class);
 
-        assertThat(versions).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
+        assertThat(versions).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "11");
         assertThat(jdbcTemplate.queryForObject("SHOW server_version", String.class)).startsWith("18.7");
     }
 
@@ -82,8 +82,9 @@ class DatabaseMigrationIT {
                 SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename <> 'flyway_schema_history'
                 """, String.class);
 
-        assertThat(tables).containsExactly("app_user", "incident", "incident_event", "investigation_message",
-                "investigation_session", "project", "project_user_role", "role", "system_initialization", "tool_execution", "user_role");
+        assertThat(tables).containsExactly("app_user", "document", "document_draft", "incident", "incident_event",
+                "investigation_message", "investigation_session", "knowledge_base", "project", "project_user_role", "role", "system_initialization",
+                "tool_execution", "user_role");
         assertThat(constraintsAndIndexes).isNotEmpty().allSatisfy(name -> assertThat(tables)
                 .anySatisfy(table -> assertThat(name).startsWith(table + "_")));
         assertThat(constraintsAndIndexes).contains("app_user_pkey", "app_user_issuer_subject_key",
@@ -131,8 +132,8 @@ class DatabaseMigrationIT {
         assertThat(jdbcTemplate.queryForList("""
                 SELECT column_default FROM information_schema.columns
                 WHERE table_name IN ('app_user', 'project', 'incident', 'incident_event', 'investigation_session',
-                                     'investigation_message', 'tool_execution') AND column_name = 'id'
-                """, String.class)).containsOnly("uuidv7()").hasSize(7);
+                                     'investigation_message', 'tool_execution', 'knowledge_base', 'document') AND column_name = 'id'
+                """, String.class)).containsOnly("uuidv7()").hasSize(9);
     }
 
     @Test
@@ -160,7 +161,7 @@ class DatabaseMigrationIT {
                 VALUES (?, false, 'Test', 'model', ?, now(), now(), 1) RETURNING id
                 """, UUID.class, incident, actor);
 
-        assertThat(Flyway.configure().dataSource(source).load().migrate().migrationsExecuted).isOne();
+        assertThat(Flyway.configure().dataSource(source).target("9").load().migrate().migrationsExecuted).isOne();
         String insert = """
                 INSERT INTO tool_execution (request_id, executed_by, project_id, incident_id, session_id, tool_name, status)
                 VALUES (uuidv7(), ?, ?, ?, ?, 'calculate', 'RUNNING')
@@ -172,6 +173,56 @@ class DatabaseMigrationIT {
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> database.update("UPDATE tool_execution SET status = 'FAILED'"))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void addsKnowledgeBasesToAnExistingProjectAndKeepsReferencesInsideIt() {
+        DataSource source = dataSourceFor(freshDatabase("knowledge_base_upgrade"));
+        Flyway.configure().dataSource(source).target("9").load().migrate();
+        JdbcTemplate database = new JdbcTemplate(source);
+        UUID actor = database.queryForObject("""
+                INSERT INTO app_user (issuer, subject, created_at, updated_at, last_login_at)
+                VALUES ('issuer', 'owner', now(), now(), now()) RETURNING id
+                """, UUID.class);
+        String insertProject = """
+                INSERT INTO project (name, status, created_by, created_at, updated_at)
+                VALUES (?, 'ACTIVE', ?, now(), now()) RETURNING id
+                """;
+        UUID project = database.queryForObject(insertProject, UUID.class, "Commerce", actor);
+        UUID otherProject = database.queryForObject(insertProject, UUID.class, "Billing", actor);
+
+        assertThat(Flyway.configure().dataSource(source).load().migrate().migrationsExecuted).isOne();
+
+        assertThat(database.queryForObject("SELECT count(*) FROM knowledge_base", Long.class)).isZero();
+        String insertBase = """
+                INSERT INTO knowledge_base (project_id, name, revision, created_by, updated_by, created_at, updated_at)
+                VALUES (?, ?, 1, ?, ?, now(), now()) RETURNING id
+                """;
+        UUID base = database.queryForObject(insertBase, UUID.class, project, "Operations", actor, actor);
+        assertThatThrownBy(() -> database.queryForObject(insertBase, UUID.class, project, "operations", actor, actor))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        database.update("UPDATE knowledge_base SET deleted_at = now() WHERE id = ?", base);
+        assertThat(database.queryForObject(insertBase, UUID.class, project, "operations", actor, actor)).isNotNull();
+
+        String insertDocument = """
+                INSERT INTO document (project_id, knowledge_base_id, source, revision, created_by, updated_by,
+                                      created_at, updated_at)
+                VALUES (?, ?, 'MANUAL', 1, ?, ?, now(), now()) RETURNING id
+                """;
+        UUID document = database.queryForObject(insertDocument, UUID.class, project, base, actor, actor);
+        assertThatThrownBy(
+                () -> database.queryForObject(insertDocument, UUID.class, otherProject, base, actor, actor))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        String insertDraft = """
+                INSERT INTO document_draft (document_id, project_id, title, document_type, body, revision, created_by,
+                                            updated_by, created_at, updated_at)
+                VALUES (?, ?, 'Failover', ?, '', 1, ?, ?, now(), now())
+                """;
+        assertThatThrownBy(() -> database.update(insertDraft, document, otherProject, "RUNBOOK", actor, actor))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> database.update(insertDraft, document, project, "MEMO", actor, actor))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(database.update(insertDraft, document, project, "RUNBOOK", actor, actor)).isOne();
     }
 
     @Test

@@ -1,0 +1,24 @@
+$kind: http-request
+method: PATCH
+url: '{{baseUrl}}/api/v1/projects/{{knowledgeProjectId}}/knowledge-bases/{{operationsBaseId}}'
+order: 27000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+body:
+  type: json
+  content: |-
+    { "revision": 1, "enabled": false }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('A stale change returns 409 KNOWLEDGE_BASE_REVISION_CONFLICT', () => {
+        pm.response.to.have.status(409);
+        pm.expect(pm.response.json().code).to.equal('KNOWLEDGE_BASE_REVISION_CONFLICT');
+      });

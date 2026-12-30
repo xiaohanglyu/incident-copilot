@@ -1,0 +1,21 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/projects/{{knowledgeProjectId}}/documents/{{documentId}}/draft'
+order: 22000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Reading the draft returns 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test('The refused save changed nothing', () => {
+        pm.expect(pm.response.json().body).to.equal('# Steps\n\n1. Promote the replica.');
+      });

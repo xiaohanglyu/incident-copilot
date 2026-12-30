@@ -1,0 +1,24 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects/{{knowledgeProjectId}}/knowledge-bases'
+order: 16000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+body:
+  type: json
+  content: |-
+    { "name": "operations" }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('A duplicate name returns 409 KNOWLEDGE_BASE_NAME_ALREADY_EXISTS', () => {
+        pm.response.to.have.status(409);
+        pm.expect(pm.response.json().code).to.equal('KNOWLEDGE_BASE_NAME_ALREADY_EXISTS');
+      });

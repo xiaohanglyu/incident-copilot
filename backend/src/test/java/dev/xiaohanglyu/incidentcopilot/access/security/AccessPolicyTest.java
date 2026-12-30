@@ -188,6 +188,8 @@ class AccessPolicyTest {
         assertThat(AccessPolicy.isAllowed(owner, Permission.VIEW_INCIDENT, incidentInDisabledProject)).isFalse();
         assertThat(AccessPolicy.isAllowed(admin, Permission.VIEW_PROJECT, disabledProject)).isTrue();
         assertThat(AccessPolicy.isAllowed(admin, Permission.MANAGE_PROJECT_MEMBERS, disabledProject)).isTrue();
+        assertThat(AccessPolicy.isAllowed(admin, Permission.MANAGE_DOCUMENTS, disabledProject)).isTrue();
+        assertThat(AccessPolicy.isAllowed(owner, Permission.MANAGE_DOCUMENTS, disabledProject)).isFalse();
         assertThat(AccessPolicy.isAllowed(admin, Permission.CREATE_INCIDENT, disabledProject)).isFalse();
         assertThat(AccessPolicy.isAllowed(admin, Permission.APPROVE_ACTION, incidentInDisabledProject)).isFalse();
     }

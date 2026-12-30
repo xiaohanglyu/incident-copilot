@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { toRequestError, type RequestError } from '@/api/request-error'
 import { FormField } from '@/components/form-field'
+import { MarkdownContent } from '@/components/markdown-content'
 import { ErrorState, LoadingState } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -30,7 +31,6 @@ import {
   type InvestigationSession,
 } from './investigation-api'
 import { SessionBar, SessionModelPicker, SessionTitle } from './investigation-sessions'
-import { ReplyContent } from './reply-content'
 import { useInvestigationMessages } from './use-investigation-messages'
 
 const MODEL_ERRORS = new Set(['MODEL_NOT_FOUND', 'MODEL_UNAVAILABLE'])
@@ -533,7 +533,7 @@ function MessageItem({ message, author }: { message: InvestigationMessage; autho
         (isUser ? (
           <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.content}</p>
         ) : (
-          <ReplyContent text={message.content} />
+          <MarkdownContent text={message.content} />
         ))}
       {message.status === 'PENDING' && (
         <p className="flex items-center gap-2 text-muted-foreground">
@@ -575,7 +575,7 @@ function LiveTurn({ live }: { live: LiveReply }) {
             Waiting for the first words…
           </p>
         ) : (
-          <ReplyContent text={live.text} />
+          <MarkdownContent text={live.text} />
         )}
       </li>
     </>
