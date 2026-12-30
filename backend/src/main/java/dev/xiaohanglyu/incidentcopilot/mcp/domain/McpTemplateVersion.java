@@ -3,7 +3,8 @@ package dev.xiaohanglyu.incidentcopilot.mcp.domain;
 import java.time.Instant;
 import java.util.List;
 
-import dev.xiaohanglyu.incidentcopilot.incident.dto.UserReference;
+import dev.xiaohanglyu.incidentcopilot.access.dto.UserReference;
+
 
 /**
  * One immutable version of a template's settings.

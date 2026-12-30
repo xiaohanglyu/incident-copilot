@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-import dev.xiaohanglyu.incidentcopilot.incident.dto.UserReference;
+import dev.xiaohanglyu.incidentcopilot.access.dto.UserReference;
 import dev.xiaohanglyu.incidentcopilot.knowledge.domain.DocumentContent;
 import dev.xiaohanglyu.incidentcopilot.knowledge.domain.DocumentType;
 import dev.xiaohanglyu.incidentcopilot.knowledge.dto.DocumentDraftView;

@@ -15,6 +15,8 @@ import { AccessDenied, RequirePermission } from '@/features/access/access-denied
 import { useAccess } from '@/features/access/use-access'
 import { useProject } from '@/features/projects/use-projects'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
+import { userLabel } from '@/features/users/user-api'
+import { formatDateTime } from '@/lib/utils'
 import {
   incidentList,
   SEVERITIES,
@@ -24,7 +26,7 @@ import {
   type IncidentSummary,
   type Severity,
 } from './incident-api'
-import { formatDateTime, IncidentStatusBadge, SeverityBadge, statusLabel, userLabel } from './incident-labels'
+import { IncidentStatusBadge, SeverityBadge, statusLabel } from './incident-labels'
 
 export function IncidentsPage() {
   const projectId = useParams().projectId!

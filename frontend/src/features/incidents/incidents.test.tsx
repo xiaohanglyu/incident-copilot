@@ -422,6 +422,21 @@ describe('Incident logging', () => {
     for (const secret of ['hunter2', 'alice@example.com', '4111-1111']) expect(logs.text()).not.toContain(secret)
   })
 
+  it('logs an edit of the details, and none of what was typed', async () => {
+    const logs = captureLogs()
+    await renderApp(`/projects/${PROJECT}/incidents/${INCIDENT}`, incidentBackend())
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+    const title = within(screen.getByRole('dialog')).getByLabelText('Title')
+    await userEvent.clear(title)
+    await userEvent.type(title, 'Payroll hunter2 outage')
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save details' }))
+    expect(await screen.findByRole('heading', { name: 'Payroll hunter2 outage' })).toBeInTheDocument()
+
+    expect(logs.find('user.action', { action: 'edit-incident', projectId: PROJECT, incidentId: INCIDENT })).toHaveLength(1)
+    expect(logs.text()).not.toContain('hunter2')
+  })
+
   it('logs a status transition with both statuses and no note', async () => {
     const logs = captureLogs()
     await renderApp(`/projects/${PROJECT}/incidents/${INCIDENT}`, incidentBackend())

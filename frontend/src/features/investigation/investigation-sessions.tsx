@@ -3,7 +3,7 @@ import { Pencil, Plus } from 'lucide-react'
 import { useId, useState, type FormEvent } from 'react'
 import { toRequestError, type RequestError } from '@/api/request-error'
 import { FormField } from '@/components/form-field'
-import { ErrorState } from '@/components/states'
+import { ErrorState, ServerError } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -18,11 +18,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import type { Incident } from '@/features/incidents/incident-api'
-import { formatDateTime } from '@/features/incidents/incident-labels'
-import { ServerError } from '@/features/incidents/new-incident-page'
 import { chatKeys, fetchChatModels, modelLabels } from '@/features/project-chat/chat-api'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
 import { logDebug } from '@/lib/logger'
+import { formatDateTime } from '@/lib/utils'
 import {
   createSession,
   investigationKeys,

@@ -5,6 +5,7 @@ import { ErrorState } from '@/components/states'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import { useSession } from '@/features/session/session-context'
+import { logDebug } from '@/lib/logger'
 import { testConnection, type ConnectionOutcome, type ConnectionTestResult, type Model } from './model-registry-api'
 
 const OUTCOMES: Record<ConnectionOutcome, { label: string; message: string; hint?: string }> = {
@@ -56,6 +57,11 @@ export function ConnectionTest({
   const test = useMutation({ mutationFn: () => testConnection(session, providerId), retry: false })
   const isRunning = test.isPending
 
+  function submit() {
+    logDebug('user.action', { action: 'test-provider-connection', providerId })
+    test.mutate()
+  }
+
   return (
     <section aria-labelledby="connection-heading" className="flex flex-col gap-3 rounded-lg border bg-white p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -71,7 +77,7 @@ export function ConnectionTest({
           className="min-h-11 w-full sm:w-auto"
           disabled={!isAvailable || isRunning}
           aria-describedby={isAvailable ? undefined : 'connection-unavailable'}
-          onClick={() => test.mutate()}
+          onClick={submit}
         >
           {isRunning && <LoaderCircle aria-hidden="true" className="animate-spin" />}
           {isRunning ? 'Testing…' : test.data ? 'Test again' : 'Test connection'}
@@ -95,7 +101,7 @@ export function ConnectionTest({
         <ErrorState
           title="We couldn't run the test"
           error={toRequestError(test.error)}
-          onRetry={toRequestError(test.error).isRetryable ? () => test.mutate() : undefined}
+          onRetry={toRequestError(test.error).isRetryable ? submit : undefined}
         />
       )}
     </section>

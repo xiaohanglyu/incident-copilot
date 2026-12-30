@@ -4,9 +4,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 import dev.xiaohanglyu.incidentcopilot.access.domain.AccountStatus;
+import dev.xiaohanglyu.incidentcopilot.access.dto.UserReference;
 import dev.xiaohanglyu.incidentcopilot.common.exception.ApiException;
 import dev.xiaohanglyu.incidentcopilot.incident.domain.IncidentStatus;
-import dev.xiaohanglyu.incidentcopilot.incident.dto.UserReference;
 import dev.xiaohanglyu.incidentcopilot.incident.repository.IncidentRecord;
 import dev.xiaohanglyu.incidentcopilot.incident.repository.IncidentRepository;
 import dev.xiaohanglyu.incidentcopilot.incident.service.IncidentAccess;

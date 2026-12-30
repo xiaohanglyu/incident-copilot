@@ -12,7 +12,8 @@ import { AccessDenied } from '@/features/access/access-denied'
 import { describeError, errorCode } from '@/features/access/error-messages'
 import { useAccess, useRefreshGrants } from '@/features/access/use-access'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
-import { projectKeys, updateProject, type Project, type ProjectDetails } from './project-api'
+import { logDebug } from '@/lib/logger'
+import { adminProjectKeys, projectKeys, updateProject, type Project, type ProjectDetails } from './project-api'
 import { ProjectDetailsForm } from './project-details-form'
 import { useProject } from './use-projects'
 
@@ -77,7 +78,7 @@ export function EditProjectButton({ project, label = 'Edit details' }: { project
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: projectKeys.project(user.id, project.id) }),
         queryClient.invalidateQueries({ queryKey: projectKeys.lists(user.id) }),
-        queryClient.invalidateQueries({ queryKey: ['user', user.id, 'admin-projects'] }),
+        queryClient.invalidateQueries({ queryKey: adminProjectKeys.all(user.id) }),
       ])
     },
     onError: (error) => {
@@ -109,7 +110,10 @@ export function EditProjectButton({ project, label = 'Edit details' }: { project
           initial={{ name: project.name, description: project.description ?? '' }}
           nameError={isNameTaken ? describeError(save.error) : undefined}
           serverError={save.isError && !isNameTaken ? describeError(save.error) : undefined}
-          onSubmit={(details) => save.mutate(details)}
+          onSubmit={(details) => {
+            logDebug('user.action', { action: 'edit-project', projectId: project.id })
+            save.mutate(details)
+          }}
           actions={
             <DialogFooter>
               <DialogClose asChild>

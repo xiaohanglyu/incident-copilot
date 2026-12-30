@@ -3,7 +3,7 @@ package dev.xiaohanglyu.incidentcopilot.mcp.dto;
 import java.time.Instant;
 import java.util.List;
 
-import dev.xiaohanglyu.incidentcopilot.incident.dto.UserReference;
+import dev.xiaohanglyu.incidentcopilot.access.dto.UserReference;
 import dev.xiaohanglyu.incidentcopilot.mcp.domain.McpAuthenticationType;
 import dev.xiaohanglyu.incidentcopilot.mcp.domain.McpHeaderDefinition;
 import dev.xiaohanglyu.incidentcopilot.mcp.domain.McpTemplateVersion;

@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import dev.xiaohanglyu.incidentcopilot.access.dto.UserReference;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import dev.xiaohanglyu.incidentcopilot.incident.domain.IncidentDetails;
@@ -20,7 +21,6 @@ import dev.xiaohanglyu.incidentcopilot.incident.domain.IncidentStatus;
 import dev.xiaohanglyu.incidentcopilot.incident.domain.Severity;
 import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentFilter;
 import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentSummary;
-import dev.xiaohanglyu.incidentcopilot.incident.dto.UserReference;
 import org.springframework.jdbc.core.support.AbstractSqlTypeValue;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;

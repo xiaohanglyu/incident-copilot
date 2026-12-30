@@ -38,6 +38,11 @@ export const projectKeys = {
   project: (userId: string, projectId: string) => userQueryKey(userId, 'project', projectId),
 }
 
+/** The admin's list of every project, cached apart from the user's own list. */
+export const adminProjectKeys = {
+  all: (userId: string) => userQueryKey(userId, 'admin-projects'),
+}
+
 export function projectPath(projectId: string) {
   return `/api/v1/projects/${encodeURIComponent(projectId)}`
 }

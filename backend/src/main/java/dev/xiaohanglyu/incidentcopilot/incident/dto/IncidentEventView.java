@@ -3,6 +3,7 @@ package dev.xiaohanglyu.incidentcopilot.incident.dto;
 import java.time.Instant;
 import java.util.UUID;
 
+import dev.xiaohanglyu.incidentcopilot.access.dto.UserReference;
 import dev.xiaohanglyu.incidentcopilot.incident.domain.IncidentEventType;
 import dev.xiaohanglyu.incidentcopilot.incident.domain.IncidentStatus;
 

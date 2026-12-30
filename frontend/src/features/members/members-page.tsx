@@ -16,6 +16,7 @@ import { roleLabel, type ProjectRole } from '@/features/access/roles'
 import { useRefreshGrants } from '@/features/access/use-access'
 import { personLabel } from '@/features/session/profile'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
+import { logDebug } from '@/lib/logger'
 import { AddMemberForm } from './add-member-form'
 import { addMember, memberKeys, memberList, type Member, type MemberIdentifier } from './member-api'
 import { MemberRolesDialog, RemoveMemberDialog } from './member-dialogs'
@@ -45,6 +46,8 @@ function Members({ projectId }: { projectId: string }) {
   })
 
   async function add(identifier: MemberIdentifier, roles: ProjectRole[]) {
+    logDebug('user.action', { action: 'add-member', projectId })
+
     try {
       const member = await addMember(session, projectId, identifier, roles)
       toast.success(`${personLabel(member, member.userId)} was added`)

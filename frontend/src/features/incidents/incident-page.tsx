@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { listQueryOptions } from '@/api/queries'
 import { toRequestError, type RequestError } from '@/api/request-error'
 import { PaginationControls } from '@/components/pagination-controls'
-import { EmptyState, ErrorState, LoadingState } from '@/components/states'
+import { EmptyState, ErrorState, LoadingState, ServerError } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -23,7 +23,9 @@ import { AccessDenied, RequirePermission } from '@/features/access/access-denied
 import { useRefreshGrants } from '@/features/access/use-access'
 import { InvestigationChat } from '@/features/investigation/investigation-chat'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
+import { userLabel } from '@/features/users/user-api'
 import { logDebug } from '@/lib/logger'
+import { formatDateTime } from '@/lib/utils'
 import {
   changeIncidentStatus,
   fetchIncident,
@@ -38,13 +40,10 @@ import { draftOf, IncidentForm } from './incident-form'
 import {
   blockerMessage,
   describeEvent,
-  formatDateTime,
   IncidentStatusBadge,
   SeverityBadge,
   TRANSITION_LABELS,
-  userLabel,
 } from './incident-labels'
-import { ServerError } from './new-incident-page'
 
 const TIMELINE_PAGE_SIZE = 20
 
@@ -231,7 +230,10 @@ function EditDialog({ incident, onClose }: { incident: Incident; onClose: () => 
         <IncidentForm
           initial={draftOf(incident)}
           serverError={failure && <ChangeError error={failure} incident={incident} onReloaded={onClose} />}
-          onSubmit={(draft) => save.mutate(draft)}
+          onSubmit={(draft) => {
+            logDebug('user.action', { action: 'edit-incident', projectId: incident.projectId, incidentId: incident.id })
+            save.mutate(draft)
+          }}
           actions={
             <DialogFooter>
               <DialogClose asChild>

@@ -55,3 +55,17 @@ export function ErrorState({
     </div>
   )
 }
+
+/** What the server answered, for a form or dialog that shows its own alert. */
+export function ServerError({ message, requestId }: { message: string; requestId?: string }) {
+  return (
+    <>
+      <p>{message}</p>
+      {requestId && (
+        <p className="text-xs">
+          Request ID: <span className="font-mono">{requestId}</span>
+        </p>
+      )}
+    </>
+  )
+}

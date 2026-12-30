@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { Grants } from '@/features/access/grants'
+import { captureLogs } from '@/test/capture-logs'
 import { renderApp } from '@/test/render-app'
 import { adminGrants, alice, apiError, json, page, testBackend, type TestRequest } from '@/test/test-backend'
 
@@ -244,6 +245,23 @@ describe('Manual tool tests', () => {
     await openTest({ [`GET ${sessions}`]: ({ search }) => page([], search) })
     expect(await screen.findByText(/This incident has no sessions/)).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Run tool' })).not.toBeInTheDocument()
+  })
+
+  it('logs a test with its tool and session, and none of its inputs', async () => {
+    const logs = captureLogs()
+    await openTest({
+      [`POST ${sessions}/First/tool-executions`]: () =>
+        json({ toolName: 'convert_timestamp', executionId: 'one', status: 'SUCCEEDED', durationMs: 3, data: 'converted' }),
+    })
+    await userEvent.selectOptions(await screen.findByLabelText('Investigation session'), 'First')
+    await userEvent.type(screen.getByRole('textbox', { name: /timestamp/ }), 'private-input')
+    await userEvent.click(screen.getByRole('button', { name: 'Run tool' }))
+    expect(await screen.findByText(/converted/)).toBeInTheDocument()
+
+    expect(
+      logs.find('user.action', { action: 'test-tool', projectId: COMMERCE, incidentId: 'current', sessionId: 'First', toolName: 'convert_timestamp' }),
+    ).toHaveLength(1)
+    expect(logs.text()).not.toContain('private-input')
   })
 
   it('submits once, clears the form and discards a late result after switching sessions', async () => {

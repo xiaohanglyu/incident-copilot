@@ -3,8 +3,8 @@ import { asObject, invalidResponse, nullableString, requiredString, type Decoder
 import { MAX_PAGE_SIZE } from '@/api/pagination'
 import { fetchListPage, type ListResource } from '@/api/queries'
 import { fetchAllPages } from '@/features/access/grants'
-import type { UserReference } from '@/features/incidents/incident-api'
 import { projectKeys, projectPath } from '@/features/projects/project-api'
+import type { UserReference } from '@/features/users/user-api'
 
 export const DOCUMENT_TYPES = [
   'ARCHITECTURE',

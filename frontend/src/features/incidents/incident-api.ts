@@ -2,6 +2,7 @@ import type { Requester } from '@/api/api-client'
 import { asObject, invalidResponse, nullableString, requiredString, type Decoder } from '@/api/decoders'
 import type { ListResource } from '@/api/queries'
 import { projectKeys, projectPath } from '@/features/projects/project-api'
+import type { UserReference } from '@/features/users/user-api'
 
 export const SEVERITIES = ['SEV1', 'SEV2', 'SEV3', 'SEV4'] as const
 export const STATUSES = ['OPEN', 'INVESTIGATING', 'RESOLVED', 'CLOSED', 'CANCELLED'] as const
@@ -11,8 +12,6 @@ export type Severity = (typeof SEVERITIES)[number]
 export type IncidentStatus = (typeof STATUSES)[number]
 export type TransitionName = (typeof TRANSITIONS)[number]
 export type EventType = 'CREATED' | 'DETAILS_UPDATED' | 'STATUS_CHANGED'
-
-export type UserReference = { id: string; displayName: string | null }
 
 export type TransitionAction = {
   name: TransitionName

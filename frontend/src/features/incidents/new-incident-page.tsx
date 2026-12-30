@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import { toRequestError } from '@/api/request-error'
-import { EmptyState, ErrorState, LoadingState } from '@/components/states'
+import { EmptyState, ErrorState, LoadingState, ServerError } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import { AccessDenied, RequirePermission } from '@/features/access/access-denied'
 import { useRefreshGrants } from '@/features/access/use-access'
@@ -86,18 +86,5 @@ function NewIncident({ projectId }: { projectId: string }) {
         />
       </div>
     </div>
-  )
-}
-
-export function ServerError({ message, requestId }: { message: string; requestId?: string }) {
-  return (
-    <>
-      <p>{message}</p>
-      {requestId && (
-        <p className="text-xs">
-          Request ID: <span className="font-mono">{requestId}</span>
-        </p>
-      )}
-    </>
   )
 }

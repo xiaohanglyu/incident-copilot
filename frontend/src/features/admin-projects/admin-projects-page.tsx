@@ -14,16 +14,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { AccessDenied, RequirePermission } from '@/features/access/access-denied'
 import { describeError, errorCode } from '@/features/access/error-messages'
 import { useRefreshGrants } from '@/features/access/use-access'
-import { decodeProject, projectKeys, projectList, projectPath, type Project, type ProjectDetails } from '@/features/projects/project-api'
+import { adminProjectKeys, decodeProject, projectKeys, projectList, projectPath, type Project, type ProjectDetails } from '@/features/projects/project-api'
 import { ProjectDetailsFields, validateDetails, type DetailsErrors } from '@/features/projects/project-details-form'
 import { EditProjectButton, ProjectStatusBadge } from '@/features/projects/project-overview-page'
-import { useCurrentUser, useSession, userQueryKey } from '@/features/session/session-context'
+import { useCurrentUser, useSession } from '@/features/session/session-context'
 import { formatTime } from '@/features/users/user-api'
+import { logDebug } from '@/lib/logger'
 import { OwnerPicker, type Owner } from './owner-picker'
-
-const adminProjectKeys = {
-  all: (me: string) => userQueryKey(me, 'admin-projects'),
-}
 
 /** The same projects as the user's own list, cached apart for this page. */
 const adminProjectList = (me: string) => ({ ...projectList(me), key: adminProjectKeys.all(me) })
@@ -163,7 +160,11 @@ function CreateProjectButton() {
     const found: DetailsErrors & { owners?: string } = validateDetails(details)
     if (owners.length === 0) found.owners = 'Choose at least one active owner.'
     setErrors(found)
-    if (!found.name && !found.owners) create.mutate()
+
+    if (found.name || found.owners) return
+
+    logDebug('user.action', { action: 'create-project' })
+    create.mutate()
   }
 
   const code = errorCode(create.error)
@@ -220,6 +221,12 @@ function ProjectStatusButton({ project }: { project: Project }) {
       await Promise.all([refreshLists(), queryClient.invalidateQueries({ queryKey: projectKeys.project(me.id, project.id) })])
     },
   })
+
+  function submit() {
+    logDebug('user.action', { action: 'change-project-status', projectId: project.id, toStatus: next })
+    change.mutate()
+  }
+
   return (
     <Dialog
       open={isOpen}
@@ -253,7 +260,7 @@ function ProjectStatusButton({ project }: { project: Project }) {
           <DialogClose asChild>
             <Button variant="outline">Cancel</Button>
           </DialogClose>
-          <Button variant={next === 'DISABLED' ? 'destructive' : 'default'} disabled={change.isPending} onClick={() => change.mutate()}>
+          <Button variant={next === 'DISABLED' ? 'destructive' : 'default'} disabled={change.isPending} onClick={submit}>
             {verb}
           </Button>
         </DialogFooter>
