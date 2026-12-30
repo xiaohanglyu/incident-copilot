@@ -47,10 +47,24 @@ Let project members find and read authorized documents across their project usin
 | Stakeholder | No document search or browsing |
 
 - Exclude soft-deleted bases and documents from results and counts.
-- Include knowledge bases with AI Retrieval turned off in human search.
+- Include documents and knowledge bases with AI Retrieval turned off in human search.
 - Check access again on detail and version requests.
 
 ## Proposed Design
+
+```mermaid
+flowchart TD
+    A[Documents in authorized project scope] --> B{Can read drafts?}
+    B -->|Yes| C[Working copies]
+    B -->|Yes| D[Current publications]
+    B -->|No| D
+    C --> E[Apply query and all filters to each visible copy]
+    D --> E
+    E --> F[Group matches by document ID]
+    F --> G[Count distinct documents]
+    F --> H[Sort by visible update time and ID]
+    H --> I[Page of document summaries]
+```
 
 Extend `GET /api/v1/projects/{projectId}/documents`. Return a JSON page of visible summaries and an authorized total.
 Use `ApiError` for failures.
@@ -89,7 +103,7 @@ Readers see only the published title, body, tags, timestamps, and version number
 - [ ] A published document with matching draft and published text appears once for a manager.
 - [ ] An on-call engineer searching a draft-only phrase sees no match or count change.
 - [ ] A pending draft edit does not change the ordering of published results for readers.
-- [ ] A base excluded from AI Retrieval remains searchable by authorized readers.
+- [ ] A document or base excluded from AI Retrieval remains searchable by authorized readers.
 - [ ] Equal update times produce stable pages without duplicate results.
 - [ ] Revoking access between a search and opening a result prevents the detail view from loading.
 

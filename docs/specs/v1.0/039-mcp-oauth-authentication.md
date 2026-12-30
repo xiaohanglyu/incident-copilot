@@ -58,6 +58,31 @@ Let each project authorize and maintain its own OAuth connections for MCP invest
 
 ### Authorization flows
 
+```mermaid
+sequenceDiagram
+    actor Owner as Connection manager
+    participant App as Incident Copilot
+    participant Auth as Authorization server
+    participant MCP as MCP server
+    Owner->>App: Authorize project connection
+    App->>App: Check scope allowance and destinations
+    alt Client Credentials
+        App->>Auth: Exchange project credentials
+    else Authorization Code with PKCE
+        App-->>Owner: Redirect with state and S256 challenge
+        Owner->>Auth: Sign in and consent
+        Auth-->>Owner: Redirect with code and state
+        Owner->>App: Follow callback
+        App->>App: Validate state, issuer, revision, and permission
+        App->>Auth: Exchange code with PKCE verifier
+    end
+    Auth-->>App: Token response
+    App->>App: Validate grant and store encrypted tokens
+    App->>MCP: Test connection with access token
+    MCP-->>App: Test outcome
+    App-->>Owner: Show authorization and test results separately
+```
+
 | Grant | Initial authorization | Renewal before a test or tool call |
 | --- | --- | --- |
 | Client Credentials | Exchange project client credentials at the token endpoint. | Request a new access token when expired or nearing expiry. |

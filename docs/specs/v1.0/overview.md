@@ -17,6 +17,17 @@ Keep each change small enough to review with its tests in one pull request.
 | Investigation session | [009](009-investigation-chat.md), [010](010-investigation-session-management.md) | An incident can have zero or more sessions. Session access follows incident permissions and status without a separate state machine. |
 | Remediation action | 028 | Each proposed action starts as `PENDING`. It moves to `REJECTED` or `APPROVED`. An approved action enters `EXECUTING` and ends as `SUCCEEDED` or `FAILED`. |
 
+**Managed resource lifecycle**
+
+MCP templates, connections, tools, knowledge bases, documents, and global and project skills use `enabled` and `deleted_at`.
+A deletion timestamp takes precedence over the enabled flag. Enabling or disabling never creates a content version.
+
+| State | Effect |
+| --- | --- |
+| ENABLED | Available subject to current permissions, publication, connection, and readiness checks. |
+| DISABLED | Editable but excluded from new use. Human document access and existing template or global skill pins remain valid. |
+| DELETED | Soft-deleted and hidden from ordinary use. Preserve history and existing authorized references. |
+
 **Platform and Access Management**
 
 | ID | Feature | Status |
@@ -73,8 +84,11 @@ Keep each change small enough to review with its tests in one pull request.
 | 016 | [Knowledge Base & Document Management](016-knowledge-base-and-document-management.md) — Manage project knowledge bases, Markdown drafts, and immutable publications. | Draft |
 | 016-001 | [Document Upload & Processing](016-001-document-upload-and-processing.md) — Preserve original files and extract text asynchronously for review before publication. | Draft |
 | 016-002 | [Document Search & Discovery](016-002-document-search-and-discovery.md) — Browse and filter authorized project documents using PostgreSQL keyword search. | Draft |
-| 017 | Knowledge Retrieval — Index the latest publications in eligible bases and retrieve authorized excerpts with exact version references. | Draft |
-| 018 | Skill Management — Maintain and apply reusable investigation instructions. | Draft |
+| 017 | [Document Indexing](017-document-indexing.md) — Chunk eligible publications and build versioned pgvector indexes with project embedding controls. | Draft |
+| 017-001 | [Knowledge Retrieval & Agent Integration](017-001-knowledge-retrieval.md) — Search on demand, resolve @ mentions, and cite exact publications in Investigation Chat. | Draft |
+| 017-002 | [Hybrid Search](017-002-hybrid-search.md) — Combine literal and semantic matches with reciprocal rank fusion. | Draft |
+| 018 | [Skill Management](018-skill-management.md) — Compose project instructions from pinned global skill versions and exchange SKILL.md files. | Draft |
+| 018-001 | [Skill Discovery & Agent Integration](018-001-skill-discovery-and-agent-integration.md) — Load skills on demand or by $ selection and record the versions used per Send. | Draft |
 
 **Phase 5 — Fault Lab & Root Cause Investigation**
 
@@ -139,10 +153,12 @@ Phase 7 extends the initial cancellation rule in 008 once action execution and r
 | 041 | Context Compaction — Summarize older turns within each session while preserving facts, decisions, and references. | Draft |
 | 042 | Large Content Processing — Split, filter, and summarize large tool results without losing source references. | Draft |
 | 043 | Ticket Integration — Review and correct incident details retrieved by ticket ID. | Draft |
+| 044 | Reranking — Compare model-based reordering of retrieved passages against the baseline using Fault Lab investigation results. | Draft |
 
 ## Out of Scope
 
 - Multi-agent orchestration and a separate root cause analysis agent.
+- General restoration of deleted resources. Reconsider a recycle bin during final optimization. MCP tools can be explicitly re-added through discovery.
 - Scheduled MCP health and security checks, automatic reconnection, and circuit breakers. Revisit these as needed.
 - Executing remediation actions outside the Fault Lab.
 - Automatically approving remediation actions.
@@ -219,7 +235,11 @@ Phase 7 extends the initial cancellation rule in 008 once action execution and r
 - [ ] A project owner can publish a Markdown document and prepare a revision without exposing draft edits to readers.
 - [ ] An uploaded document can be reviewed, published, and found by a phrase in its extracted text.
 - [ ] An investigator can follow an existing citation to its authorized version after a newer publication.
-- [ ] Turning off AI Retrieval removes a base from new AI results while preserving human search.
+- [ ] Disabling a base or document excludes the affected publications from AI retrieval while preserving human search.
+- [ ] An investigator can select a project skill with $ or let the agent select one from its description.
+- [ ] A saved investigation identifies the exact skill versions used without carrying their bodies into another Send.
+- [ ] An investigator can retrieve a runbook by an exact error identifier or a paraphrased symptom and verify its cited passage.
+- [ ] A project that blocks external embeddings can use keyword retrieval without sending documents or queries to the external embedding provider.
 
 **Incident Memory**
 
@@ -295,7 +315,6 @@ Phase 7 extends the initial cancellation rule in 008 once action execution and r
 
 **AI Investigation**
 
-- [ ] How should the agent determine which skills to use?
 - [ ] What evidence is sufficient to confirm a root cause?
 - [ ] How should competing hypotheses be ranked?
 - [ ] When should new investigation turns trigger memory extraction?

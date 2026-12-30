@@ -1,16 +1,18 @@
 # Glossary
 
 - **Agent Loop** — The sequence of model decisions and tool calls used to answer one investigation question.
-- **AI Retrieval** — A knowledge base setting that controls whether its published documents can inform new AI searches.
+- **AI Retrieval** — A setting on knowledge bases and documents. Both must be enabled for a current publication to inform new AI searches.
 - **Cancelled** — The final status of a false alarm, duplicate, or mistaken report.
   A cancelled incident needs no postmortem.
 - **Document** — A project knowledge item maintained in one knowledge base, with a stable identity across publications.
+- **Document Chunk** — A passage of one published document version with a stable location in the source text.
 - **Document Draft** — The editable working copy visible only to document managers.
 - **Document Version** — An immutable publication of a document's content, metadata, and any original file reference.
 - **Fault Lab** — An isolated environment where teams can replay simulated incidents, test
   remediation actions, and verify service recovery.
 - **Global Role** — A role that applies across projects. Admin is the only global role in
   the MVP.
+- **Global Skill** — A reusable procedure managed by admins and available to projects through explicit version references.
 - **Incident** — A reported service problem that a project team tracks through resolution,
   closure, or cancellation.
 - **Incident Memory** — Findings the investigator has confirmed for reuse across
@@ -24,6 +26,7 @@
 - **Investigator** — The person who reported the incident and is responsible for
   investigating it.
 - **Knowledge Base** — A named collection of documents within one project.
+- **Knowledge Retrieval** — Finding authorized passages from current project publications for an investigation.
 - **MCP Connection** — A project's named configuration for accessing an MCP server with its own credentials and tool settings.
 - **MCP Template** — A global definition of the connection settings a project can supply for an MCP server.
 - **Model Availability** — A model is available when both the model and its provider are
@@ -42,6 +45,7 @@
   operational knowledge. A project can have multiple owners.
 - **Project Role** — A role assigned within one project. Project Owner, On-call Engineer,
   and Stakeholder are project roles.
+- **Project Skill** — An investigation skill scoped to one project. It combines ordered global skill versions, local instructions, or both.
 - **Service** — A software component that may be affected by an incident.
 - **Service Profile** — A project owner's description of a service, its dependencies, and
   the dashboards and signals used to assess incident impact.

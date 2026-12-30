@@ -55,6 +55,31 @@ Preserve headings, paragraphs, and table structure where extraction supports the
 
 ## Proposed Design
 
+```mermaid
+sequenceDiagram
+    actor Owner as Manager
+    participant API as Backend
+    participant Store as Object storage
+    participant DB as PostgreSQL
+    participant Worker
+    Owner->>API: Request an upload target
+    API-->>Owner: Scoped upload URL
+    Owner->>Store: Transfer original file
+    Owner->>API: Complete this upload
+    API->>Store: Verify and seal the object
+    API->>DB: Save draft file and queue job
+    API-->>Owner: Return job ID
+    Worker->>DB: Claim job
+    Worker->>Store: Read original
+    Worker->>Worker: Extract text
+    Worker->>DB: Check lease and current draft file
+    alt Current claim and file
+        Worker->>DB: Save extracted text or failure reason
+    else Replaced file, deleted document, or expired claim
+        Worker->>Worker: Discard late result
+    end
+```
+
 Store the immutable object key, original filename, media type, size, digest, and extracted PostgreSQL TEXT on the draft and corresponding publication.
 Verify the digest against stored bytes. Seal each accepted object against further writes from the upload URL. A replacement uses a fresh key. Rollback references the original version's file and text.
 

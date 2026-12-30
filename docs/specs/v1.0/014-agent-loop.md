@@ -56,6 +56,18 @@ Start with the investigation context assembled for this Send. One round includes
 one model invocation and any tool calls it requests. Keep a single pending assistant
 reply throughout the turn.
 
+```mermaid
+flowchart TD
+    A[One pending reply] --> B[Ask the model]
+    B -->|Final answer| C[Save the reply]
+    B -->|Tool requests| D[Run calls in order until a limit or batch end]
+    D --> E[Pair requests with results and mark skipped calls]
+    E --> F{Call, failure, or round limit reached?}
+    F -->|No| B
+    F -->|Yes| G[Summarize once with tools disabled]
+    G --> C
+```
+
 | Model decision | Backend action |
 | --- | --- |
 | Request one or more tools | Execute calls in request order while limits allow. |

@@ -51,6 +51,13 @@ Let project owners configure, test, and upgrade independent MCP connections usin
 
 ### Data model
 
+```mermaid
+erDiagram
+    mcp_template ||--|{ mcp_template_version : records
+    mcp_template_version ||--o{ mcp_connection : configures
+    project ||--o{ mcp_connection : owns
+```
+
 | Entity | Stored information |
 | --- | --- |
 | mcp_template | ID, name, enabled flag, creation and update times, deletion time |
@@ -88,7 +95,7 @@ Existing connections remain pinned and usable through all template changes.
 | Disable | Stop new tool calls and retain settings. |
 | Save a name or description change | Preserve test validity and enabled state. |
 | Save changed URL, credentials, authentication, or headers | Invalidate the previous test. Keep the connection disabled until the new settings pass testing and the user enables it. |
-| Soft-delete | Disable the connection, record deletion, clear credentials and secret headers, and remove it from active lists. Preserve historical execution records. |
+| Soft-delete | Disable the connection, record deletion, soft-delete its tools, clear credentials and secret headers, and remove it from active lists. Preserve historical execution records. |
 
 ### Test Connection retries
 
@@ -101,6 +108,26 @@ Existing connections remain pinned and usable through all template changes.
 - A failed retest of unchanged settings leaves an active connection enabled and eligible for tool calls.
 
 ### Manual upgrade
+
+```mermaid
+sequenceDiagram
+    actor Owner as Connection manager
+    participant App as Incident Copilot
+    participant Server as MCP server
+    Owner->>App: Review latest version and supply missing settings
+    App->>Server: Test proposed settings
+    Server-->>App: Initialization and tool list result
+    App->>App: Recheck revision and target eligibility
+    alt Test passed and target still eligible
+        App->>App: Commit settings and version together
+        App-->>Owner: Show upgraded connection
+        opt Connection enabled
+            App->>Server: Rediscover tools
+        end
+    else Test failed or settings became stale
+        App-->>Owner: Show failure and keep original connection
+    end
+```
 
 - Offer the latest version of the same enabled, undeleted template.
 - Prefill the current URL and compatible project settings.
