@@ -52,6 +52,7 @@ Add a regression test for each fix. Preserve behavior outside those scenarios.
 | 011 | [List Query Keys](011-list-query-keys.md) — Share list key construction while preserving scoped cache invalidation. | Low | Done |
 | 013 | [Investigation Session Refresh](013-investigation-session-refresh.md) — Decouple session edits from background reads and recover from failed or stale reads. | High | Done |
 | 010 | [Frontend Logging](010-frontend-logging.md) — Trace user actions and request outcomes without exposing private data. | Medium | Done |
+| 014 | [Test Model Listener Cleanup](014-test-model-listener-cleanup.md) — Remove leftover listeners from the test model provider. | Low | Done |
 
 ## Out of Scope
 
@@ -59,13 +60,13 @@ Add a regression test for each fix. Preserve behavior outside those scenarios.
 
 ## Release Criteria
 
-- [ ] Every listed item is Done.
-- [ ] The full backend verification suite passes.
-- [ ] Frontend type checking passes.
-- [ ] The frontend production build succeeds.
-- [ ] Frontend unit tests pass.
-- [ ] Controlled Playwright tests pass.
-- [ ] The affected end-to-end workflows pass against the real backend.
+- [x] Every listed item is Done.
+- [x] The full backend verification suite passes.
+- [x] Frontend type checking passes.
+- [x] The frontend production build succeeds.
+- [x] Frontend unit tests pass.
+- [x] Controlled Playwright tests pass.
+- [x] The affected end-to-end workflows pass against the real backend.
 
 ## Open Questions
 

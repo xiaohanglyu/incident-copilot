@@ -94,11 +94,13 @@ function readBody(request) {
 
 function pause(milliseconds, response) {
   return new Promise((resolvePause) => {
-    const timer = setTimeout(resolvePause, milliseconds)
-    response.once('close', () => {
+    const finish = () => {
       clearTimeout(timer)
+      response.off('close', finish)
       resolvePause()
-    })
+    }
+    const timer = setTimeout(finish, milliseconds)
+    response.once('close', finish)
   })
 }
 

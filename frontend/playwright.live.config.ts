@@ -13,6 +13,8 @@ const isCi = !!process.env.CI
 
 export default defineConfig({
   testDir: './e2e-live',
+  // Vitest runs the *.test.mjs files in this folder.
+  testMatch: '**/*.spec.ts',
   // The tests share accounts in one database, so they run one at a time.
   workers: 1,
   forbidOnly: isCi,
