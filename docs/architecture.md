@@ -32,6 +32,7 @@ groups code by domain, then by responsibility within each domain.
 | `chat` | Single-prompt Project Chat with a complete or streamed reply and no saved conversation, and the event stream format both chats use |
 | `model` | Configured providers and models, connection checks, and model calls for both chat features |
 | `tool` | Built-in tool contracts, global and project catalogs, and audited read-only execution within investigation sessions |
+| `mcp` | Global MCP templates and their version history |
 | `common` | Shared errors, request identifiers, logging, and pagination |
 
 ## Frontend structure
@@ -48,6 +49,7 @@ Paths are relative to [frontend/src/](../frontend/src/).
 | `features/incidents/`, `features/investigation/` | Incident lists, reports, details, and investigation conversations |
 | `features/model-registry/`, `features/project-chat/` | Provider and model inspection, connection checks, and Project Chat |
 | `features/tools/` | Global and project tool catalogs and manual tests in a selected investigation session |
+| `features/mcp-templates/` | MCP template administration and version history |
 | `api/` | Session-aware requests, CSRF headers, response decoding, and error handling |
 | `components/`, `lib/` | Reusable controls, form fields, query states, and UI utilities |
 | `fixtures/`, `test/` | Development-only UI examples and shared test support |

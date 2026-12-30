@@ -1,0 +1,24 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/mcp-templates/{{templateId}}/versions'
+order: 23000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('The history returns 200 with both versions, newest first', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.json().content.map((version) => version.versionNumber)).to.eql([2, 1]);
+      });
+
+      pm.test('The original version is unchanged', () => {
+        const original = pm.response.json().content[1];
+        pm.expect(original.description).to.equal('Original settings');
+        pm.expect(original.headers).to.have.length(2);
+      });

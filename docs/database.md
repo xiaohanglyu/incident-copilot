@@ -48,6 +48,8 @@ erDiagram
     investigation_session ||--o{ investigation_message : contains
     app_user ||--o{ tool_execution : attempts
     investigation_session o|--o{ tool_execution : scopes
+    mcp_template ||--|{ mcp_template_version : records
+    app_user o|--o{ mcp_template_version : saves
 ```
 
 | Table | Primary key | Purpose |
@@ -63,6 +65,8 @@ erDiagram
 | `investigation_session` | `id` | Stores an incident conversation’s title, selected model, creator, and version. |
 | `investigation_message` | `id` | Stores a user message or assistant reply in session order. |
 | `tool_execution` | `id` | Records one tool attempt and its outcome by request ID without inputs or results. |
+| `mcp_template` | `id` | Stores a global MCP template’s name, enabled flag, and deletion time. |
+| `mcp_template_version` | `id` | Records one saved version of an MCP template’s connection settings. |
 
 - **Identity.** `(issuer, subject)` is unique. Multiple accounts can share an email address.
 - **Roles.** Both assignment tables reference `role(code, scope)` through `(role_code, role_scope)`.
@@ -86,6 +90,12 @@ erDiagram
 - **Tool executions.** Rejected attempts omit unverified identifiers. Composite keys
   keep the project, incident, and session consistent. Only a running attempt can
   receive a final outcome.
+- **MCP templates.** Names are unique regardless of case among templates that are not
+  deleted. Soft deletion keeps every version.
+- **MCP template versions.** `(template_id, version_number)` is unique. A trigger rejects
+  updates and deletes. `headers` is an ordered JSON array of names, default values, and
+  secret flags, and a check rejects a default for a secret header. `created_by` is null
+  only for the seeded GitHub version.
 
 ## Schema Changes
 

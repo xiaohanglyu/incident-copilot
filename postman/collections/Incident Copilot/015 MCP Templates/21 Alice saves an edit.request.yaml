@@ -1,0 +1,30 @@
+$kind: http-request
+method: PUT
+url: '{{baseUrl}}/api/v1/mcp-templates/{{templateId}}'
+order: 21000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+  - key: '{{adminCsrfHeader}}'
+    value: '{{adminCsrfToken}}'
+body:
+  type: json
+  content: |-
+    {
+      "versionNumber": 1,
+      "name": "{{templateName}}",
+      "authenticationType": "NONE",
+      "description": "Edited settings"
+    }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Saving an edit returns 200 with version 2, still disabled', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.json().latestVersion.versionNumber).to.equal(2);
+        pm.expect(pm.response.json().enabled).to.equal(false);
+      });

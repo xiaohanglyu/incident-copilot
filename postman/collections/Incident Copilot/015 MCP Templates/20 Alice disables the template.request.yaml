@@ -1,0 +1,25 @@
+$kind: http-request
+method: PATCH
+url: '{{baseUrl}}/api/v1/mcp-templates/{{templateId}}/enabled'
+order: 20000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+  - key: '{{adminCsrfHeader}}'
+    value: '{{adminCsrfToken}}'
+body:
+  type: json
+  content: |-
+    { "enabled": false }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Disabling returns 200 without a new version', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.json().enabled).to.equal(false);
+        pm.expect(pm.response.json().latestVersion.versionNumber).to.equal(1);
+      });

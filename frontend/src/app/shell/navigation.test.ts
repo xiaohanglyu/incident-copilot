@@ -48,6 +48,16 @@ describe('navigationSections', () => {
     expect(labels(ready(adminGrants), null)).toEqual(['Main: Home', 'Administration: Users, Projects, Model Registry'])
   })
 
+  it('shows MCP Templates to those who manage tool integrations', () => {
+    const integrationAdmin: Grants = {
+      roles: adminGrants.roles,
+      permissions: [...adminGrants.permissions, { permission: 'MANAGE_TOOL_INTEGRATIONS', scope: 'ALL', projectId: null }],
+    }
+
+    expect(labels(ready(integrationAdmin), null)).toContainEqual('Administration: Users, Projects, Model Registry, MCP Templates')
+    expect(labels(ready(adminGrants), null)).not.toContainEqual(expect.stringContaining('MCP Templates'))
+  })
+
   it('shows project Tools to those who may view the project’s tools, and global Tools to tool admins', () => {
     const grant = (permission: string, scope: string, projectId: string | null) => ({ permission, scope, projectId })
     const toolViewer: Grants = {

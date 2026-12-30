@@ -6,6 +6,8 @@ import { HomePage } from '@/features/home/home-page'
 import { IncidentPage } from '@/features/incidents/incident-page'
 import { IncidentsPage } from '@/features/incidents/incidents-page'
 import { NewIncidentPage } from '@/features/incidents/new-incident-page'
+import { McpTemplatePage } from '@/features/mcp-templates/mcp-template-page'
+import { McpTemplatesPage } from '@/features/mcp-templates/mcp-templates-page'
 import { ModelDetailPage } from '@/features/model-registry/model-detail-page'
 import { ModelsPage } from '@/features/model-registry/models-page'
 import { ProviderDetailPage } from '@/features/model-registry/provider-detail-page'
@@ -61,6 +63,8 @@ export const routes: RouteObject[] = [
       { path: 'admin/model-providers', element: <ProvidersPage />, handle: handle('Model providers') },
       { path: 'admin/model-providers/:providerId', element: <ProviderDetailPage />, handle: handle('Provider details') },
       { path: 'admin/tools', element: <ToolsPage />, handle: handle('Tools') },
+      { path: 'admin/mcp-templates', element: <McpTemplatesPage />, handle: handle('MCP Templates') },
+      { path: 'admin/mcp-templates/:templateId', element: <McpTemplatePage />, handle: handle('MCP template details') },
       // Public, so a browser the backend or the identity provider sends here never starts sign-in by itself.
       { path: 'sign-in-error', element: <SignInErrorPage />, handle: handle('Sign-in failed', true) },
       { path: 'signed-out', element: <SignedOutPage />, handle: handle('Signed out', true) },
