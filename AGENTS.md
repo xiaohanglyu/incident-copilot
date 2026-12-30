@@ -13,7 +13,8 @@
 
 ## Coding Conventions
 
-- Use blank lines to separate logical steps within methods. Keep closely related statements together.
+- Use blank lines to separate logical steps within methods and functions. Keep closely related statements together.
+- Always insert a blank line before an `if` statement, even when it checks a value assigned on the previous line. This rule does not apply to `else if` or the first statement in a block.
 - Use consistent domain terminology across frontend and backend.
 - Prefer the terms defined in [the glossary](docs/glossary.md).
 
