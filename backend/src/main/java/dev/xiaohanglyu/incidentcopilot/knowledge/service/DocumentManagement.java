@@ -25,7 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logAfterCommit;
-import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logAfterCompletion;
+import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logStartAndCompletion;
 
 /**
  * Documents and their drafts. A document's settings and its draft have separate revisions,
@@ -58,25 +58,23 @@ public class DocumentManagement {
     /** Creates a document written in the editor, with its first draft. */
     @Transactional
     public DocumentView create(UUID actorId, UUID projectId, NewDocument document) {
-        log.debug("Document creation started: actorId={} projectId={} knowledgeBaseId={}",
+        logStartAndCompletion(log, "Document creation", "actorId={} projectId={} knowledgeBaseId={}",
                 actorId, projectId, document.knowledgeBaseId());
-        logAfterCompletion(outcome -> log.debug(
-                "Document creation finished: actorId={} projectId={} knowledgeBaseId={} outcome={}",
-                actorId, projectId, document.knowledgeBaseId(), outcome));
 
-        lockForChange(actorId, projectId);
+        lockAndAuthorize(actorId, projectId);
         requireKnowledgeBase(projectId, document.knowledgeBaseId());
-        requireTitleAvailable(document.knowledgeBaseId(), document.content().title(), null);
+        requireTitleAvailable(document.knowledgeBaseId(), document.content().title());
 
         UUID documentId = documentRepository.insert(projectId, document.knowledgeBaseId(), DocumentSource.MANUAL,
                 actorId);
         draftRepository.insert(projectId, documentId, document.content(), actorId);
 
+        DocumentView created = get(projectId, documentId);
         logAfterCommit(() -> log.info(
                 "Document created: actorId={} projectId={} knowledgeBaseId={} documentId={} revision={}",
-                actorId, projectId, document.knowledgeBaseId(), documentId, 1));
+                actorId, projectId, created.knowledgeBaseId(), documentId, created.revision()));
 
-        return get(projectId, documentId);
+        return created;
     }
 
     /** The project's documents, or one base's when a base is named. */
@@ -96,12 +94,10 @@ public class DocumentManagement {
     /** Moves the document to another base of the project, switches AI Retrieval, or both. */
     @Transactional
     public DocumentView update(UUID actorId, UUID projectId, UUID documentId, SettingsChange change) {
-        log.debug("Document update started: actorId={} projectId={} documentId={}", actorId, projectId, documentId);
-        logAfterCompletion(outcome -> log.debug(
-                "Document update finished: actorId={} projectId={} documentId={} outcome={}",
-                actorId, projectId, documentId, outcome));
+        logStartAndCompletion(log, "Document update", "actorId={} projectId={} documentId={}",
+                actorId, projectId, documentId);
 
-        lockForChange(actorId, projectId);
+        lockAndAuthorize(actorId, projectId);
         DocumentView document = get(projectId, documentId);
         if (document.revision() != change.expectedRevision()) {
             throw KnowledgeErrors.staleDocumentRevision();
@@ -130,12 +126,10 @@ public class DocumentManagement {
 
     @Transactional
     public void delete(UUID actorId, UUID projectId, UUID documentId) {
-        log.debug("Document deletion started: actorId={} projectId={} documentId={}", actorId, projectId, documentId);
-        logAfterCompletion(outcome -> log.debug(
-                "Document deletion finished: actorId={} projectId={} documentId={} outcome={}",
-                actorId, projectId, documentId, outcome));
+        logStartAndCompletion(log, "Document deletion", "actorId={} projectId={} documentId={}",
+                actorId, projectId, documentId);
 
-        lockForChange(actorId, projectId);
+        lockAndAuthorize(actorId, projectId);
         if (!documentRepository.markDeleted(projectId, documentId, actorId)) {
             throw KnowledgeErrors.documentNotFound();
         }
@@ -152,13 +146,10 @@ public class DocumentManagement {
     /** Replaces the working copy, unless someone saved it after the actor read it. */
     @Transactional
     public DocumentDraftView saveDraft(UUID actorId, UUID projectId, UUID documentId, DraftChange change) {
-        log.debug("Document draft save started: actorId={} projectId={} documentId={}",
+        logStartAndCompletion(log, "Document draft save", "actorId={} projectId={} documentId={}",
                 actorId, projectId, documentId);
-        logAfterCompletion(outcome -> log.debug(
-                "Document draft save finished: actorId={} projectId={} documentId={} outcome={}",
-                actorId, projectId, documentId, outcome));
 
-        lockForChange(actorId, projectId);
+        lockAndAuthorize(actorId, projectId);
         DocumentView document = get(projectId, documentId);
         if (getDraft(projectId, documentId).revision() != change.expectedRevision()) {
             throw KnowledgeErrors.staleDraftRevision();
@@ -169,14 +160,15 @@ public class DocumentManagement {
             throw KnowledgeErrors.staleDraftRevision();
         }
 
+        DocumentDraftView saved = getDraft(projectId, documentId);
         logAfterCommit(() -> log.info(
                 "Document draft saved: actorId={} projectId={} knowledgeBaseId={} documentId={} revision={}",
-                actorId, projectId, document.knowledgeBaseId(), documentId, change.expectedRevision() + 1));
+                actorId, projectId, document.knowledgeBaseId(), documentId, saved.revision()));
 
-        return getDraft(projectId, documentId);
+        return saved;
     }
 
-    private void lockForChange(UUID actorId, UUID projectId) {
+    private void lockAndAuthorize(UUID actorId, UUID projectId) {
         if (!knowledgeBaseRepository.lockProject(projectId)) {
             throw AccessErrors.projectNotFound();
         }
@@ -189,6 +181,13 @@ public class DocumentManagement {
         }
     }
 
+    private void requireTitleAvailable(UUID knowledgeBaseId, String title) {
+        if (draftRepository.isTitleTaken(knowledgeBaseId, title)) {
+            throw KnowledgeErrors.documentTitleExists();
+        }
+    }
+
+    /** The document being saved or moved may keep its own title. */
     private void requireTitleAvailable(UUID knowledgeBaseId, String title, UUID documentId) {
         if (draftRepository.isTitleTakenByAnother(knowledgeBaseId, title, documentId)) {
             throw KnowledgeErrors.documentTitleExists();

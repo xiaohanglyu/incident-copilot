@@ -61,6 +61,16 @@ class KnowledgeBaseManagementTest {
     }
 
     @Test
+    void returnsTheCreatedBase() {
+        NewKnowledgeBase guides = new NewKnowledgeBase("Guides", null, true);
+        KnowledgeBaseView inserted = new KnowledgeBaseView(UUID.randomUUID(), PROJECT, "Guides", null, true, 0, 1,
+                null, null, null, null);
+        when(knowledgeBaseRepository.insert(PROJECT, guides, ACTOR)).thenReturn(inserted);
+
+        assertThat(knowledgeBaseManagement.create(ACTOR, PROJECT, guides)).isEqualTo(inserted);
+    }
+
+    @Test
     void changesOnlyTheSuppliedSettings() {
         knowledgeBaseManagement.update(ACTOR, PROJECT, BASE, new SettingsChange(2, null, false, null, false));
 
@@ -85,7 +95,7 @@ class KnowledgeBaseManagementTest {
     @Test
     void refusesANameAnotherBaseUses() {
         when(knowledgeBaseRepository.isNameTakenByAnother(PROJECT, "Guides", BASE)).thenReturn(true);
-        when(knowledgeBaseRepository.isNameTakenByAnother(PROJECT, "Guides", null)).thenReturn(true);
+        when(knowledgeBaseRepository.isNameTaken(PROJECT, "Guides")).thenReturn(true);
 
         assertRefused("KNOWLEDGE_BASE_NAME_ALREADY_EXISTS", () -> knowledgeBaseManagement.update(ACTOR, PROJECT, BASE,
                 new SettingsChange(2, "Guides", false, null, null)));
@@ -93,7 +103,7 @@ class KnowledgeBaseManagementTest {
                 () -> knowledgeBaseManagement.create(ACTOR, PROJECT, new NewKnowledgeBase("Guides", null, true)));
 
         assertNothingUpdated();
-        verify(knowledgeBaseRepository, never()).insert(any(), any(), any(), anyBoolean(), any());
+        verify(knowledgeBaseRepository, never()).insert(any(), any(), any());
     }
 
     @Test

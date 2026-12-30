@@ -73,7 +73,7 @@ function NewDocumentForm({ projectId, knowledgeBases }: { projectId: string; kno
         serverError={failure && <ServerError message={failure.message} requestId={failure.requestId} />}
         onSubmit={() => {
           logDebug('user.action', { action: 'create-document', projectId, knowledgeBaseId })
-          create.mutate(undefined)
+          create.mutate()
         }}
         actions={
           <div className="flex flex-wrap gap-2">

@@ -20,7 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logAfterCommit;
-import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logAfterCompletion;
+import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logStartAndCompletion;
 
 /**
  * A project's knowledge bases. Writes hold the project's lock and recheck the actor inside
@@ -46,22 +46,18 @@ public class KnowledgeBaseManagement {
 
     @Transactional
     public KnowledgeBaseView create(UUID actorId, UUID projectId, NewKnowledgeBase knowledgeBase) {
-        log.debug("Knowledge base creation started: actorId={} projectId={}", actorId, projectId);
-        logAfterCompletion(outcome -> log.debug(
-                "Knowledge base creation finished: actorId={} projectId={} outcome={}",
-                actorId, projectId, outcome));
+        logStartAndCompletion(log, "Knowledge base creation", "actorId={} projectId={}", actorId, projectId);
 
-        lockForChange(actorId, projectId);
-        requireNameAvailable(projectId, knowledgeBase.name(), null);
+        lockAndAuthorize(actorId, projectId);
+        requireNameAvailable(projectId, knowledgeBase.name());
 
-        UUID knowledgeBaseId = knowledgeBaseRepository.insert(projectId, knowledgeBase.name(),
-                knowledgeBase.description(), knowledgeBase.enabled(), actorId);
+        KnowledgeBaseView created = knowledgeBaseRepository.insert(projectId, knowledgeBase, actorId);
 
         logAfterCommit(() -> log.info(
                 "Knowledge base created: actorId={} projectId={} knowledgeBaseId={} revision={}",
-                actorId, projectId, knowledgeBaseId, 1));
+                actorId, projectId, created.id(), created.revision()));
 
-        return get(projectId, knowledgeBaseId);
+        return created;
     }
 
     public PageResponse<KnowledgeBaseView> list(UUID projectId, PageQuery page) {
@@ -78,13 +74,10 @@ public class KnowledgeBaseManagement {
     /** Renames the base, changes its description, or switches AI Retrieval. Its documents stay as they are. */
     @Transactional
     public KnowledgeBaseView update(UUID actorId, UUID projectId, UUID knowledgeBaseId, SettingsChange change) {
-        log.debug("Knowledge base update started: actorId={} projectId={} knowledgeBaseId={}",
+        logStartAndCompletion(log, "Knowledge base update", "actorId={} projectId={} knowledgeBaseId={}",
                 actorId, projectId, knowledgeBaseId);
-        logAfterCompletion(outcome -> log.debug(
-                "Knowledge base update finished: actorId={} projectId={} knowledgeBaseId={} outcome={}",
-                actorId, projectId, knowledgeBaseId, outcome));
 
-        lockForChange(actorId, projectId);
+        lockAndAuthorize(actorId, projectId);
         KnowledgeBaseView knowledgeBase = get(projectId, knowledgeBaseId);
         if (knowledgeBase.revision() != change.expectedRevision()) {
             throw KnowledgeErrors.staleKnowledgeBaseRevision();
@@ -100,23 +93,21 @@ public class KnowledgeBaseManagement {
             throw KnowledgeErrors.staleKnowledgeBaseRevision();
         }
 
+        KnowledgeBaseView updated = get(projectId, knowledgeBaseId);
         logAfterCommit(() -> log.info(
                 "Knowledge base updated: actorId={} projectId={} knowledgeBaseId={} revision={}",
-                actorId, projectId, knowledgeBaseId, change.expectedRevision() + 1));
+                actorId, projectId, knowledgeBaseId, updated.revision()));
 
-        return get(projectId, knowledgeBaseId);
+        return updated;
     }
 
     /** Deletes the base and every document in it, or nothing. */
     @Transactional
     public void delete(UUID actorId, UUID projectId, UUID knowledgeBaseId) {
-        log.debug("Knowledge base deletion started: actorId={} projectId={} knowledgeBaseId={}",
+        logStartAndCompletion(log, "Knowledge base deletion", "actorId={} projectId={} knowledgeBaseId={}",
                 actorId, projectId, knowledgeBaseId);
-        logAfterCompletion(outcome -> log.debug(
-                "Knowledge base deletion finished: actorId={} projectId={} knowledgeBaseId={} outcome={}",
-                actorId, projectId, knowledgeBaseId, outcome));
 
-        lockForChange(actorId, projectId);
+        lockAndAuthorize(actorId, projectId);
         if (!knowledgeBaseRepository.markDeleted(projectId, knowledgeBaseId, actorId)) {
             throw KnowledgeErrors.knowledgeBaseNotFound();
         }
@@ -127,13 +118,20 @@ public class KnowledgeBaseManagement {
                 actorId, projectId, knowledgeBaseId));
     }
 
-    private void lockForChange(UUID actorId, UUID projectId) {
+    private void lockAndAuthorize(UUID actorId, UUID projectId) {
         if (!knowledgeBaseRepository.lockProject(projectId)) {
             throw AccessErrors.projectNotFound();
         }
         accessGuard.require(actorId, Permission.MANAGE_DOCUMENTS, projectId);
     }
 
+    private void requireNameAvailable(UUID projectId, String name) {
+        if (knowledgeBaseRepository.isNameTaken(projectId, name)) {
+            throw KnowledgeErrors.knowledgeBaseNameExists();
+        }
+    }
+
+    /** The base being renamed may keep its own name. */
     private void requireNameAvailable(UUID projectId, String name, UUID knowledgeBaseId) {
         if (knowledgeBaseRepository.isNameTakenByAnother(projectId, name, knowledgeBaseId)) {
             throw KnowledgeErrors.knowledgeBaseNameExists();

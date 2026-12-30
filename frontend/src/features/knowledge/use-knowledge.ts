@@ -26,7 +26,7 @@ export function useRefreshKnowledgeLists(projectId: string) {
 }
 
 /** A knowledge write, sent once. The lists refresh after it; a 403 reads the user's grants again. */
-export function useKnowledgeChange<TVariables, TResult>(
+export function useKnowledgeChange<TResult, TVariables = void>(
   projectId: string,
   change: (variables: TVariables) => Promise<TResult>,
   onDone: (result: TResult, variables: TVariables) => void,

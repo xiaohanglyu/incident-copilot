@@ -79,6 +79,16 @@ class DocumentManagementTest {
     }
 
     @Test
+    void createsADocumentWithItsDraft() {
+        when(documentRepository.insert(PROJECT, BASE, DocumentSource.MANUAL, ACTOR)).thenReturn(DOCUMENT);
+
+        DocumentView created = documentManagement.create(ACTOR, PROJECT, new NewDocument(BASE, CONTENT));
+
+        assertThat(created.id()).isEqualTo(DOCUMENT);
+        verify(draftRepository).insert(PROJECT, DOCUMENT, CONTENT, ACTOR);
+    }
+
+    @Test
     void savesTheDraftWithoutChangingTheDocumentsSettings() {
         documentManagement.saveDraft(ACTOR, PROJECT, DOCUMENT, new DraftChange(5, CONTENT));
 
@@ -97,7 +107,7 @@ class DocumentManagementTest {
     @Test
     void refusesATitleAnotherDocumentInTheBaseUses() {
         when(draftRepository.isTitleTakenByAnother(BASE, "Failover", DOCUMENT)).thenReturn(true);
-        when(draftRepository.isTitleTakenByAnother(BASE, "Failover", null)).thenReturn(true);
+        when(draftRepository.isTitleTaken(BASE, "Failover")).thenReturn(true);
 
         assertRefused("DOCUMENT_TITLE_ALREADY_EXISTS",
                 () -> documentManagement.saveDraft(ACTOR, PROJECT, DOCUMENT, new DraftChange(5, CONTENT)));

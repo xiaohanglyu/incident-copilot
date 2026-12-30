@@ -106,10 +106,17 @@ function Knowledge({ projectId }: { projectId: string }) {
         </div>
       )}
 
-      {(dialog?.kind === 'create' || dialog?.kind === 'edit') && (
+      {dialog?.kind === 'create' && (
         <KnowledgeBaseSettingsDialog
           projectId={projectId}
-          knowledgeBase={dialog.kind === 'edit' ? dialog.knowledgeBase : null}
+          onSaved={(saved) => setSearchParams({ knowledgeBaseId: saved.id })}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'edit' && (
+        <KnowledgeBaseSettingsDialog
+          projectId={projectId}
+          knowledgeBase={dialog.knowledgeBase}
           onSaved={(saved) => setSearchParams({ knowledgeBaseId: saved.id })}
           onClose={() => setDialog(null)}
         />

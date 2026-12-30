@@ -28,7 +28,7 @@ import { useKnowledgeChange } from './use-knowledge'
 export const MAX_NAME_LENGTH = 100
 export const MAX_DESCRIPTION_LENGTH = 2_000
 
-const settingsOf = (knowledgeBase: KnowledgeBase | null): KnowledgeBaseSettings => ({
+const settingsOf = (knowledgeBase?: KnowledgeBase): KnowledgeBaseSettings => ({
   name: knowledgeBase?.name ?? '',
   description: knowledgeBase?.description ?? '',
   enabled: knowledgeBase?.enabled ?? true,
@@ -42,7 +42,8 @@ export function KnowledgeBaseSettingsDialog({
   onClose,
 }: {
   projectId: string
-  knowledgeBase: KnowledgeBase | null
+  /** The base to edit. Leave it out to create one. */
+  knowledgeBase?: KnowledgeBase
   onSaved: (knowledgeBase: KnowledgeBase) => void
   onClose: () => void
 }) {
@@ -205,7 +206,7 @@ export function DeleteKnowledgeBaseDialog({
             disabled={latest.status !== 'success' || latest.isFetching || remove.isPending}
             onClick={() => {
               logDebug('user.action', { action: 'delete-knowledge-base', projectId, knowledgeBaseId: knowledgeBase.id })
-              remove.mutate(undefined)
+              remove.mutate()
             }}
           >
             Delete

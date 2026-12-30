@@ -42,13 +42,26 @@ public class DocumentDraftRepository {
                 .optional();
     }
 
-    /** Whether another document in the base uses the title, ignoring case. Pass null for a new document. */
+    /** Whether any document in the base uses the title, ignoring case. */
+    public boolean isTitleTaken(UUID knowledgeBaseId, String title) {
+        return jdbcClient.sql("""
+                SELECT EXISTS (SELECT 1 FROM document_draft draft JOIN document d ON d.id = draft.document_id
+                               WHERE d.knowledge_base_id = :knowledgeBaseId AND d.deleted_at IS NULL
+                                 AND lower(draft.title) = lower(:title))
+                """)
+                .param("knowledgeBaseId", knowledgeBaseId)
+                .param("title", title)
+                .query(Boolean.class)
+                .single();
+    }
+
+    /** Whether a document other than this one uses the title in the base, ignoring case. */
     public boolean isTitleTakenByAnother(UUID knowledgeBaseId, String title, UUID documentId) {
         return jdbcClient.sql("""
                 SELECT EXISTS (SELECT 1 FROM document_draft draft JOIN document d ON d.id = draft.document_id
                                WHERE d.knowledge_base_id = :knowledgeBaseId AND d.deleted_at IS NULL
                                  AND lower(draft.title) = lower(:title)
-                                 AND d.id IS DISTINCT FROM CAST(:documentId AS uuid))
+                                 AND d.id <> :documentId)
                 """)
                 .param("knowledgeBaseId", knowledgeBaseId)
                 .param("title", title)

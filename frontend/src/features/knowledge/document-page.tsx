@@ -262,7 +262,7 @@ function DeleteDocumentDialog({
             disabled={remove.isPending}
             onClick={() => {
               logDebug('user.action', { action: 'delete-document', projectId, documentId: document.id })
-              remove.mutate(undefined)
+              remove.mutate()
             }}
           >
             Delete

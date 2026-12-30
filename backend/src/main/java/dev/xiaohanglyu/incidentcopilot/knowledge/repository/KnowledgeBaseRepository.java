@@ -10,6 +10,7 @@ import java.util.UUID;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import dev.xiaohanglyu.incidentcopilot.incident.dto.UserReference;
+import dev.xiaohanglyu.incidentcopilot.knowledge.dto.KnowledgeBaseInput.NewKnowledgeBase;
 import dev.xiaohanglyu.incidentcopilot.knowledge.dto.KnowledgeBaseView;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -80,12 +81,24 @@ public class KnowledgeBaseRepository {
         return PageResponse.of(knowledgeBases, page, total);
     }
 
-    /** Whether another base in the project uses the name, ignoring case. Pass null for a new base. */
+    /** Whether any base in the project uses the name, ignoring case. */
+    public boolean isNameTaken(UUID projectId, String name) {
+        return jdbcClient.sql("""
+                SELECT EXISTS (SELECT 1 FROM knowledge_base
+                               WHERE project_id = :projectId AND lower(name) = lower(:name) AND deleted_at IS NULL)
+                """)
+                .param("projectId", projectId)
+                .param("name", name)
+                .query(Boolean.class)
+                .single();
+    }
+
+    /** Whether a base other than this one uses the name, ignoring case. */
     public boolean isNameTakenByAnother(UUID projectId, String name, UUID knowledgeBaseId) {
         return jdbcClient.sql("""
                 SELECT EXISTS (SELECT 1 FROM knowledge_base
                                WHERE project_id = :projectId AND lower(name) = lower(:name) AND deleted_at IS NULL
-                                 AND id IS DISTINCT FROM CAST(:id AS uuid))
+                                 AND id <> :id)
                 """)
                 .param("projectId", projectId)
                 .param("name", name)
@@ -94,21 +107,23 @@ public class KnowledgeBaseRepository {
                 .single();
     }
 
-    /** Inserts a base at revision 1 and returns its ID. */
-    public UUID insert(UUID projectId, String name, String description, boolean enabled, UUID actorId) {
-        return jdbcClient.sql("""
+    /** Inserts a base at revision 1 and returns it as readers see it. */
+    public KnowledgeBaseView insert(UUID projectId, NewKnowledgeBase knowledgeBase, UUID actorId) {
+        UUID knowledgeBaseId = jdbcClient.sql("""
                 INSERT INTO knowledge_base (project_id, name, description, enabled, revision, created_by, updated_by,
                                             created_at, updated_at)
                 VALUES (:projectId, :name, :description, :enabled, 1, :actorId, :actorId, now(), now())
                 RETURNING id
                 """)
                 .param("projectId", projectId)
-                .param("name", name)
-                .param("description", description)
-                .param("enabled", enabled)
+                .param("name", knowledgeBase.name())
+                .param("description", knowledgeBase.description())
+                .param("enabled", knowledgeBase.enabled())
                 .param("actorId", actorId)
                 .query(UUID.class)
                 .single();
+
+        return find(projectId, knowledgeBaseId).orElseThrow();
     }
 
     /** Replaces the settings if the base is still at this revision, raising it by one. */
