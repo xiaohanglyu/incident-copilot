@@ -30,7 +30,7 @@ public final class TransactionLogging {
     }
 
     /** Writes the line however the transaction ends, and tells it the outcome. */
-    public static void logAfterCompletion(Consumer<TransactionOutcome> logLine) {
+    static void logAfterCompletion(Consumer<TransactionOutcome> logLine) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
