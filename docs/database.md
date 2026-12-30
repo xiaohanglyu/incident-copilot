@@ -52,8 +52,11 @@ erDiagram
     app_user ||--o{ knowledge_base : "creates, updates"
     knowledge_base ||--o{ document : groups
     app_user ||--o{ document : "creates, updates"
-    document ||--|| document_draft : "is edited in"
+    document ||--o| document_draft : "is edited in"
     app_user ||--o{ document_draft : "creates, updates"
+    document ||--o{ document_version : retains
+    document |o--o| document_version : "selects as current"
+    app_user ||--o{ document_version : publishes
     mcp_template ||--|{ mcp_template_version : records
     app_user o|--o{ mcp_template_version : saves
 ```
@@ -72,8 +75,9 @@ erDiagram
 | `investigation_message` | `id` | Stores a user message or assistant reply in session order. |
 | `tool_execution` | `id` | Records one tool attempt and its outcome by request ID without inputs or results. |
 | `knowledge_base` | `id` | Groups a project’s documents under a name and holds their shared AI Retrieval setting. |
-| `document` | `id` | Stores a document’s knowledge base, source, and AI Retrieval setting. |
+| `document` | `id` | Stores a document’s knowledge base, source, AI Retrieval setting, and current version. |
 | `document_draft` | `document_id` | Stores the editable title, description, type, tags, and Markdown body of a document. |
+| `document_version` | `id` | Records one publication of a document’s content and metadata. |
 | `mcp_template` | `id` | Stores a global MCP template’s name, enabled flag, and deletion time. |
 | `mcp_template_version` | `id` | Records one saved version of an MCP template’s connection settings. |
 
@@ -102,9 +106,13 @@ erDiagram
   receive a final outcome.
 - **Knowledge.** Deletion sets `deleted_at` and keeps the row. Knowledge base names are
   unique per project and document titles per knowledge base, ignoring case and deleted
-  rows. Titles are in `document_draft` and their knowledge base in `document`, so no index
-  can enforce that rule: every knowledge write locks the project row first. A document and
-  its draft have separate `revision` numbers, which work like `version`.
+  rows. Titles are in `document_draft` and the current `document_version`, and their
+  knowledge base is in `document`, so no index can enforce that rule: every knowledge write
+  locks the project row first. A document and its draft have separate `revision` numbers,
+  which work like `version`.
+- **Document versions.** `(document_id, version_number)` is unique. A trigger rejects updates
+  and deletes, so versions of deleted documents remain. `draft_revision` is where the next
+  draft’s revisions continue, so a save from an older editor never matches a newer draft.
 - **MCP templates.** Names are unique regardless of case among templates that are not
   deleted. Soft deletion keeps every version.
 - **MCP template versions.** `(template_id, version_number)` is unique. A trigger rejects

@@ -1,0 +1,23 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/projects/{{knowledgeProjectId}}/documents/{{documentId}}/versions'
+order: 34000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('The history returns 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test('The newest version is first', () => {
+        const history = pm.response.json();
+        pm.expect(history.totalElements).to.equal(3);
+        pm.expect(history.content.map((version) => version.versionNumber)).to.eql([3, 2, 1]);
+      });

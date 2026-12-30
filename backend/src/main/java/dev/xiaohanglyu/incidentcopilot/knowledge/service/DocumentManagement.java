@@ -28,8 +28,9 @@ import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.
 import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logStartAndCompletion;
 
 /**
- * Documents and their drafts. A document's settings and its draft have separate revisions,
- * so moving a document never makes someone's unsaved edit stale.
+ * Documents and their drafts. Readers get published content only, which
+ * {@link DocumentPublication} publishes. A document's settings and its draft have separate
+ * revisions, so moving a document never makes someone's unsaved edit stale.
  *
  * <p>Writes hold the project's lock, which keeps titles unique within a base: the title and
  * the base are in different tables, so no index can.
@@ -69,7 +70,7 @@ public class DocumentManagement {
                 actorId);
         draftRepository.insert(projectId, documentId, document.content(), actorId);
 
-        DocumentView created = get(projectId, documentId);
+        DocumentView created = requireDocument(projectId, documentId);
         logAfterCommit(() -> log.info(
                 "Document created: actorId={} projectId={} knowledgeBaseId={} documentId={} revision={}",
                 actorId, projectId, created.knowledgeBaseId(), documentId, created.revision()));
@@ -78,17 +79,21 @@ public class DocumentManagement {
     }
 
     /** The project's documents, or one base's when a base is named. */
-    public PageResponse<DocumentSummary> list(UUID projectId, UUID knowledgeBaseId, PageQuery page) {
+    public PageResponse<DocumentSummary> list(UUID actorId, UUID projectId, UUID knowledgeBaseId, PageQuery page) {
         projectRepository.find(projectId).orElseThrow(AccessErrors::projectNotFound);
         if (knowledgeBaseId != null) {
             requireKnowledgeBase(projectId, knowledgeBaseId);
         }
 
-        return documentRepository.list(projectId, knowledgeBaseId, page);
+        return canManageDocuments(actorId, projectId) ? documentRepository.list(projectId, knowledgeBaseId, page)
+                : documentRepository.listPublished(projectId, knowledgeBaseId, page);
     }
 
-    public DocumentView get(UUID projectId, UUID documentId) {
-        return documentRepository.find(projectId, documentId).orElseThrow(KnowledgeErrors::documentNotFound);
+    /** The document with its current version's content, or for managers its draft's until it is published. */
+    public DocumentView get(UUID actorId, UUID projectId, UUID documentId) {
+        return (canManageDocuments(actorId, projectId) ? documentRepository.find(projectId, documentId)
+                : documentRepository.findPublished(projectId, documentId))
+                .orElseThrow(KnowledgeErrors::documentNotFound);
     }
 
     /** Moves the document to another base of the project, switches AI Retrieval, or both. */
@@ -98,7 +103,7 @@ public class DocumentManagement {
                 actorId, projectId, documentId);
 
         lockAndAuthorize(actorId, projectId);
-        DocumentView document = get(projectId, documentId);
+        DocumentView document = requireDocument(projectId, documentId);
         if (document.revision() != change.expectedRevision()) {
             throw KnowledgeErrors.staleDocumentRevision();
         }
@@ -107,7 +112,9 @@ public class DocumentManagement {
         if (change.knowledgeBaseId() != null) {
             knowledgeBaseId = change.knowledgeBaseId();
             requireKnowledgeBase(projectId, knowledgeBaseId);
+            // A published document holds two titles while its draft renames it.
             requireTitleAvailable(knowledgeBaseId, document.title(), documentId);
+            requireTitleAvailable(knowledgeBaseId, getDraft(projectId, documentId).title(), documentId);
         }
         boolean enabled = change.enabled() == null ? document.enabled() : change.enabled();
 
@@ -116,7 +123,7 @@ public class DocumentManagement {
             throw KnowledgeErrors.staleDocumentRevision();
         }
 
-        DocumentView updated = get(projectId, documentId);
+        DocumentView updated = requireDocument(projectId, documentId);
         logAfterCommit(() -> log.info(
                 "Document updated: actorId={} projectId={} knowledgeBaseId={} documentId={} revision={}",
                 actorId, projectId, updated.knowledgeBaseId(), documentId, updated.revision()));
@@ -139,24 +146,33 @@ public class DocumentManagement {
                 actorId, projectId, documentId));
     }
 
+    /** The working copy, or the current version's content for the next one to start from. */
     public DocumentDraftView getDraft(UUID projectId, UUID documentId) {
-        return draftRepository.find(projectId, documentId).orElseThrow(KnowledgeErrors::documentNotFound);
+        return draftRepository.find(projectId, documentId)
+                .or(() -> draftRepository.findStartingPoint(projectId, documentId))
+                .orElseThrow(KnowledgeErrors::documentNotFound);
     }
 
-    /** Replaces the working copy, unless someone saved it after the actor read it. */
+    /**
+     * Replaces the working copy, or starts one beside the current version, unless someone
+     * changed it after the actor read it.
+     */
     @Transactional
     public DocumentDraftView saveDraft(UUID actorId, UUID projectId, UUID documentId, DraftChange change) {
         logStartAndCompletion(log, "Document draft save", "actorId={} projectId={} documentId={}",
                 actorId, projectId, documentId);
 
         lockAndAuthorize(actorId, projectId);
-        DocumentView document = get(projectId, documentId);
+        DocumentView document = requireDocument(projectId, documentId);
         if (getDraft(projectId, documentId).revision() != change.expectedRevision()) {
             throw KnowledgeErrors.staleDraftRevision();
         }
         requireTitleAvailable(document.knowledgeBaseId(), change.content().title(), documentId);
 
-        if (!draftRepository.update(projectId, documentId, change.expectedRevision(), change.content(), actorId)) {
+        if (!document.hasDraft()) {
+            draftRepository.insertAfter(projectId, documentId, change.expectedRevision(), change.content(), actorId);
+        } else if (!draftRepository.update(projectId, documentId, change.expectedRevision(), change.content(),
+                actorId)) {
             throw KnowledgeErrors.staleDraftRevision();
         }
 
@@ -168,11 +184,19 @@ public class DocumentManagement {
         return saved;
     }
 
+    private boolean canManageDocuments(UUID actorId, UUID projectId) {
+        return accessGuard.isAllowed(actorId, Permission.MANAGE_DOCUMENTS, projectId);
+    }
+
     private void lockAndAuthorize(UUID actorId, UUID projectId) {
         if (!knowledgeBaseRepository.lockProject(projectId)) {
             throw AccessErrors.projectNotFound();
         }
         accessGuard.require(actorId, Permission.MANAGE_DOCUMENTS, projectId);
+    }
+
+    private DocumentView requireDocument(UUID projectId, UUID documentId) {
+        return documentRepository.find(projectId, documentId).orElseThrow(KnowledgeErrors::documentNotFound);
     }
 
     private void requireKnowledgeBase(UUID projectId, UUID knowledgeBaseId) {
@@ -182,14 +206,14 @@ public class DocumentManagement {
     }
 
     private void requireTitleAvailable(UUID knowledgeBaseId, String title) {
-        if (draftRepository.isTitleTaken(knowledgeBaseId, title)) {
+        if (documentRepository.isTitleTaken(knowledgeBaseId, title)) {
             throw KnowledgeErrors.documentTitleExists();
         }
     }
 
     /** The document being saved or moved may keep its own title. */
     private void requireTitleAvailable(UUID knowledgeBaseId, String title, UUID documentId) {
-        if (draftRepository.isTitleTakenByAnother(knowledgeBaseId, title, documentId)) {
+        if (documentRepository.isTitleTakenByAnother(knowledgeBaseId, title, documentId)) {
             throw KnowledgeErrors.documentTitleExists();
         }
     }

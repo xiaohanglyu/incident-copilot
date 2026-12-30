@@ -123,6 +123,20 @@ class KnowledgeBaseManagementTest {
     }
 
     @Test
+    void countsDraftsOnlyForDocumentManagers() {
+        KnowledgeBaseView asManager = new KnowledgeBaseView(BASE, PROJECT, "Operations", null, true, 2, 2, null, null,
+                null, null);
+        KnowledgeBaseView asReader = new KnowledgeBaseView(BASE, PROJECT, "Operations", null, true, 1, 2, null, null,
+                null, null);
+        when(knowledgeBaseRepository.find(PROJECT, BASE)).thenReturn(Optional.of(asManager));
+        when(knowledgeBaseRepository.findForReader(PROJECT, BASE)).thenReturn(Optional.of(asReader));
+
+        assertThat(knowledgeBaseManagement.get(ACTOR, PROJECT, BASE)).isEqualTo(asReader);
+        when(accessGuard.isAllowed(ACTOR, Permission.MANAGE_DOCUMENTS, PROJECT)).thenReturn(true);
+        assertThat(knowledgeBaseManagement.get(ACTOR, PROJECT, BASE)).isEqualTo(asManager);
+    }
+
+    @Test
     void refusesAnActorWhoLostThePermissionWhileWaiting() {
         doThrow(new AccessDeniedException("Not allowed")).when(accessGuard)
                 .require(ACTOR, Permission.MANAGE_DOCUMENTS, PROJECT);
@@ -139,7 +153,7 @@ class KnowledgeBaseManagementTest {
 
         assertRefused("PROJECT_NOT_FOUND",
                 () -> knowledgeBaseManagement.create(ACTOR, unknownProject, new NewKnowledgeBase("Guides", null, true)));
-        assertRefused("PROJECT_NOT_FOUND", () -> knowledgeBaseManagement.list(unknownProject, new PageQuery(0, 10)));
+        assertRefused("PROJECT_NOT_FOUND", () -> knowledgeBaseManagement.list(ACTOR, unknownProject, new PageQuery(0, 10)));
     }
 
     private void assertNothingUpdated() {

@@ -1,0 +1,35 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects/{{knowledgeProjectId}}/documents/{{documentId}}/versions/{{firstVersionId}}/rollback'
+order: 33000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+body:
+  type: json
+  content: |-
+    { "revision": 4 }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Rolling back returns 201', () => {
+        pm.response.to.have.status(201);
+      });
+
+      const version = pm.response.json();
+
+      pm.test('Location points at version 3', () => {
+        pm.expect(version.versionNumber).to.equal(3);
+        pm.expect(pm.response.headers.get('Location')).to.match(new RegExp('/versions/' + version.id + '$'));
+      });
+
+      pm.test('Version 3 has the content of version 1', () => {
+        pm.expect(version.id).to.not.equal(pm.variables.get('firstVersionId'));
+        pm.expect(version.body).to.equal('# Steps\n\n1. Promote the replica.');
+      });

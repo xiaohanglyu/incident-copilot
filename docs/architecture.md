@@ -30,7 +30,7 @@ groups code by domain, then by responsibility within each domain.
 | `incident` | Incident reports, search, status transitions, investigator access, and event history |
 | `agent` | Agent loop: model decisions, tool calls, limits, and the final answer for one investigation question |
 | `investigation` | Incident conversations, message history, model context, and reply processing |
-| `knowledge` | Project knowledge bases, their documents, and Markdown drafts |
+| `knowledge` | Project knowledge bases, their documents, Markdown drafts, and immutable publications |
 | `chat` | Single-prompt Project Chat with a complete or streamed reply and no saved conversation, and the event stream format both chats use |
 | `model` | Configured providers and models, connection checks, and model calls for both chat features |
 | `tool` | Built-in tool contracts, global and project catalogs, and audited read-only execution within investigation sessions |
@@ -49,7 +49,7 @@ Paths are relative to [frontend/src/](../frontend/src/).
 | `features/users/`, `features/admin-projects/` | User and project administration |
 | `features/projects/`, `features/members/` | Project selection, project details, and membership management |
 | `features/incidents/`, `features/investigation/` | Incident lists, reports, details, and investigation conversations |
-| `features/knowledge/` | Knowledge bases, document lists and settings, and the Markdown draft editor with its preview |
+| `features/knowledge/` | Knowledge bases, document lists and settings, published documents with their version history, and the Markdown draft editor with its preview |
 | `features/model-registry/`, `features/project-chat/` | Provider and model inspection, connection checks, and Project Chat |
 | `features/tools/` | Global and project tool catalogs and manual tests in a selected investigation session |
 | `features/mcp-templates/` | MCP template administration and version history |

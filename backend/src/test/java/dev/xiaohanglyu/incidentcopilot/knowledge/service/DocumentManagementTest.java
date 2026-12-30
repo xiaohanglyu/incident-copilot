@@ -64,11 +64,8 @@ class DocumentManagementTest {
         when(knowledgeBaseRepository.lockProject(PROJECT)).thenReturn(true);
         when(knowledgeBaseRepository.find(PROJECT, BASE)).thenReturn(Optional.of(base(BASE)));
         when(knowledgeBaseRepository.find(PROJECT, OTHER_BASE)).thenReturn(Optional.of(base(OTHER_BASE)));
-        when(documentRepository.find(PROJECT, DOCUMENT)).thenReturn(Optional.of(new DocumentView(DOCUMENT, PROJECT,
-                BASE, DocumentSource.MANUAL, DocumentStatus.DRAFT, true, 2, "Failover", null, DocumentType.RUNBOOK,
-                List.of(), "# Steps", null, null, null, null)));
-        when(draftRepository.find(PROJECT, DOCUMENT)).thenReturn(Optional.of(new DocumentDraftView(DOCUMENT,
-                "Failover", null, DocumentType.RUNBOOK, List.of(), "# Steps", 5, null, null, null, null)));
+        when(documentRepository.find(PROJECT, DOCUMENT)).thenReturn(Optional.of(document(true)));
+        when(draftRepository.find(PROJECT, DOCUMENT)).thenReturn(Optional.of(draft("Failover", 5)));
         when(documentRepository.update(any(), any(), anyLong(), any(), anyBoolean(), any())).thenReturn(true);
         when(draftRepository.update(any(), any(), anyLong(), any(), any())).thenReturn(true);
     }
@@ -106,8 +103,8 @@ class DocumentManagementTest {
 
     @Test
     void refusesATitleAnotherDocumentInTheBaseUses() {
-        when(draftRepository.isTitleTakenByAnother(BASE, "Failover", DOCUMENT)).thenReturn(true);
-        when(draftRepository.isTitleTaken(BASE, "Failover")).thenReturn(true);
+        when(documentRepository.isTitleTakenByAnother(BASE, "Failover", DOCUMENT)).thenReturn(true);
+        when(documentRepository.isTitleTaken(BASE, "Failover")).thenReturn(true);
 
         assertRefused("DOCUMENT_TITLE_ALREADY_EXISTS",
                 () -> documentManagement.saveDraft(ACTOR, PROJECT, DOCUMENT, new DraftChange(5, CONTENT)));
@@ -116,6 +113,49 @@ class DocumentManagementTest {
 
         verify(draftRepository, never()).update(any(), any(), anyLong(), any(), any());
         verify(documentRepository, never()).insert(any(), any(), any(), any());
+    }
+
+    @Test
+    void startsADraftOfAPublishedDocumentFromItsCurrentVersion() {
+        when(documentRepository.find(PROJECT, DOCUMENT)).thenReturn(Optional.of(document(false)));
+        when(draftRepository.find(PROJECT, DOCUMENT)).thenReturn(Optional.empty(),
+                Optional.of(draft("Failover", 9)));
+        when(draftRepository.findStartingPoint(PROJECT, DOCUMENT)).thenReturn(Optional.of(draft("Failover", 8)));
+
+        documentManagement.saveDraft(ACTOR, PROJECT, DOCUMENT, new DraftChange(8, CONTENT));
+
+        verify(draftRepository).insertAfter(PROJECT, DOCUMENT, 8, CONTENT, ACTOR);
+        verify(draftRepository, never()).update(any(), any(), anyLong(), any(), any());
+    }
+
+    @Test
+    void refusesASaveFromBeforeTheCurrentVersion() {
+        when(draftRepository.find(PROJECT, DOCUMENT)).thenReturn(Optional.empty());
+        when(draftRepository.findStartingPoint(PROJECT, DOCUMENT)).thenReturn(Optional.of(draft("Failover", 8)));
+
+        assertRefused("DOCUMENT_DRAFT_REVISION_CONFLICT",
+                () -> documentManagement.saveDraft(ACTOR, PROJECT, DOCUMENT, new DraftChange(7, CONTENT)));
+
+        verify(draftRepository, never()).insertAfter(any(), any(), anyLong(), any(), any());
+    }
+
+    @Test
+    void showsAReaderOnlyPublishedDocuments() {
+        assertRefused("DOCUMENT_NOT_FOUND", () -> documentManagement.get(ACTOR, PROJECT, DOCUMENT));
+
+        when(accessGuard.isAllowed(ACTOR, Permission.MANAGE_DOCUMENTS, PROJECT)).thenReturn(true);
+        assertThat(documentManagement.get(ACTOR, PROJECT, DOCUMENT)).isEqualTo(document(true));
+    }
+
+    @Test
+    void refusesAMoveToABaseThatUsesThePendingTitle() {
+        when(draftRepository.find(PROJECT, DOCUMENT)).thenReturn(Optional.of(draft("Switchover", 5)));
+        when(documentRepository.isTitleTakenByAnother(OTHER_BASE, "Switchover", DOCUMENT)).thenReturn(true);
+
+        assertRefused("DOCUMENT_TITLE_ALREADY_EXISTS", () -> documentManagement.update(ACTOR, PROJECT, DOCUMENT,
+                new SettingsChange(2, OTHER_BASE, null)));
+
+        assertSettingsKept();
     }
 
     @Test
@@ -134,7 +174,7 @@ class DocumentManagementTest {
 
     @Test
     void refusesAMoveToABaseThatUsesTheTitleOrIsNotInTheProject() {
-        when(draftRepository.isTitleTakenByAnother(OTHER_BASE, "Failover", DOCUMENT)).thenReturn(true);
+        when(documentRepository.isTitleTakenByAnother(OTHER_BASE, "Failover", DOCUMENT)).thenReturn(true);
 
         assertRefused("DOCUMENT_TITLE_ALREADY_EXISTS", () -> documentManagement.update(ACTOR, PROJECT, DOCUMENT,
                 new SettingsChange(2, OTHER_BASE, null)));
@@ -162,7 +202,7 @@ class DocumentManagementTest {
                 () -> documentManagement.create(ACTOR, PROJECT, new NewDocument(unknown, CONTENT)));
         assertRefused("PROJECT_NOT_FOUND",
                 () -> documentManagement.create(ACTOR, unknown, new NewDocument(BASE, CONTENT)));
-        assertRefused("PROJECT_NOT_FOUND", () -> documentManagement.list(unknown, null, new PageQuery(0, 10)));
+        assertRefused("PROJECT_NOT_FOUND", () -> documentManagement.list(ACTOR, unknown, null, new PageQuery(0, 10)));
     }
 
     @Test
@@ -178,6 +218,16 @@ class DocumentManagementTest {
 
     private void assertSettingsKept() {
         verify(documentRepository, never()).update(any(), any(), anyLong(), any(), anyBoolean(), any());
+    }
+
+    private static DocumentView document(boolean hasDraft) {
+        return new DocumentView(DOCUMENT, PROJECT, BASE, DocumentSource.MANUAL, DocumentStatus.DRAFT, true, 2, null,
+                null, hasDraft, "Failover", null, DocumentType.RUNBOOK, List.of(), "# Steps", null, null, null, null);
+    }
+
+    private static DocumentDraftView draft(String title, long revision) {
+        return new DocumentDraftView(DOCUMENT, title, null, DocumentType.RUNBOOK, List.of(), "# Steps", revision,
+                null, null, null, null);
     }
 
     private static KnowledgeBaseView base(UUID id) {

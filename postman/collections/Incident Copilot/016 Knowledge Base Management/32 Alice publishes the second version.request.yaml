@@ -1,0 +1,30 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects/{{knowledgeProjectId}}/documents/{{documentId}}/versions'
+order: 32000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+  - key: '{{adminCsrfHeader}}'
+    value: '{{adminCsrfToken}}'
+body:
+  type: json
+  content: |-
+    { "revision": 3 }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Publishing the second draft returns 201', () => {
+        pm.response.to.have.status(201);
+      });
+
+      const version = pm.response.json();
+
+      pm.test('Location points at version 2', () => {
+        pm.expect(version.versionNumber).to.equal(2);
+        pm.expect(pm.response.headers.get('Location')).to.match(new RegExp('/versions/' + version.id + '$'));
+      });

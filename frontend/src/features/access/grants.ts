@@ -15,6 +15,7 @@ export type Permission =
   | 'MANAGE_TOOL_INTEGRATIONS'
   | 'VIEW_TOOL_REGISTRY'
   | 'VIEW_PROJECT_TOOLS'
+  | 'VIEW_DOCUMENTS'
   | 'MANAGE_DOCUMENTS'
 
 export type RoleGrant = { role: string; projectId: string | null }

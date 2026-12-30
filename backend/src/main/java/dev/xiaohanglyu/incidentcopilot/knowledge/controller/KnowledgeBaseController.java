@@ -25,10 +25,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import tools.jackson.databind.JsonNode;
 
-/** A project's knowledge bases, for the users who manage its documents. */
+/** A project's knowledge bases: read by everyone who reads its documents, changed by their managers. */
 @RestController
 @RequestMapping("/api/v1/projects/{projectId}/knowledge-bases")
-@PreAuthorize("@accessGuard.hasProjectPermission(authentication, #projectId, 'MANAGE_DOCUMENTS')")
 class KnowledgeBaseController {
 
     private final KnowledgeBaseManagement knowledgeBaseManagement;
@@ -38,12 +37,14 @@ class KnowledgeBaseController {
     }
 
     @GetMapping
-    PageResponse<KnowledgeBaseView> listKnowledgeBases(@PathVariable UUID projectId,
-            @RequestParam Map<String, String> parameters) {
-        return knowledgeBaseManagement.list(projectId, PageQuery.from(parameters, Set.of()));
+    @PreAuthorize("@accessGuard.hasProjectPermission(authentication, #projectId, 'VIEW_DOCUMENTS')")
+    PageResponse<KnowledgeBaseView> listKnowledgeBases(@AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID projectId, @RequestParam Map<String, String> parameters) {
+        return knowledgeBaseManagement.list(actor.userId(), projectId, PageQuery.from(parameters, Set.of()));
     }
 
     @PostMapping
+    @PreAuthorize("@accessGuard.hasProjectPermission(authentication, #projectId, 'MANAGE_DOCUMENTS')")
     ResponseEntity<KnowledgeBaseView> createKnowledgeBase(@AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID projectId, @RequestBody JsonNode body) {
         KnowledgeBaseView knowledgeBase = knowledgeBaseManagement.create(actor.userId(), projectId,
@@ -53,11 +54,14 @@ class KnowledgeBaseController {
     }
 
     @GetMapping("/{knowledgeBaseId}")
-    KnowledgeBaseView getKnowledgeBase(@PathVariable UUID projectId, @PathVariable UUID knowledgeBaseId) {
-        return knowledgeBaseManagement.get(projectId, knowledgeBaseId);
+    @PreAuthorize("@accessGuard.hasProjectPermission(authentication, #projectId, 'VIEW_DOCUMENTS')")
+    KnowledgeBaseView getKnowledgeBase(@AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID projectId, @PathVariable UUID knowledgeBaseId) {
+        return knowledgeBaseManagement.get(actor.userId(), projectId, knowledgeBaseId);
     }
 
     @PatchMapping("/{knowledgeBaseId}")
+    @PreAuthorize("@accessGuard.hasProjectPermission(authentication, #projectId, 'MANAGE_DOCUMENTS')")
     KnowledgeBaseView updateKnowledgeBase(@AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID projectId, @PathVariable UUID knowledgeBaseId, @RequestBody JsonNode body) {
         return knowledgeBaseManagement.update(actor.userId(), projectId, knowledgeBaseId,
@@ -65,6 +69,7 @@ class KnowledgeBaseController {
     }
 
     @DeleteMapping("/{knowledgeBaseId}")
+    @PreAuthorize("@accessGuard.hasProjectPermission(authentication, #projectId, 'MANAGE_DOCUMENTS')")
     ResponseEntity<Void> deleteKnowledgeBase(@AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID projectId, @PathVariable UUID knowledgeBaseId) {
         knowledgeBaseManagement.delete(actor.userId(), projectId, knowledgeBaseId);

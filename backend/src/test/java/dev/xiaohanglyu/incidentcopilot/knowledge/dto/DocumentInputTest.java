@@ -35,6 +35,19 @@ class DocumentInputTest {
     }
 
     @Test
+    void readsTheRevisionAPublicationExpects() {
+        assertThat(DocumentInput.expectedRevision(json("{\"revision\":3}"))).isEqualTo(3);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{}", "{\"revision\":0}", "{\"revision\":\"3\"}", "{\"revision\":3,\"title\":\"Mine\"}",
+            "[]" })
+    void refusesAPublicationWithoutExactlyAPositiveRevision(String body) {
+        assertThatThrownBy(() -> DocumentInput.expectedRevision(json(body))).isInstanceOfSatisfying(
+                ApiException.class, exception -> assertThat(exception.code()).isEqualTo("INVALID_REQUEST"));
+    }
+
+    @Test
     void keepsTheBodyExactlyAsWrittenAndRemovesRepeatedTags() {
         DraftChange change = DocumentInput.draftChange(json("""
                 {"revision":2,"title":"Failover","description":" Steps ","type":"RUNBOOK",

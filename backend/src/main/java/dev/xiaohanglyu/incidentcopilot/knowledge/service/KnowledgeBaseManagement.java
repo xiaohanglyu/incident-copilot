@@ -60,14 +60,17 @@ public class KnowledgeBaseManagement {
         return created;
     }
 
-    public PageResponse<KnowledgeBaseView> list(UUID projectId, PageQuery page) {
+    /** The project's bases. Only document managers have drafts counted. */
+    public PageResponse<KnowledgeBaseView> list(UUID actorId, UUID projectId, PageQuery page) {
         projectRepository.find(projectId).orElseThrow(AccessErrors::projectNotFound);
 
-        return knowledgeBaseRepository.list(projectId, page);
+        return canManageDocuments(actorId, projectId) ? knowledgeBaseRepository.list(projectId, page)
+                : knowledgeBaseRepository.listForReader(projectId, page);
     }
 
-    public KnowledgeBaseView get(UUID projectId, UUID knowledgeBaseId) {
-        return knowledgeBaseRepository.find(projectId, knowledgeBaseId)
+    public KnowledgeBaseView get(UUID actorId, UUID projectId, UUID knowledgeBaseId) {
+        return (canManageDocuments(actorId, projectId) ? knowledgeBaseRepository.find(projectId, knowledgeBaseId)
+                : knowledgeBaseRepository.findForReader(projectId, knowledgeBaseId))
                 .orElseThrow(KnowledgeErrors::knowledgeBaseNotFound);
     }
 
@@ -78,7 +81,7 @@ public class KnowledgeBaseManagement {
                 actorId, projectId, knowledgeBaseId);
 
         lockAndAuthorize(actorId, projectId);
-        KnowledgeBaseView knowledgeBase = get(projectId, knowledgeBaseId);
+        KnowledgeBaseView knowledgeBase = requireKnowledgeBase(projectId, knowledgeBaseId);
         if (knowledgeBase.revision() != change.expectedRevision()) {
             throw KnowledgeErrors.staleKnowledgeBaseRevision();
         }
@@ -93,7 +96,7 @@ public class KnowledgeBaseManagement {
             throw KnowledgeErrors.staleKnowledgeBaseRevision();
         }
 
-        KnowledgeBaseView updated = get(projectId, knowledgeBaseId);
+        KnowledgeBaseView updated = requireKnowledgeBase(projectId, knowledgeBaseId);
         logAfterCommit(() -> log.info(
                 "Knowledge base updated: actorId={} projectId={} knowledgeBaseId={} revision={}",
                 actorId, projectId, knowledgeBaseId, updated.revision()));
@@ -118,11 +121,20 @@ public class KnowledgeBaseManagement {
                 actorId, projectId, knowledgeBaseId));
     }
 
+    private boolean canManageDocuments(UUID actorId, UUID projectId) {
+        return accessGuard.isAllowed(actorId, Permission.MANAGE_DOCUMENTS, projectId);
+    }
+
     private void lockAndAuthorize(UUID actorId, UUID projectId) {
         if (!knowledgeBaseRepository.lockProject(projectId)) {
             throw AccessErrors.projectNotFound();
         }
         accessGuard.require(actorId, Permission.MANAGE_DOCUMENTS, projectId);
+    }
+
+    private KnowledgeBaseView requireKnowledgeBase(UUID projectId, UUID knowledgeBaseId) {
+        return knowledgeBaseRepository.find(projectId, knowledgeBaseId)
+                .orElseThrow(KnowledgeErrors::knowledgeBaseNotFound);
     }
 
     private void requireNameAvailable(UUID projectId, String name) {

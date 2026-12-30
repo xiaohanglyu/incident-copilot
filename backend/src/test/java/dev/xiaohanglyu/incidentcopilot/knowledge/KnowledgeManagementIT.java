@@ -31,7 +31,7 @@ import static dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers.assertE
 import static dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Knowledge bases and drafts over real sessions: spec 016's API and access rules, before publication. */
+/** Knowledge bases and drafts over real sessions: spec 016's API and access rules. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @ImportTestcontainers(SharedSessionContainers.class)
@@ -335,6 +335,201 @@ class KnowledgeManagementIT {
                 "KNOWLEDGE_BASE_NOT_FOUND");
     }
 
+    // Publications
+
+    @Test
+    void publishesRepeatedSavesAsOneVersionAndClearsTheDraft() {
+        Team team = users.team();
+        JsonNode document = createDocument(team, createBase(team, "Operations"), "Failover");
+        String draftPath = documentPath(team, document) + "/draft";
+        team.owner().put(draftPath, draft(1, "Failover", "First"));
+        team.owner().put(draftPath, draft(2, "Failover", "Second"));
+
+        assertError(team.owner().post(versions(team, document), "{\"revision\":2}"), 409,
+                "DOCUMENT_DRAFT_REVISION_CONFLICT");
+        HttpResponse<String> response = team.secondOwner().post(versions(team, document), "{\"revision\":3}");
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        JsonNode version = json(response);
+        assertThat(response.headers().firstValue("Location")).hasValueSatisfying(
+                location -> assertThat(location).endsWith(versionPath(team, document, version)));
+        assertThat(version.get("versionNumber").asLong()).isEqualTo(1);
+        assertThat(version.get("body").asString()).isEqualTo("Second");
+        assertThat(version.get("publishedBy").get("id").asString()).isEqualTo(team.secondOwner().id().toString());
+        assertThat(json(team.owner().get(versionPath(team, document, version)))).isEqualTo(version);
+        assertThat(json(team.owner().get(versions(team, document))).get("totalElements").asLong()).isEqualTo(1);
+        JsonNode published = json(team.owner().get(documentPath(team, document)));
+        assertThat(published.get("status").asString()).isEqualTo("PUBLISHED");
+        assertThat(published.get("currentVersionId")).isEqualTo(version.get("id"));
+        assertThat(published.get("hasDraft").asBoolean()).isFalse();
+        assertError(team.owner().post(versions(team, document), "{\"revision\":3}"), 409,
+                "DOCUMENT_DRAFT_REVISION_CONFLICT");
+    }
+
+    @Test
+    void showsReadersTheCurrentVersionWhileADraftIsPending() {
+        Team team = users.team();
+        JsonNode base = createBase(team, "Operations");
+        JsonNode document = createDocument(team, base, "Failover");
+        JsonNode unpublished = createDocument(team, base, "Secret plan");
+        JsonNode version = publish(team, document, 1);
+        JsonNode before = json(team.onCall().get(documentPath(team, document)));
+        JsonNode listBefore = json(team.onCall().get(documents(team)));
+
+        team.owner().put(documentPath(team, document) + "/draft", draft(1, "Pending title", "Pending body"));
+
+        assertThat(before.get("title").asString()).isEqualTo("Failover");
+        assertThat(before.get("body").asString()).isEqualTo("# Steps");
+        assertThat(before.get("versionNumber").asLong()).isEqualTo(1);
+        assertThat(before.get("hasDraft").isNull()).isTrue();
+        assertThat(json(team.onCall().get(documentPath(team, document)))).isEqualTo(before);
+        assertThat(json(team.onCall().get(versionPath(team, document, version)))).isEqualTo(version);
+        assertThat(listBefore.get("totalElements").asLong()).isEqualTo(1);
+        assertThat(json(team.onCall().get(documents(team)))).isEqualTo(listBefore);
+        assertThat(json(team.onCall().get(basePath(team, base))).get("documentCount").asLong()).isEqualTo(1);
+        assertThat(json(team.onCall().get(bases(team))).get("content").get(0).get("documentCount").asLong())
+                .isEqualTo(1);
+        assertThat(json(team.owner().get(basePath(team, base))).get("documentCount").asLong()).isEqualTo(2);
+        assertError(team.onCall().get(documentPath(team, unpublished)), 404, "DOCUMENT_NOT_FOUND");
+        assertError(team.onCall().get(versions(team, unpublished)), 404, "DOCUMENT_NOT_FOUND");
+        assertError(team.stakeholder().get(versionPath(team, document, version)), 403, "FORBIDDEN");
+        JsonNode asManager = json(team.owner().get(documentPath(team, document)));
+        assertThat(asManager.get("title").asString()).isEqualTo("Failover");
+        assertThat(asManager.get("hasDraft").asBoolean()).isTrue();
+    }
+
+    @Test
+    void neverLetsAnEditorFromBeforeAPublicationOverwriteANewerDraft() {
+        Team team = users.team();
+        JsonNode document = createDocument(team, createBase(team, "Operations"), "Failover");
+        String draftPath = documentPath(team, document) + "/draft";
+        team.owner().put(draftPath, draft(1, "Failover", "Second"));
+        publish(team, document, 2);
+
+        JsonNode startingPoint = json(team.secondOwner().get(draftPath));
+        assertThat(json(team.owner().get(documentPath(team, document))).get("hasDraft").asBoolean()).isFalse();
+        JsonNode started = json(team.secondOwner().put(draftPath, draft(2, "Failover", "Third")));
+
+        assertThat(startingPoint.get("revision").asLong()).isEqualTo(2);
+        assertThat(startingPoint.get("body").asString()).isEqualTo("Second");
+        assertThat(started.get("revision").asLong()).isEqualTo(3);
+        for (long earlier : List.of(1L, 2L)) {
+            assertError(team.owner().put(draftPath, draft(earlier, "Failover", "Late")), 409,
+                    "DOCUMENT_DRAFT_REVISION_CONFLICT");
+        }
+        assertThat(json(team.owner().get(draftPath))).isEqualTo(started);
+    }
+
+    @Test
+    void rollsBackByCopyingAnEarlierVersion() {
+        Team team = users.team();
+        JsonNode document = createDocument(team, createBase(team, "Operations"), "Failover");
+        String draftPath = documentPath(team, document) + "/draft";
+        JsonNode first = publish(team, document, 1);
+        team.owner().put(draftPath, draft(1, "Switchover", "Changed"));
+        String rollback = versionPath(team, document, first) + "/rollback";
+
+        assertError(team.owner().post(rollback, "{\"revision\":2}"), 409, "DOCUMENT_DRAFT_EXISTS");
+        assertThat(json(team.owner().get(draftPath)).get("body").asString()).isEqualTo("Changed");
+        JsonNode second = publish(team, document, 2);
+        assertError(team.owner().post(rollback, "{\"revision\":2}"), 409, "DOCUMENT_REVISION_CONFLICT");
+        HttpResponse<String> response = team.owner().post(rollback, "{\"revision\":3}");
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        JsonNode third = json(response);
+        assertThat(third.get("versionNumber").asLong()).isEqualTo(3);
+        for (String field : List.of("title", "description", "type", "tags", "body")) {
+            assertThat(third.get(field)).as(field).isEqualTo(first.get(field));
+        }
+        JsonNode history = json(team.onCall().get(versions(team, document)));
+        assertThat(history.get("content").get(0).get("id")).isEqualTo(third.get("id"));
+        assertThat(history.get("content").get(1).get("id")).isEqualTo(second.get("id"));
+        assertThat(history.get("content").get(2).get("id")).isEqualTo(first.get("id"));
+        assertThat(json(team.onCall().get(versionPath(team, document, second)))).isEqualTo(second);
+        assertError(team.owner().put(draftPath, draft(2, "Switchover", "Late")), 409,
+                "DOCUMENT_DRAFT_REVISION_CONFLICT");
+    }
+
+    @Test
+    void reservesTheCurrentAndThePendingTitle() {
+        Team team = users.team();
+        JsonNode base = createBase(team, "Operations");
+        JsonNode document = createDocument(team, base, "Failover");
+        JsonNode first = publish(team, document, 1);
+        team.owner().put(documentPath(team, document) + "/draft", draft(1, "Switchover", ""));
+
+        for (String title : List.of("FAILOVER", "switchover")) {
+            assertError(team.owner().post(documents(team), newDocument(base, title)), 409,
+                    "DOCUMENT_TITLE_ALREADY_EXISTS");
+        }
+        publish(team, document, 2);
+        createDocument(team, base, "Failover");
+
+        assertError(team.owner().post(versionPath(team, document, first) + "/rollback", "{\"revision\":3}"), 409,
+                "DOCUMENT_TITLE_ALREADY_EXISTS");
+    }
+
+    @Test
+    void keepsVersionsThroughSettingsChangesAndDeletion() {
+        Team team = users.team();
+        JsonNode base = createBase(team, "Operations");
+        JsonNode archive = json(team.owner().post(bases(team), "{\"name\":\"Archive\",\"enabled\":false}"));
+        JsonNode document = createDocument(team, base, "Failover");
+        JsonNode version = publish(team, document, 1);
+        String path = documentPath(team, document);
+
+        assertThat(team.owner().patch(path, "{\"revision\":2,\"enabled\":false,\"knowledgeBaseId\":\""
+                + archive.get("id").asString() + "\"}").statusCode()).isEqualTo(200);
+
+        JsonNode asReader = json(team.onCall().get(path));
+        assertThat(asReader.get("currentVersionId")).isEqualTo(version.get("id"));
+        assertThat(asReader.get("versionNumber").asLong()).isEqualTo(1);
+        assertThat(json(team.onCall().get(versionPath(team, document, version)))).isEqualTo(version);
+        assertThat(team.owner().delete(basePath(team, archive)).statusCode()).isEqualTo(204);
+        for (Actor actor : List.of(team.owner(), team.onCall())) {
+            assertError(actor.get(path), 404, "DOCUMENT_NOT_FOUND");
+            assertError(actor.get(versionPath(team, document, version)), 404, "DOCUMENT_NOT_FOUND");
+        }
+        assertThat(jdbcClient.sql("SELECT body FROM document_version WHERE id = :id")
+                .param("id", UUID.fromString(version.get("id").asString())).query(String.class).single())
+                .isEqualTo("# Steps");
+    }
+
+    @Test
+    void publishesNothingWhenAStepFails() {
+        Team team = users.team();
+        JsonNode document = createDocument(team, createBase(team, "Operations"), "Failover");
+        jdbcClient.sql("""
+                ALTER TABLE document ADD CONSTRAINT document_test_check CHECK (current_version_id IS NULL) NOT VALID
+                """).update();
+
+        try {
+            assertError(team.owner().post(versions(team, document), "{\"revision\":1}"), 500, "INTERNAL_ERROR");
+        } finally {
+            jdbcClient.sql("ALTER TABLE document DROP CONSTRAINT document_test_check").update();
+        }
+
+        assertThat(json(team.owner().get(versions(team, document))).get("totalElements").asLong()).isZero();
+        assertThat(json(team.owner().get(documentPath(team, document)))).isEqualTo(document);
+    }
+
+    @Test
+    void neverFindsAVersionThroughAnotherDocumentOrProject() {
+        Team team = users.team();
+        Team other = users.team();
+        JsonNode base = createBase(team, "Operations");
+        JsonNode document = createDocument(team, base, "Failover");
+        JsonNode sibling = createDocument(team, base, "Rollback");
+        JsonNode version = publish(team, document, 1);
+        publish(team, sibling, 1);
+
+        assertError(team.owner().get(versionPath(team, sibling, version)), 404, "DOCUMENT_VERSION_NOT_FOUND");
+        assertError(team.owner().post(versionPath(team, sibling, version) + "/rollback", "{\"revision\":2}"), 404,
+                "DOCUMENT_VERSION_NOT_FOUND");
+        assertError(other.owner().get(versionPath(other, document, version)), 404, "DOCUMENT_NOT_FOUND");
+        assertError(team.owner().post(versions(team, document), "{}"), 400, "INVALID_REQUEST");
+    }
+
     // Access
 
     @Test
@@ -344,12 +539,18 @@ class KnowledgeManagementIT {
         JsonNode base = createBase(team, "Operations");
         JsonNode document = createDocument(team, base, "Failover");
 
-        for (Actor actor : List.of(team.onCall(), team.stakeholder(), other.owner())) {
+        for (Actor actor : List.of(team.stakeholder(), other.owner())) {
             for (String path : List.of(bases(team), basePath(team, base), documents(team),
-                    documentPath(team, document), documentPath(team, document) + "/draft",
+                    documentPath(team, document), versions(team, document),
                     documents(team) + "/" + UUID.randomUUID())) {
                 assertError(actor.get(path), 403, "FORBIDDEN");
             }
+        }
+        for (Actor actor : List.of(team.onCall(), team.stakeholder(), other.owner())) {
+            assertError(actor.get(documentPath(team, document) + "/draft"), 403, "FORBIDDEN");
+            assertError(actor.post(versions(team, document), "{\"revision\":1}"), 403, "FORBIDDEN");
+            assertError(actor.post(versions(team, document) + "/" + UUID.randomUUID() + "/rollback",
+                    "{\"revision\":1}"), 403, "FORBIDDEN");
             assertError(actor.post(bases(team), "{\"name\":\"Mine\"}"), 403, "FORBIDDEN");
             assertError(actor.patch(basePath(team, base), "{\"revision\":1,\"name\":\"Mine\"}"), 403, "FORBIDDEN");
             assertError(actor.delete(basePath(team, base)), 403, "FORBIDDEN");
@@ -405,6 +606,7 @@ class KnowledgeManagementIT {
                 .statusCode()).isEqualTo(204);
 
         assertError(team.owner().get(bases(team)), 403, "FORBIDDEN");
+        assertError(team.onCall().get(documents(team)), 403, "FORBIDDEN");
         assertError(team.owner().put(documentPath(team, document) + "/draft", draft(1, "Mine", "")), 403, "FORBIDDEN");
         assertThat(team.admin().put(documentPath(team, document) + "/draft", draft(1, "Failover", "By admin"))
                 .statusCode()).isEqualTo(200);
@@ -421,13 +623,21 @@ class KnowledgeManagementIT {
             JsonNode document = createDocument(team, base, "Secret title");
             team.owner().put(documentPath(team, document) + "/draft", draft(1, "Secret title", "Secret body"));
             team.owner().put(documentPath(team, document) + "/draft", draft(1, "Secret title", "Secret body"));
+            JsonNode first = publish(team, document, 2);
+            JsonNode second = json(team.owner().post(versionPath(team, document, first) + "/rollback",
+                    "{\"revision\":2}"));
 
             String actor = "actorId=" + team.owner().id() + " projectId=" + team.project();
             String ids = actor + " knowledgeBaseId=" + base.get("id").asString();
             String documentIds = ids + " documentId=" + document.get("id").asString();
+            String versionIds = actor + " documentId=" + document.get("id").asString();
             assertThat(logs.messages(Level.INFO, "actorId=")).containsExactly(
                     "Knowledge base created: " + ids + " revision=1", "Document created: " + documentIds + " revision=1",
-                    "Document draft saved: " + documentIds + " revision=2");
+                    "Document draft saved: " + documentIds + " revision=2",
+                    "Document published: " + versionIds + " versionId=" + first.get("id").asString()
+                            + " versionNumber=1",
+                    "Document rolled back: " + versionIds + " fromVersionId=" + first.get("id").asString()
+                            + " versionId=" + second.get("id").asString() + " versionNumber=2");
             assertThat(logs.messages(Level.DEBUG, "Document draft save finished")).hasSize(2)
                     .last().asString().endsWith("outcome=ROLLED_BACK");
             assertThat(logs.text()).doesNotContain("Secret");
@@ -444,6 +654,13 @@ class KnowledgeManagementIT {
         HttpResponse<String> created = team.owner().post(documents(team), newDocument(base, title));
         assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
         return json(created);
+    }
+
+    private static JsonNode publish(Team team, JsonNode document, long draftRevision) {
+        HttpResponse<String> published = team.owner().post(versions(team, document),
+                "{\"revision\":" + draftRevision + "}");
+        assertThat(published.statusCode()).as(published.body()).isEqualTo(201);
+        return json(published);
     }
 
     private static long listed(Team team, JsonNode base) {
@@ -479,5 +696,13 @@ class KnowledgeManagementIT {
 
     private static String documentPath(Team team, JsonNode document) {
         return documents(team) + "/" + document.get("id").asString();
+    }
+
+    private static String versions(Team team, JsonNode document) {
+        return documentPath(team, document) + "/versions";
+    }
+
+    private static String versionPath(Team team, JsonNode document, JsonNode version) {
+        return versions(team, document) + "/" + version.get("id").asString();
     }
 }

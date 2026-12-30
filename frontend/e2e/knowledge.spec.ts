@@ -93,15 +93,67 @@ test('unsaved edits survive a conflict and are not lost by leaving', async ({ pa
   await expect(page.getByRole('heading', { name: 'Operations' })).toBeVisible()
 })
 
-test('an on-call engineer has no Knowledge page before anything is published', async ({ page }, testInfo) => {
-  const { backend, onCall, commerce } = setUp()
+test('an owner publishes, revises and rolls back while an engineer reads what is published', async ({ page }, testInfo) => {
+  const { backend, owner, onCall, commerce } = setUp()
+  backend.knowledgeBases.push({ id: 'base-1', projectId: commerce.id, name: 'Operations', description: null, enabled: true, revision: 1 })
+  backend.documents.push({
+    id: 'document-1',
+    projectId: commerce.id,
+    knowledgeBaseId: 'base-1',
+    enabled: true,
+    revision: 1,
+    draft: { title: 'Failover', description: null, type: 'RUNBOOK', tags: [], body: '# First steps', revision: 1, updatedBy: owner.id, updatedAt: '2026-12-16T09:00:00Z' },
+  })
+  const documentPage = `/projects/${commerce.id}/knowledge/documents/document-1`
+  await backend.install(page)
+
+  // Before the publication an engineer finds nothing.
   backend.signIn(onCall)
+  await page.goto(`/projects/${commerce.id}`)
+  await inNavigation(page, testInfo, (navigation) => press(navigation.getByRole('link', { name: 'Knowledge' }), testInfo))
+  await expect(page.getByText('No documents yet')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'New Knowledge Base' })).toHaveCount(0)
+
+  backend.signIn(owner)
+  await page.goto(documentPage)
+  await press(page.getByRole('button', { name: 'Publish' }), testInfo)
+  await expect(page.getByRole('article').getByRole('heading', { name: 'First steps' })).toBeVisible()
+  await press(page.getByRole('link', { name: 'Edit', exact: true }), testInfo)
+  await page.getByLabel('Markdown').fill('# Second steps')
+  await press(page.getByRole('button', { name: 'Save draft' }), testInfo)
+  await expect(page.getByText('Unpublished changes')).toBeVisible()
+
+  // The pending draft changes nothing for the engineer.
+  backend.signIn(onCall)
+  await page.goto(documentPage)
+  await expect(page.getByRole('article').getByRole('heading', { name: 'First steps' })).toBeVisible()
+  await expect(page.getByText('Unpublished changes')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Continue editing' })).toHaveCount(0)
+  await expectNoHorizontalScroll(page)
+
+  backend.signIn(owner)
+  await page.goto(`${documentPage}/edit`)
+  await press(page.getByRole('button', { name: 'Publish' }), testInfo)
+  await expect(page.getByRole('article').getByRole('heading', { name: 'Second steps' })).toBeVisible()
+  await press(page.getByRole('link', { name: 'v1 · Failover' }), testInfo)
+  await expectNoHorizontalScroll(page)
+  await press(page.getByRole('button', { name: 'Roll back to this version' }), testInfo)
+  await press(page.getByRole('dialog').getByRole('button', { name: 'Roll back' }), testInfo)
+  await expect(page.getByRole('article').getByRole('heading', { name: 'First steps' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Version history' }).getByRole('listitem')).toHaveCount(3)
+})
+
+test('a stakeholder has no Knowledge page', async ({ page }, testInfo) => {
+  const stakeholder = user('Sam Roy')
+  const commerce = project('Commerce', 'admin')
+  const backend = new MockBackend().addUser(stakeholder).addProject(commerce, { [stakeholder.id]: ['STAKEHOLDER'] })
+  backend.signIn(stakeholder)
   await backend.install(page)
   await page.goto(`/projects/${commerce.id}/knowledge`)
 
   await expect(page.getByText("You don't have access to this page")).toBeVisible()
   await inNavigation(page, testInfo, async (navigation) => {
-    await expect(navigation.getByRole('link', { name: 'Incidents' })).toBeVisible()
+    await expect(navigation.getByRole('link', { name: 'Overview' })).toBeVisible()
     await expect(navigation.getByRole('link', { name: 'Knowledge' })).toHaveCount(0)
   })
 })

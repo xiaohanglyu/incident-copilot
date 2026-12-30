@@ -4,7 +4,7 @@ type Entity = { id: string; revision: number }
 
 const denied = "You don't have access to this page"
 
-test('owners write a document together and everyone else is refused', async ({ signInAs, restore }, testInfo) => {
+test('owners write and publish a document that an engineer reads', async ({ signInAs, restore }, testInfo) => {
   const alice = await signInAs('alice')
   const bob = await signInAs('bob')
   const carol = await signInAs('carol')
@@ -46,10 +46,35 @@ test('owners write a document together and everyone else is refused', async ({ s
   await bob.page.getByRole('button', { name: 'Discard my edits and reload' }).click()
   await expect(bob.page.getByLabel('Markdown')).toHaveValue("Alice's steps")
 
-  // Carol, on call, is refused in the UI and by the server.
-  await carol.page.goto(`/projects/${project.id}/knowledge/documents/${document.id}`)
+  // Carol, on call, finds nothing until Bob publishes, and never the draft.
+  const documentPage = `/projects/${project.id}/knowledge/documents/${document.id}`
+  await carol.page.goto(documentPage)
+  await expect(carol.page.getByText('Document not found')).toBeVisible()
+  await carol.page.goto(`${documentPage}/edit`)
   await expect(carol.page.getByText(denied)).toBeVisible()
   expect((await carol.api.send('GET', `${documentsPath}/${document.id}/draft`)).status()).toBe(403)
+
+  await bob.page.getByRole('button', { name: 'Publish' }).click()
+  await expect(bob.page.getByRole('article')).toContainText("Alice's steps")
+  await carol.page.goto(documentPage)
+  await expect(carol.page.getByRole('article')).toContainText("Alice's steps")
+
+  // Bob's next draft stays private; after its publication he rolls back to the first version.
+  await bob.page.getByRole('link', { name: 'Edit', exact: true }).click()
+  await bob.page.getByLabel('Markdown').fill('Second steps')
+  await bob.page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(bob.page.getByText('Unpublished changes')).toBeVisible()
+  await carol.page.reload()
+  await expect(carol.page.getByRole('article')).toContainText("Alice's steps")
+  await bob.page.getByRole('button', { name: 'Publish' }).click()
+  await expect(bob.page.getByRole('article')).toContainText('Second steps')
+  await bob.page.getByRole('link', { name: 'v1 · Database failover' }).click()
+  await bob.page.getByRole('button', { name: 'Roll back to this version' }).click()
+  await bob.page.getByRole('dialog').getByRole('button', { name: 'Roll back' }).click()
+  await expect(bob.page.getByRole('article')).toContainText("Alice's steps")
+  await carol.page.reload()
+  await expect(carol.page.getByRole('article')).toContainText("Alice's steps")
+  await expect(carol.page.getByRole('region', { name: 'Version history' }).getByRole('listitem')).toHaveCount(3)
 
   // Deleting the base takes the document with it.
   await bob.page.getByRole('main').getByRole('link', { name: 'Knowledge' }).click()

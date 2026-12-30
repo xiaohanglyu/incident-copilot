@@ -38,6 +38,7 @@ class AccessPolicyTest {
             "VIEW_PROJECT,               ALL, PROJECT, PROJECT, PROJECT",
             "MANAGE_PROJECT_METADATA,    ALL, PROJECT, -,       -",
             "MANAGE_PROJECT_MEMBERS,     ALL, PROJECT, -,       -",
+            "VIEW_DOCUMENTS,             ALL, PROJECT, PROJECT, -",
             "MANAGE_DOCUMENTS,           ALL, PROJECT, -,       -",
             "MANAGE_SKILLS,              ALL, PROJECT, -,       -",
             "VIEW_INCIDENT,              ALL, PROJECT, PROJECT, SHARED",

@@ -30,6 +30,7 @@ public final class DocumentInput {
 
     private static final Set<String> NEW_FIELDS = Set.of(KNOWLEDGE_BASE_ID, TITLE, DESCRIPTION, TYPE, TAGS, BODY);
     private static final Set<String> DRAFT_FIELDS = Set.of(REVISION, TITLE, DESCRIPTION, TYPE, TAGS, BODY);
+    private static final Set<String> REVISION_FIELDS = Set.of(REVISION);
     private static final Set<String> SETTINGS_FIELDS = Set.of(REVISION, KNOWLEDGE_BASE_ID, ENABLED);
 
     private DocumentInput() {
@@ -72,6 +73,13 @@ public final class DocumentInput {
         }
         return new SettingsChange(revision, body.has(KNOWLEDGE_BASE_ID) ? requireKnowledgeBaseId(body) : null,
                 body.has(ENABLED) ? KnowledgeBaseInput.requireBoolean(body, ENABLED) : null);
+    }
+
+    /** The revision a publication or rollback expects: the draft's or the document's. */
+    public static long expectedRevision(JsonNode body) {
+        KnowledgeBaseInput.requireOnly(body, REVISION_FIELDS);
+
+        return KnowledgeBaseInput.requireRevision(body);
     }
 
     /** The base to list, or null for every base in the project. */

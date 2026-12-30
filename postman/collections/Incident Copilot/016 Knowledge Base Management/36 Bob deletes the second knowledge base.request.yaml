@@ -1,7 +1,7 @@
 $kind: http-request
 method: DELETE
 url: '{{baseUrl}}/api/v1/projects/{{knowledgeProjectId}}/knowledge-bases/{{archiveBaseId}}'
-order: 28000
+order: 36000
 headers:
   - key: 'Cookie'
     value: 'SESSION={{memberSessionId}}'

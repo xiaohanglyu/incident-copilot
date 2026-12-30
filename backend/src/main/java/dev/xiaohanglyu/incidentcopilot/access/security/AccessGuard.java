@@ -81,7 +81,8 @@ public class AccessGuard {
         throw new AccessDeniedException("No signed-in user");
     }
 
-    private boolean isAllowed(UUID actorId, Permission permission, UUID projectId) {
+    /** Whether the actor holds the permission, read again from the database. */
+    public boolean isAllowed(UUID actorId, Permission permission, UUID projectId) {
         try {
             Grants grants = grantRepository.findGrants(actorId);
             if (permission.isPlatformWide()) {

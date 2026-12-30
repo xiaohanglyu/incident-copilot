@@ -30,6 +30,7 @@ const OWNER_PERMISSIONS = [
   'VIEW_INCIDENT',
   'CREATE_INCIDENT',
   'VIEW_PROJECT_TOOLS',
+  'VIEW_DOCUMENTS',
   'MANAGE_DOCUMENTS',
 ]
 const ADMIN_PERMISSIONS = [
@@ -48,6 +49,7 @@ const ROLE_PERMISSIONS: Record<string, [string, string][]> = {
     ['VIEW_INCIDENT', 'PROJECT'],
     ['CREATE_INCIDENT', 'PROJECT'],
     ['VIEW_PROJECT_TOOLS', 'PROJECT'],
+    ['VIEW_DOCUMENTS', 'PROJECT'],
   ],
   STAKEHOLDER: [['VIEW_PROJECT', 'PROJECT'], ['VIEW_INCIDENT', 'SHARED']],
 }
@@ -143,7 +145,19 @@ export type MockDocument = {
   knowledgeBaseId: string
   enabled: boolean
   revision: number
+  /** The draft, or what the next one starts from. */
   draft: MockDraft
+  /** Publications, oldest first. */
+  versions?: MockVersion[]
+  /** Whether the draft holds unpublished changes. A document without versions always does. */
+  hasDraft?: boolean
+}
+
+export type MockVersion = Omit<MockDraft, 'revision' | 'updatedBy' | 'updatedAt'> & {
+  id: string
+  versionNumber: number
+  publishedBy: string
+  publishedAt: string
 }
 
 export type MockInvestigationMessage = {
@@ -544,10 +558,19 @@ export class MockBackend {
     }
 
     const knowledgeMatch = path.match(/^\/api\/v1\/projects\/([^/]+)\/(knowledge-bases|documents)(?:\/([^/]+)(\/draft)?)?$/)
+    const versionMatch = path.match(/^\/api\/v1\/projects\/([^/]+)\/documents\/([^/]+)\/versions(?:\/([^/]+)(\/rollback)?)?$/)
+    if (knowledgeMatch || versionMatch) {
+      const projectId = (knowledgeMatch ?? versionMatch)![1]!
+      const isRead = method === 'GET' && !knowledgeMatch?.[4]
+      if (!this.can(me, isRead ? 'VIEW_DOCUMENTS' : 'MANAGE_DOCUMENTS', projectId)) return error(403, 'FORBIDDEN')
+    }
+    if (versionMatch) {
+      const [, projectId, id, versionId] = versionMatch
+      return this.answerVersions(me, projectId!, id!, versionId, method, search, input)
+    }
     if (knowledgeMatch) {
       const [, projectId, collection, id, draft] = knowledgeMatch
-      if (!this.can(me, 'MANAGE_DOCUMENTS', projectId!)) return error(403, 'FORBIDDEN')
-      if (collection === 'knowledge-bases') return this.answerKnowledgeBases(projectId!, id, method, search, input)
+      if (collection === 'knowledge-bases') return this.answerKnowledgeBases(me, projectId!, id, method, search, input)
       return this.answerDocuments(me, projectId!, id, draft !== undefined, method, search, input)
     }
 
@@ -1038,11 +1061,19 @@ export class MockBackend {
     }
   }
 
-  private knowledgeBaseView(base: MockKnowledgeBase) {
-    return { ...base, documentCount: this.documents.filter((document) => document.knowledgeBaseId === base.id).length }
+  private knowledgeBaseView(me: MockUser, base: MockKnowledgeBase) {
+    const documents = this.visibleDocuments(me, base.projectId)
+    return { ...base, documentCount: documents.filter((document) => document.knowledgeBaseId === base.id).length }
+  }
+
+  /** Readers do not see documents that were never published. */
+  private visibleDocuments(me: MockUser, projectId: string) {
+    const canManage = this.can(me, 'MANAGE_DOCUMENTS', projectId)
+    return this.documents.filter((document) => document.projectId === projectId && (canManage || document.versions?.length))
   }
 
   private answerKnowledgeBases(
+    me: MockUser,
     projectId: string,
     id: string | undefined,
     method: string,
@@ -1056,7 +1087,7 @@ export class MockBackend {
     if (!id) {
       if (method === 'GET') {
         const byName = bases.sort((left, right) => left.name.localeCompare(right.name))
-        return this.page(byName.map((base) => this.knowledgeBaseView(base)), search)
+        return this.page(byName.map((base) => this.knowledgeBaseView(me, base)), search)
       }
       if (isNameTaken) return error(409, 'KNOWLEDGE_BASE_NAME_ALREADY_EXISTS', 'Another knowledge base has this name.')
       const created: MockKnowledgeBase = {
@@ -1068,7 +1099,7 @@ export class MockBackend {
         revision: 1,
       }
       this.knowledgeBases.push(created)
-      return { status: 201, body: this.knowledgeBaseView(created) }
+      return { status: 201, body: this.knowledgeBaseView(me, created) }
     }
 
     const base = bases.find((candidate) => candidate.id === id)
@@ -1084,12 +1115,72 @@ export class MockBackend {
       if (isNameTaken) return error(409, 'KNOWLEDGE_BASE_NAME_ALREADY_EXISTS', 'Another knowledge base has this name.')
       Object.assign(base, input, { revision: base.revision + 1 })
     }
-    return { status: 200, body: this.knowledgeBaseView(base) }
+    return { status: 200, body: this.knowledgeBaseView(me, base) }
   }
 
-  private documentView({ draft, ...document }: MockDocument) {
-    const { title, description, type, tags, updatedAt } = draft
-    return { ...document, title, description, type, tags, updatedAt }
+  private documentView(me: MockUser, { draft, versions = [], hasDraft, ...document }: MockDocument) {
+    const current = versions.at(-1)
+    const { title, description, type, tags, body } = current ?? draft
+    return {
+      ...document,
+      status: current ? 'PUBLISHED' : 'DRAFT',
+      currentVersionId: current?.id ?? null,
+      versionNumber: current?.versionNumber ?? null,
+      hasDraft: this.can(me, 'MANAGE_DOCUMENTS', document.projectId) ? !current || Boolean(hasDraft) : null,
+      title,
+      description,
+      type,
+      tags,
+      body,
+      updatedBy: this.person(current?.publishedBy ?? draft.updatedBy),
+      updatedAt: current?.publishedAt ?? draft.updatedAt,
+    }
+  }
+
+  private answerVersions(
+    me: MockUser,
+    projectId: string,
+    documentId: string,
+    versionId: string | undefined,
+    method: string,
+    search: URLSearchParams,
+    input: Record<string, unknown>,
+  ): Reply {
+    const document = this.visibleDocuments(me, projectId).find(({ id }) => id === documentId)
+    if (!document) return error(404, 'DOCUMENT_NOT_FOUND')
+    const versions = (document.versions ??= [])
+    const view = (version: MockVersion) => ({ ...version, publishedBy: this.person(version.publishedBy) })
+    if (method === 'GET' && !versionId) return this.page([...versions].reverse().map(view), search)
+
+    const earlier = versions.find(({ id }) => id === versionId)
+    if (versionId && !earlier) return error(404, 'DOCUMENT_VERSION_NOT_FOUND')
+    if (method === 'GET') return { status: 200, body: view(earlier!) }
+
+    const hasDraft = versions.length === 0 || Boolean(document.hasDraft)
+    if (earlier && hasDraft) return error(409, 'DOCUMENT_DRAFT_EXISTS', 'This document has unpublished changes.')
+    if (earlier && input.revision !== document.revision) return error(409, 'DOCUMENT_REVISION_CONFLICT', 'The document changed.')
+    if (!earlier && (!hasDraft || input.revision !== document.draft.revision)) {
+      return error(409, 'DOCUMENT_DRAFT_REVISION_CONFLICT', 'Someone else saved this draft.')
+    }
+    const { title, description, type, tags, body } = earlier ?? document.draft
+    const now = new Date().toISOString()
+    const published: MockVersion = {
+      id: uuid('version'),
+      versionNumber: versions.length + 1,
+      title,
+      description,
+      type,
+      tags,
+      body,
+      publishedBy: me.id,
+      publishedAt: now,
+    }
+    versions.push(published)
+    const revision = document.draft.revision + (earlier ? 1 : 0)
+    document.draft = { title, description, type, tags, body, revision, updatedBy: me.id, updatedAt: now }
+    document.hasDraft = false
+    document.revision += 1
+    return { status: 201, body: view(published) }
   }
 
   private answerDocuments(
@@ -1101,7 +1192,7 @@ export class MockBackend {
     search: URLSearchParams,
     input: Record<string, unknown>,
   ): Reply {
-    const documents = this.documents.filter((document) => document.projectId === projectId)
+    const documents = this.visibleDocuments(me, projectId)
     const content = (revision: number): MockDraft => ({
       title: String(input.title),
       description: (input.description as string | null) ?? null,
@@ -1117,7 +1208,7 @@ export class MockBackend {
         (other) =>
           other.id !== id &&
           other.knowledgeBaseId === knowledgeBaseId &&
-          other.draft.title.toLowerCase() === title.toLowerCase(),
+          [other.draft.title, other.versions?.at(-1)?.title].some((used) => used?.toLowerCase() === title.toLowerCase()),
       )
     const titleTaken = error(409, 'DOCUMENT_TITLE_ALREADY_EXISTS', 'Another document in this knowledge base has this title.')
     const isBaseHere = (baseId: unknown) => this.knowledgeBases.some((base) => base.id === baseId && base.projectId === projectId)
@@ -1126,7 +1217,7 @@ export class MockBackend {
       if (method === 'GET') {
         const baseId = search.get('knowledgeBaseId')
         const matching = documents.filter((document) => !baseId || document.knowledgeBaseId === baseId)
-        return this.page(matching.map((document) => this.documentView(document)), search)
+        return this.page(matching.map((document) => this.documentView(me, document)), search)
       }
       if (!isBaseHere(input.knowledgeBaseId)) return error(404, 'KNOWLEDGE_BASE_NOT_FOUND')
       if (isTitleTaken(input.knowledgeBaseId, String(input.title))) return titleTaken
@@ -1139,7 +1230,7 @@ export class MockBackend {
         draft: content(1),
       }
       this.documents.push(created)
-      return { status: 201, body: this.documentView(created) }
+      return { status: 201, body: this.documentView(me, created) }
     }
 
     const document = documents.find((candidate) => candidate.id === id)
@@ -1151,6 +1242,7 @@ export class MockBackend {
         }
         if (isTitleTaken(document.knowledgeBaseId, String(input.title))) return titleTaken
         document.draft = content(document.draft.revision + 1)
+        document.hasDraft = true
       }
       return { status: 200, body: { ...document.draft, documentId: id, updatedBy: this.person(document.draft.updatedBy) } }
     }
@@ -1166,7 +1258,7 @@ export class MockBackend {
       }
       Object.assign(document, input, { revision: document.revision + 1 })
     }
-    return { status: 200, body: this.documentView(document) }
+    return { status: 200, body: this.documentView(me, document) }
   }
 
   private answerRegistry(me: MockUser, path: string, search: URLSearchParams): Reply {

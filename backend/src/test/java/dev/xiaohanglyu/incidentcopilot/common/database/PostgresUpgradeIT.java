@@ -141,7 +141,7 @@ class PostgresUpgradeIT {
         List<String> history = Snapshot.flywayHistory(jdbcTemplate);
 
         assertThat(history.subList(0, 3)).isEqualTo(sourceBeforeUpgrade.flywayHistory());
-        assertThat(history).hasSize(12);
+        assertThat(history).hasSize(13);
         assertThat(history.get(3)).startsWith("4|use uuid v7 for primary keys|").endsWith("|t");
         assertThat(history.get(4)).startsWith("5|rename application tables to singular|").endsWith("|t");
         assertThat(history.get(5)).startsWith("6|create incidents|").endsWith("|t");

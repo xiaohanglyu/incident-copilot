@@ -64,7 +64,7 @@ class DatabaseMigrationIT {
         List<String> versions = jdbcTemplate.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class);
 
-        assertThat(versions).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
+        assertThat(versions).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13");
         assertThat(jdbcTemplate.queryForObject("SHOW server_version", String.class)).startsWith("18.7");
     }
 
@@ -82,8 +82,8 @@ class DatabaseMigrationIT {
                 SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename <> 'flyway_schema_history'
                 """, String.class);
 
-        assertThat(tables).containsExactly("app_user", "document", "document_draft", "incident", "incident_event",
-                "investigation_message", "investigation_session", "knowledge_base", "mcp_template",
+        assertThat(tables).containsExactly("app_user", "document", "document_draft", "document_version", "incident",
+                "incident_event", "investigation_message", "investigation_session", "knowledge_base", "mcp_template",
                 "mcp_template_version", "project", "project_user_role", "role", "system_initialization",
                 "tool_execution", "user_role");
         assertThat(constraintsAndIndexes).isNotEmpty().allSatisfy(name -> assertThat(tables)
@@ -134,8 +134,8 @@ class DatabaseMigrationIT {
                 SELECT column_default FROM information_schema.columns
                 WHERE table_name IN ('app_user', 'project', 'incident', 'incident_event', 'investigation_session',
                                      'investigation_message', 'tool_execution', 'knowledge_base', 'document',
-                                     'mcp_template', 'mcp_template_version') AND column_name = 'id'
-                """, String.class)).containsOnly("uuidv7()").hasSize(11);
+                                     'document_version', 'mcp_template', 'mcp_template_version') AND column_name = 'id'
+                """, String.class)).containsOnly("uuidv7()").hasSize(12);
     }
 
     @Test
@@ -238,11 +238,58 @@ class DatabaseMigrationIT {
     }
 
     @Test
+    void addsVersionsToExistingDocumentsAndKeepsThemImmutable() {
+        DataSource source = dataSourceFor(freshDatabase("document_version_upgrade"));
+        Flyway.configure().dataSource(source).target("12").load().migrate();
+        JdbcTemplate database = new JdbcTemplate(source);
+        UUID actor = database.queryForObject("""
+                INSERT INTO app_user (issuer, subject, created_at, updated_at, last_login_at)
+                VALUES ('issuer', 'owner', now(), now(), now()) RETURNING id
+                """, UUID.class);
+        UUID project = database.queryForObject("""
+                INSERT INTO project (name, status, created_by, created_at, updated_at)
+                VALUES ('Commerce', 'ACTIVE', ?, now(), now()) RETURNING id
+                """, UUID.class, actor);
+        UUID base = database.queryForObject("""
+                INSERT INTO knowledge_base (project_id, name, revision, created_by, updated_by, created_at, updated_at)
+                VALUES (?, 'Operations', 1, ?, ?, now(), now()) RETURNING id
+                """, UUID.class, project, actor, actor);
+        String insertDocument = """
+                INSERT INTO document (project_id, knowledge_base_id, source, revision, created_by, updated_by,
+                                      created_at, updated_at)
+                VALUES (?, ?, 'MANUAL', 1, ?, ?, now(), now()) RETURNING id
+                """;
+        UUID document = database.queryForObject(insertDocument, UUID.class, project, base, actor, actor);
+        UUID other = database.queryForObject(insertDocument, UUID.class, project, base, actor, actor);
+
+        assertThat(Flyway.configure().dataSource(source).target("13").load().migrate().migrationsExecuted).isOne();
+
+        assertThat(database.queryForObject("SELECT count(*) FROM document WHERE current_version_id IS NULL",
+                Long.class)).isEqualTo(2);
+        String insertVersion = """
+                INSERT INTO document_version (project_id, document_id, version_number, title, document_type, body,
+                                              draft_revision, published_by, published_at)
+                VALUES (?, ?, ?, 'Failover', 'RUNBOOK', '', 1, ?, now()) RETURNING id
+                """;
+        UUID version = database.queryForObject(insertVersion, UUID.class, project, document, 1, actor);
+        assertThatThrownBy(() -> database.queryForObject(insertVersion, UUID.class, project, document, 1, actor))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        String makeCurrent = "UPDATE document SET current_version_id = ? WHERE id = ?";
+        assertThat(database.update(makeCurrent, version, document)).isOne();
+        assertThatThrownBy(() -> database.update(makeCurrent, version, other))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> database.update("UPDATE document_version SET body = 'Changed'"))
+                .hasMessageContaining("append-only");
+        assertThatThrownBy(() -> database.update("DELETE FROM document_version"))
+                .hasMessageContaining("append-only");
+    }
+
+    @Test
     void seedsTheGitHubTemplateOnceIntoAnExistingDatabase() {
         DataSource source = dataSourceFor(freshDatabase("mcp_template_upgrade"));
         Flyway.configure().dataSource(source).target("11").load().migrate();
         JdbcTemplate database = new JdbcTemplate(source);
-        Flyway latest = Flyway.configure().dataSource(source).load();
+        Flyway latest = Flyway.configure().dataSource(source).target("12").load();
 
         assertThat(latest.migrate().migrationsExecuted).isOne();
         assertThat(database.queryForMap("""

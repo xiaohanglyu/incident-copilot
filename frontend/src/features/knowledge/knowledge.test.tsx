@@ -14,6 +14,9 @@ const project = { id: PROJECT, name: 'Commerce', description: null, status: 'ACT
 const api = `/api/v1/projects/${PROJECT}`
 const knowledge = `/projects/${PROJECT}/knowledge`
 const documentPage = `${knowledge}/documents/${DOCUMENT}`
+const editPage = `${documentPage}/edit`
+const MANAGER = ['VIEW_PROJECT', 'VIEW_DOCUMENTS', 'MANAGE_DOCUMENTS']
+const READER = ['VIEW_PROJECT', 'VIEW_DOCUMENTS']
 
 function grantsFor(permissions: string[]): Grants {
   return {
@@ -34,8 +37,33 @@ const base = (id: string, name: string, overrides = {}) => ({
 
 type Handlers = NonNullable<NonNullable<Parameters<typeof testBackend>[0]>['handlers']>
 
+type Version = {
+  id: string
+  versionNumber: number
+  title: string
+  description: string | null
+  type: string
+  tags: string[]
+  body: string
+  publishedBy: { id: string; displayName: string }
+  publishedAt: string
+}
+
+const version = (versionNumber: number, overrides: Partial<Version> = {}): Version => ({
+  id: `version-${versionNumber}`,
+  versionNumber,
+  title: 'Failover',
+  description: null,
+  type: 'RUNBOOK',
+  tags: ['database'],
+  body: `# Published ${versionNumber}`,
+  publishedBy: { id: alice.id, displayName: 'Alice Chen' },
+  publishedAt: `2026-12-${10 + versionNumber}T08:30:00Z`,
+  ...overrides,
+})
+
 /** Two bases and one document that change as a backend would, recording every write. */
-function knowledgeBackend({ isEmpty = false, handlers = {} as Handlers, permissions = ['VIEW_PROJECT', 'MANAGE_DOCUMENTS'] } = {}) {
+function knowledgeBackend({ isEmpty = false, handlers = {} as Handlers, permissions = MANAGER } = {}) {
   const state = {
     bases: isEmpty ? [] : [base(ARCHIVE, 'Archive', { enabled: false }), base(OPERATIONS, 'Operations', { documentCount: 1 })],
     document: { id: DOCUMENT, knowledgeBaseId: OPERATIONS, enabled: true, revision: 1 },
@@ -50,12 +78,36 @@ function knowledgeBackend({ isEmpty = false, handlers = {} as Handlers, permissi
       updatedBy: { id: alice.id, displayName: 'Alice Chen' },
       updatedAt: '2026-12-16T08:30:00Z',
     },
+    hasDraft: true,
+    versions: [] as Version[],
     isDeleted: false,
   }
   const writes: TestRequest[] = []
   const documentView = () => {
-    const { title, description, type, tags, updatedAt } = state.draft
-    return { ...state.document, title, description, type, tags, updatedAt }
+    const current = state.versions.at(-1)
+    const { title, description, type, tags, body } = current ?? state.draft
+    return {
+      ...state.document,
+      status: current ? 'PUBLISHED' : 'DRAFT',
+      currentVersionId: current?.id ?? null,
+      versionNumber: current?.versionNumber ?? null,
+      hasDraft: permissions.includes('MANAGE_DOCUMENTS') ? state.hasDraft : null,
+      title,
+      description,
+      type,
+      tags,
+      body,
+      updatedBy: current?.publishedBy ?? state.draft.updatedBy,
+      updatedAt: current?.publishedAt ?? state.draft.updatedAt,
+    }
+  }
+  const versionsPath = `${api}/documents/${DOCUMENT}/versions`
+  const addVersion = (content: Partial<Version>) => {
+    const number = state.versions.length + 1
+    const added = version(number, { ...content, id: `version-${number}`, versionNumber: number })
+    state.versions.push(added)
+    state.document.revision += 1
+    return json(added, 201)
   }
   const backend = testBackend({
     grants: grantsFor(permissions),
@@ -115,7 +167,27 @@ function knowledgeBackend({ isEmpty = false, handlers = {} as Handlers, permissi
         const body = request.body as { revision: number }
         if (body.revision !== state.draft.revision) return apiError(409, 'DOCUMENT_DRAFT_REVISION_CONFLICT', 'Someone else saved this draft.')
         Object.assign(state.draft, body, { revision: state.draft.revision + 1 })
+        state.hasDraft = true
         return json(state.draft)
+      },
+      [`GET ${versionsPath}`]: ({ search }) => page([...state.versions].reverse(), search),
+      [`GET ${versionsPath}/version-1`]: () => json(state.versions[0]),
+      [`GET ${versionsPath}/version-2`]: () => json(state.versions[1]),
+      [`POST ${versionsPath}`]: (request) => {
+        writes.push(request)
+        const body = request.body as { revision: number }
+        if (!state.hasDraft || body.revision !== state.draft.revision) {
+          return apiError(409, 'DOCUMENT_DRAFT_REVISION_CONFLICT', 'Someone else saved this draft.')
+        }
+        state.hasDraft = false
+        const { title, description, type, tags, body: text } = state.draft
+        return addVersion({ title, description, type, tags, body: text })
+      },
+      [`POST ${versionsPath}/version-1/rollback`]: (request) => {
+        writes.push(request)
+        const body = request.body as { revision: number }
+        if (body.revision !== state.document.revision) return apiError(409, 'DOCUMENT_REVISION_CONFLICT', 'The document changed.')
+        return addVersion(state.versions[0]!)
       },
       ...handlers,
     },
@@ -211,7 +283,21 @@ describe('Knowledge page', () => {
     expect(within(dialog).getByRole('button', { name: 'Delete' })).toBeDisabled()
   })
 
-  it('refuses someone who may not manage documents without asking for any', async () => {
+  it('shows a reader the published documents and nothing to change', async () => {
+    const backend = knowledgeBackend({ permissions: READER })
+    backend.state.versions.push(version(1))
+    await renderApp(`${knowledge}?knowledgeBaseId=${OPERATIONS}`, backend)
+
+    const row = (await screen.findByRole('link', { name: 'Failover' })).closest('li')!
+    expect(row).toHaveTextContent('Published v1')
+    expect(row).not.toHaveTextContent('Unpublished changes')
+    for (const name of ['New Knowledge Base', 'Edit', 'Delete']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+    }
+    expect(screen.queryByRole('link', { name: 'New Document' })).not.toBeInTheDocument()
+  })
+
+  it('refuses someone who may not read documents without asking for any', async () => {
     const backend = knowledgeBackend({ permissions: ['VIEW_PROJECT', 'VIEW_INCIDENT'] })
     await renderApp(knowledge, backend)
 
@@ -237,7 +323,7 @@ describe('New Document page', () => {
     expect(preview).toHaveTextContent('<script>window.hacked = true</script>')
     await actor.click(screen.getByRole('button', { name: 'Save draft' }))
 
-    await waitFor(() => expect(router.state.location.pathname).toBe(documentPage))
+    await waitFor(() => expect(router.state.location.pathname).toBe(editPage))
     expect(await screen.findByRole('heading', { name: 'Rollback' })).toBeInTheDocument()
     expect(screen.queryByText('Leave without saving?')).not.toBeInTheDocument()
     expect(backend.writes[0]!.body).toEqual({
@@ -274,11 +360,133 @@ describe('New Document page', () => {
   })
 })
 
-describe('Document page', () => {
+describe('Published document', () => {
+  it('shows a reader the current version and its history without asking for the draft', async () => {
+    const actor = userEvent.setup()
+    const backend = knowledgeBackend({ permissions: READER })
+    backend.state.versions.push(version(1, { title: 'Old failover' }), version(2, { body: '# Now\n\n<script>window.hacked = true</script>' }))
+    await renderApp(documentPage, backend)
+
+    const content = await screen.findByRole('article', { name: 'Document content' })
+    expect(within(content).getByRole('heading', { name: 'Now' })).toBeInTheDocument()
+    expect(content.querySelector('script')).toBeNull()
+    expect(content).toHaveTextContent('Published by Alice Chen')
+    expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+    expect(backend.calls('GET', `${api}/documents/${DOCUMENT}/draft`)).toHaveLength(0)
+    const history = screen.getByRole('region', { name: 'Version history' })
+    expect((await within(history).findByRole('link', { name: 'v2 · Failover' })).closest('li')).toHaveTextContent('Current')
+
+    await actor.click(within(history).getByRole('link', { name: 'v1 · Old failover' }))
+    expect(await screen.findByRole('heading', { name: 'Published 1' })).toBeInTheDocument()
+    expect(screen.getByText(/Earlier version/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Roll back to this version' })).not.toBeInTheDocument()
+  })
+
+  it('opens a document that was never published in its editor', async () => {
+    const { router } = await renderApp(documentPage, knowledgeBackend())
+
+    await screen.findByLabelText('Markdown')
+    expect(router.state.location.pathname).toBe(editPage)
+  })
+
+  it('publishes only saved text and then shows it', async () => {
+    const actor = userEvent.setup()
+    const backend = knowledgeBackend()
+    const { router } = await renderApp(editPage, backend)
+    const publish = await screen.findByRole('button', { name: 'Publish' })
+    expect(publish).toBeEnabled()
+
+    await actor.type(screen.getByLabelText('Markdown'), ' done')
+    expect(publish).toBeDisabled()
+    await actor.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(publish).toBeEnabled())
+    await actor.click(publish)
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(documentPage))
+    expect(await screen.findByRole('heading', { name: 'Steps done' })).toBeInTheDocument()
+    expect(screen.getByText(/Published v1/)).toBeInTheDocument()
+    expect(backend.writes[1]!.body).toEqual({ revision: 2 })
+  })
+
+  it('starts a new draft from the published version only when it is saved', async () => {
+    const actor = userEvent.setup()
+    const backend = knowledgeBackend()
+    backend.state.versions.push(version(1))
+    Object.assign(backend.state, { hasDraft: false })
+    backend.state.draft.body = '# Published 1'
+    await renderApp(documentPage, backend)
+
+    await actor.click(await screen.findByRole('link', { name: 'Edit' }))
+    expect(await screen.findByLabelText('Markdown')).toHaveValue('# Published 1')
+    expect(screen.getByText('No changes since the published version')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled()
+    expect(backend.writes).toHaveLength(0)
+    await actor.type(screen.getByLabelText('Markdown'), ' next')
+    await actor.click(screen.getByRole('button', { name: 'Save draft' }))
+
+    expect(await screen.findByText('Unpublished changes')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled())
+  })
+
+  it('offers the newer draft when someone saved before the publication', async () => {
+    const actor = userEvent.setup()
+    const backend = knowledgeBackend()
+    await renderApp(editPage, backend)
+    const publish = await screen.findByRole('button', { name: 'Publish' })
+    Object.assign(backend.state.draft, { body: 'Theirs', revision: 2 })
+
+    await actor.click(publish)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Someone else saved this draft.')
+    await actor.click(screen.getByRole('button', { name: 'Reload draft' }))
+
+    await waitFor(() => expect(screen.getByLabelText('Markdown')).toHaveValue('Theirs'))
+    expect(backend.state.versions).toHaveLength(0)
+  })
+
+  it('rolls back after confirmation by publishing the earlier version again', async () => {
+    const actor = userEvent.setup()
+    const backend = knowledgeBackend()
+    backend.state.versions.push(version(1), version(2))
+    Object.assign(backend.state, { hasDraft: false })
+    const { router } = await renderApp(`${documentPage}/versions/version-1`, backend)
+
+    await actor.click(await screen.findByRole('button', { name: 'Roll back to this version' }))
+    expect(backend.writes).toHaveLength(0)
+    await actor.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Roll back' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(documentPage))
+    expect(await screen.findByRole('heading', { name: 'Published 1' })).toBeInTheDocument()
+    expect(await screen.findByText(/Published v3/)).toBeInTheDocument()
+    expect(backend.writes[0]!.body).toEqual({ revision: 1 })
+  })
+
+  it('reads the document again after a refused rollback', async () => {
+    const actor = userEvent.setup()
+    const backend = knowledgeBackend()
+    backend.state.versions.push(version(1), version(2))
+    Object.assign(backend.state, { hasDraft: false })
+    await renderApp(`${documentPage}/versions/version-1`, backend)
+    await screen.findByRole('button', { name: 'Roll back to this version' })
+    Object.assign(backend.state, { hasDraft: true })
+    backend.state.document.revision = 2
+
+    await actor.click(screen.getByRole('button', { name: 'Roll back to this version' }))
+    const dialog = await screen.findByRole('dialog')
+    await actor.click(within(dialog).getByRole('button', { name: 'Roll back' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('The document changed.')
+    await actor.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+    expect(await screen.findByText(/Publish them before you roll back/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Roll back to this version' })).not.toBeInTheDocument()
+  })
+})
+
+describe('Document editor', () => {
   it('saves the draft from its own revision and offers nothing to save afterwards', async () => {
     const actor = userEvent.setup()
     const backend = knowledgeBackend()
-    await renderApp(documentPage, backend)
+    await renderApp(editPage, backend)
     const save = await screen.findByRole('button', { name: 'Save draft' })
     expect(save).toBeDisabled()
 
@@ -298,7 +506,7 @@ describe('Document page', () => {
     const actor = userEvent.setup()
     const reply = deferred<Response>()
     const backend = knowledgeBackend({ handlers: { [`PUT ${api}/documents/${DOCUMENT}/draft`]: () => reply.promise } })
-    await renderApp(documentPage, backend)
+    await renderApp(editPage, backend)
 
     await actor.type(await screen.findByLabelText('Markdown'), ' one')
     await actor.click(screen.getByRole('button', { name: 'Save draft' }))
@@ -313,7 +521,7 @@ describe('Document page', () => {
   it('keeps the edits after a conflict until the owner discards them', async () => {
     const actor = userEvent.setup()
     const backend = knowledgeBackend()
-    await renderApp(documentPage, backend)
+    await renderApp(editPage, backend)
     await actor.type(await screen.findByLabelText('Markdown'), ' mine')
     Object.assign(backend.state.draft, { body: 'Theirs', revision: 2 })
 
@@ -329,7 +537,7 @@ describe('Document page', () => {
 
   it('warns before unsaved edits are lost by leaving or reloading', async () => {
     const actor = userEvent.setup()
-    const { router } = await renderApp(documentPage, knowledgeBackend())
+    const { router } = await renderApp(editPage, knowledgeBackend())
     await actor.type(await screen.findByLabelText('Markdown'), ' mine')
     const back = within(screen.getByRole('main')).getByRole('link', { name: 'Knowledge' })
 
@@ -339,7 +547,7 @@ describe('Document page', () => {
 
     await actor.click(back)
     await actor.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Keep editing' }))
-    expect(router.state.location.pathname).toBe(documentPage)
+    expect(router.state.location.pathname).toBe(editPage)
     expect(screen.getByLabelText('Markdown')).toHaveValue('# Steps mine')
 
     await actor.click(back)
@@ -349,7 +557,7 @@ describe('Document page', () => {
 
   it('leaves at once when nothing changed', async () => {
     const actor = userEvent.setup()
-    const { router } = await renderApp(documentPage, knowledgeBackend())
+    const { router } = await renderApp(editPage, knowledgeBackend())
     await screen.findByLabelText('Markdown')
 
     await actor.click(within(screen.getByRole('main')).getByRole('link', { name: 'Knowledge' }))
@@ -360,7 +568,7 @@ describe('Document page', () => {
   it('moves the document and turns AI Retrieval off without touching unsaved text', async () => {
     const actor = userEvent.setup()
     const backend = knowledgeBackend()
-    await renderApp(documentPage, backend)
+    await renderApp(editPage, backend)
     await actor.type(await screen.findByLabelText('Markdown'), ' mine')
 
     await waitFor(() => expect(screen.getByLabelText('Knowledge base')).toBeEnabled())
@@ -381,7 +589,7 @@ describe('Document page', () => {
   it('reloads the settings after someone else changed them', async () => {
     const actor = userEvent.setup()
     const backend = knowledgeBackend()
-    await renderApp(documentPage, backend)
+    await renderApp(editPage, backend)
     await screen.findByLabelText('Markdown')
     Object.assign(backend.state.document, { enabled: false, revision: 2 })
 
@@ -396,7 +604,7 @@ describe('Document page', () => {
   it('deletes the document after confirmation, even with unsaved edits', async () => {
     const actor = userEvent.setup()
     const backend = knowledgeBackend()
-    const { router } = await renderApp(documentPage, backend)
+    const { router } = await renderApp(editPage, backend)
     await actor.type(await screen.findByLabelText('Markdown'), ' mine')
 
     await actor.click(screen.getByRole('button', { name: 'Delete' }))
@@ -411,7 +619,7 @@ describe('Document page', () => {
   it('says when the document does not exist', async () => {
     const backend = knowledgeBackend()
     backend.state.isDeleted = true
-    await renderApp(documentPage, backend)
+    await renderApp(editPage, backend)
 
     expect(await screen.findByText('Document not found')).toBeInTheDocument()
   })

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toRequestError } from '@/api/request-error'
 import { useRefreshGrants } from '@/features/access/use-access'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
-import { fetchKnowledgeBases, knowledgeKeys } from './knowledge-api'
+import { fetchDocument, fetchKnowledgeBases, knowledgeKeys } from './knowledge-api'
 
 /** Every knowledge base in the project, by name. */
 export function useKnowledgeBases(projectId: string) {
@@ -11,6 +11,17 @@ export function useKnowledgeBases(projectId: string) {
   return useQuery({
     queryKey: knowledgeKeys.knowledgeBases(user.id, projectId),
     queryFn: ({ signal }) => fetchKnowledgeBases(session, projectId, signal),
+  })
+}
+
+/** The document as the user may see it. */
+export function useDocument(projectId: string, documentId: string, isEnabled = true) {
+  const session = useSession()
+  const user = useCurrentUser()
+  return useQuery({
+    queryKey: knowledgeKeys.document(user.id, projectId, documentId),
+    queryFn: ({ signal }) => fetchDocument(session, projectId, documentId, signal),
+    enabled: isEnabled,
   })
 }
 

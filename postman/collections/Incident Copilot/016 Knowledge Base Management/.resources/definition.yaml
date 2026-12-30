@@ -4,8 +4,8 @@ description: |-
   Run in order with the Collection Runner. Cases 02-09 sign in Alice (the local
   bootstrap admin) and Bob through Keycloak with the `keycloakTestUserPassword` vault
   secret. Alice creates a project owned by Bob. Bob creates two knowledge bases, writes
-  a draft, moves it, and deletes its base; the refused changes leave everything as it
-  was. Alice disables the project at the end and can still read its knowledge bases,
+  a draft, moves it, publishes it, and rolls it back to its first version, then deletes
+  its base; the refused changes leave everything as it was. Alice disables the project at the end and can still read its knowledge bases,
   but Bob cannot. No model is needed.
 order: 10000
 scripts:

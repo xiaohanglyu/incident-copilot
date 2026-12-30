@@ -42,45 +42,50 @@ public class DocumentDraftRepository {
                 .optional();
     }
 
-    /** Whether any document in the base uses the title, ignoring case. */
-    public boolean isTitleTaken(UUID knowledgeBaseId, String title) {
+    /**
+     * What a new draft of a published document starts from: the current version's content, at
+     * the revision the first save must name. Nothing is stored until that save.
+     */
+    public Optional<DocumentDraftView> findStartingPoint(UUID projectId, UUID documentId) {
         return jdbcClient.sql("""
-                SELECT EXISTS (SELECT 1 FROM document_draft draft JOIN document d ON d.id = draft.document_id
-                               WHERE d.knowledge_base_id = :knowledgeBaseId AND d.deleted_at IS NULL
-                                 AND lower(draft.title) = lower(:title))
+                SELECT version.document_id, version.title, version.description, version.document_type, version.tags,
+                       version.body, version.draft_revision AS revision, version.published_by AS created_by,
+                       version.published_by AS updated_by, version.published_at AS created_at,
+                       version.published_at AS updated_at, publisher.display_name AS creator_name,
+                       publisher.display_name AS updater_name
+                FROM document d
+                JOIN document_version version ON version.id = d.current_version_id
+                JOIN app_user publisher ON publisher.id = version.published_by
+                WHERE d.project_id = :projectId AND d.id = :documentId AND d.deleted_at IS NULL
                 """)
-                .param("knowledgeBaseId", knowledgeBaseId)
-                .param("title", title)
-                .query(Boolean.class)
-                .single();
-    }
-
-    /** Whether a document other than this one uses the title in the base, ignoring case. */
-    public boolean isTitleTakenByAnother(UUID knowledgeBaseId, String title, UUID documentId) {
-        return jdbcClient.sql("""
-                SELECT EXISTS (SELECT 1 FROM document_draft draft JOIN document d ON d.id = draft.document_id
-                               WHERE d.knowledge_base_id = :knowledgeBaseId AND d.deleted_at IS NULL
-                                 AND lower(draft.title) = lower(:title)
-                                 AND d.id <> :documentId)
-                """)
-                .param("knowledgeBaseId", knowledgeBaseId)
-                .param("title", title)
+                .param("projectId", projectId)
                 .param("documentId", documentId)
-                .query(Boolean.class)
-                .single();
+                .query(DocumentDraftRepository::draftOf)
+                .optional();
     }
 
-    /** Inserts the document's draft at revision 1. */
+    /** Inserts a new document's draft at revision 1. */
     public void insert(UUID projectId, UUID documentId, DocumentContent content, UUID actorId) {
+        insert(projectId, documentId, content, 1, actorId);
+    }
+
+    /** Inserts a published document's draft at the revision after the one it started from. */
+    public void insertAfter(UUID projectId, UUID documentId, long startingRevision, DocumentContent content,
+            UUID actorId) {
+        insert(projectId, documentId, content, startingRevision + 1, actorId);
+    }
+
+    private void insert(UUID projectId, UUID documentId, DocumentContent content, long revision, UUID actorId) {
         jdbcClient.sql("""
                 INSERT INTO document_draft (document_id, project_id, title, description, document_type, tags, body,
                                             revision, created_by, updated_by, created_at, updated_at)
-                VALUES (:documentId, :projectId, :title, :description, :type, :tags, :body, 1, :actorId, :actorId,
-                        now(), now())
+                VALUES (:documentId, :projectId, :title, :description, :type, :tags, :body, :revision, :actorId,
+                        :actorId, now(), now())
                 """)
                 .param("documentId", documentId)
                 .param("projectId", projectId)
                 .params(contentParameters(content))
+                .param("revision", revision)
                 .param("actorId", actorId)
                 .update();
     }
@@ -102,7 +107,14 @@ public class DocumentDraftRepository {
                 .update() == 1;
     }
 
-    private static Map<String, Object> contentParameters(DocumentContent content) {
+    public void delete(UUID projectId, UUID documentId) {
+        jdbcClient.sql("DELETE FROM document_draft WHERE project_id = :projectId AND document_id = :documentId")
+                .param("projectId", projectId)
+                .param("documentId", documentId)
+                .update();
+    }
+
+    static Map<String, Object> contentParameters(DocumentContent content) {
         Map<String, Object> parameters = new HashMap<>();
         parameters.put("title", content.title());
         parameters.put("description", content.description());

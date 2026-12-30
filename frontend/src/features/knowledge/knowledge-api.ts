@@ -18,6 +18,9 @@ export const DOCUMENT_TYPES = [
 
 export type DocumentType = (typeof DOCUMENT_TYPES)[number]
 
+/** DRAFT means never published. */
+export type DocumentStatus = 'DRAFT' | 'PUBLISHED'
+
 export type KnowledgeBase = {
   id: string
   name: string
@@ -39,11 +42,33 @@ export type DocumentSummary = {
   type: DocumentType
   tags: string[]
   enabled: boolean
+  status: DocumentStatus
+  /** The current version's number, or null before the first publication. */
+  versionNumber: number | null
+  /** Whether a draft exists, or null when the user may not know. */
+  hasDraft: boolean | null
   updatedAt: string
 }
 
-/** A document's settings and the title it is shown under. Its draft has its own revision. */
-export type KnowledgeDocument = DocumentSummary & { revision: number }
+/** A document's settings and the content shown for it. Its draft has its own revision. */
+export type KnowledgeDocument = DocumentSummary & {
+  currentVersionId: string | null
+  body: string
+  updatedBy: UserReference
+  revision: number
+}
+
+/** A publication in a document's history. */
+export type DocumentVersionSummary = {
+  id: string
+  versionNumber: number
+  title: string
+  type: DocumentType
+  publishedBy: UserReference
+  publishedAt: string
+}
+
+export type DocumentVersion = DocumentVersionSummary & { description: string | null; tags: string[]; body: string }
 
 export type DocumentDraft = {
   documentId: string
@@ -83,6 +108,22 @@ function tags(object: Record<string, unknown>): string[] {
   return object.tags as string[]
 }
 
+/** The Markdown as written. An empty body is valid. */
+function markdownBody(object: Record<string, unknown>): string {
+  if (typeof object.body !== 'string') throw invalidResponse('body')
+  return object.body
+}
+
+function userReference(object: Record<string, unknown>, key: string): UserReference {
+  const user = asObject(object[key], key)
+  return { id: requiredString(user, 'id'), displayName: nullableString(user, 'displayName') }
+}
+
+function documentStatus(object: Record<string, unknown>): DocumentStatus {
+  if (object.status !== 'DRAFT' && object.status !== 'PUBLISHED') throw invalidResponse('status')
+  return object.status
+}
+
 export const decodeKnowledgeBase: Decoder<KnowledgeBase> = (json) => {
   const object = asObject(json, 'knowledge base')
   return {
@@ -105,29 +146,57 @@ export const decodeDocumentSummary: Decoder<DocumentSummary> = (json) => {
     type: documentType(object),
     tags: tags(object),
     enabled: requiredBoolean(object, 'enabled'),
+    status: documentStatus(object),
+    versionNumber: object.versionNumber === null ? null : wholeNumber(object, 'versionNumber', 1),
+    hasDraft: object.hasDraft === null ? null : requiredBoolean(object, 'hasDraft'),
     updatedAt: requiredString(object, 'updatedAt'),
   }
 }
 
-export const decodeDocument: Decoder<KnowledgeDocument> = (json) => ({
-  ...decodeDocumentSummary(json),
-  revision: wholeNumber(asObject(json, 'document'), 'revision', 1),
-})
+export const decodeDocument: Decoder<KnowledgeDocument> = (json) => {
+  const object = asObject(json, 'document')
+  return {
+    ...decodeDocumentSummary(json),
+    currentVersionId: nullableString(object, 'currentVersionId'),
+    body: markdownBody(object),
+    updatedBy: userReference(object, 'updatedBy'),
+    revision: wholeNumber(object, 'revision', 1),
+  }
+}
+
+export const decodeVersionSummary: Decoder<DocumentVersionSummary> = (json) => {
+  const object = asObject(json, 'document version')
+  return {
+    id: requiredString(object, 'id'),
+    versionNumber: wholeNumber(object, 'versionNumber', 1),
+    title: requiredString(object, 'title'),
+    type: documentType(object),
+    publishedBy: userReference(object, 'publishedBy'),
+    publishedAt: requiredString(object, 'publishedAt'),
+  }
+}
+
+export const decodeVersion: Decoder<DocumentVersion> = (json) => {
+  const object = asObject(json, 'document version')
+  return {
+    ...decodeVersionSummary(json),
+    description: nullableString(object, 'description'),
+    tags: tags(object),
+    body: markdownBody(object),
+  }
+}
 
 export const decodeDraft: Decoder<DocumentDraft> = (json) => {
   const object = asObject(json, 'draft')
-  const updatedBy = asObject(object.updatedBy, 'updatedBy')
-  // An empty body is a valid draft.
-  if (typeof object.body !== 'string') throw invalidResponse('body')
   return {
     documentId: requiredString(object, 'documentId'),
     title: requiredString(object, 'title'),
     description: nullableString(object, 'description'),
     type: documentType(object),
     tags: tags(object),
-    body: object.body,
+    body: markdownBody(object),
     revision: wholeNumber(object, 'revision', 1),
-    updatedBy: { id: requiredString(updatedBy, 'id'), displayName: nullableString(updatedBy, 'displayName') },
+    updatedBy: userReference(object, 'updatedBy'),
     updatedAt: requiredString(object, 'updatedAt'),
   }
 }
@@ -143,6 +212,10 @@ export const knowledgeKeys = {
     [...knowledgeKeys.all(userId, projectId), 'document', documentId] as const,
   draft: (userId: string, projectId: string, documentId: string) =>
     [...knowledgeKeys.all(userId, projectId), 'draft', documentId] as const,
+  versions: (userId: string, projectId: string, documentId: string) =>
+    [...knowledgeKeys.all(userId, projectId), 'versions', documentId] as const,
+  version: (userId: string, projectId: string, documentId: string, versionId: string) =>
+    [...knowledgeKeys.all(userId, projectId), 'version', documentId, versionId] as const,
 }
 
 const knowledgeBasesPath = (projectId: string) => `${projectPath(projectId)}/knowledge-bases`
@@ -151,6 +224,9 @@ const knowledgeBasePath = (projectId: string, knowledgeBaseId: string) =>
 const documentsPath = (projectId: string) => `${projectPath(projectId)}/documents`
 const documentPath = (projectId: string, documentId: string) =>
   `${documentsPath(projectId)}/${encodeURIComponent(documentId)}`
+const versionsPath = (projectId: string, documentId: string) => `${documentPath(projectId, documentId)}/versions`
+const versionPath = (projectId: string, documentId: string, versionId: string) =>
+  `${versionsPath(projectId, documentId)}/${encodeURIComponent(versionId)}`
 
 /** All of the project's bases, from every page: the page lists them, and forms choose among them. */
 export function fetchKnowledgeBases(requester: Requester, projectId: string, signal?: AbortSignal) {
@@ -264,5 +340,47 @@ export function saveDraft(
     method: 'PUT',
     body: { ...contentBody(content), revision: expectedRevision },
     decode: decodeDraft,
+  })
+}
+
+/** The document's publications, newest first. */
+export function versionList(userId: string, projectId: string, documentId: string): ListResource<DocumentVersionSummary> {
+  return {
+    key: knowledgeKeys.versions(userId, projectId, documentId),
+    path: versionsPath(projectId, documentId),
+    decodeItem: decodeVersionSummary,
+  }
+}
+
+export function fetchVersion(
+  requester: Requester,
+  projectId: string,
+  documentId: string,
+  versionId: string,
+  signal?: AbortSignal,
+) {
+  return requester.request(versionPath(projectId, documentId, versionId), { signal, decode: decodeVersion })
+}
+
+/** Publishes the draft as it was at this revision. */
+export function publishDraft(requester: Requester, projectId: string, documentId: string, expectedDraftRevision: number) {
+  return requester.request(versionsPath(projectId, documentId), {
+    method: 'POST',
+    body: { revision: expectedDraftRevision },
+    decode: decodeVersion,
+  })
+}
+
+/** Publishes an earlier version's content again as the next version. */
+export function rollBack(
+  requester: Requester,
+  projectId: string,
+  document: Pick<KnowledgeDocument, 'id' | 'revision'>,
+  versionId: string,
+) {
+  return requester.request(`${versionPath(projectId, document.id, versionId)}/rollback`, {
+    method: 'POST',
+    body: { revision: document.revision },
+    decode: decodeVersion,
   })
 }

@@ -6,7 +6,8 @@ import { HomePage } from '@/features/home/home-page'
 import { IncidentPage } from '@/features/incidents/incident-page'
 import { IncidentsPage } from '@/features/incidents/incidents-page'
 import { NewIncidentPage } from '@/features/incidents/new-incident-page'
-import { DocumentPage } from '@/features/knowledge/document-page'
+import { DocumentEditPage, DocumentPage } from '@/features/knowledge/document-page'
+import { DocumentVersionPage } from '@/features/knowledge/document-version-page'
 import { KnowledgePage } from '@/features/knowledge/knowledge-page'
 import { NewDocumentPage } from '@/features/knowledge/new-document-page'
 import { McpTemplatePage } from '@/features/mcp-templates/mcp-template-page'
@@ -57,6 +58,12 @@ export const routes: RouteObject[] = [
           { path: 'knowledge', element: <KnowledgePage />, handle: handle('Knowledge') },
           { path: 'knowledge/documents/new', element: <NewDocumentPage />, handle: handle('New Document') },
           { path: 'knowledge/documents/:documentId', element: <DocumentPage />, handle: handle('Document') },
+          { path: 'knowledge/documents/:documentId/edit', element: <DocumentEditPage />, handle: handle('Edit Document') },
+          {
+            path: 'knowledge/documents/:documentId/versions/:versionId',
+            element: <DocumentVersionPage />,
+            handle: handle('Document Version'),
+          },
           { path: 'tools', element: <ProjectToolsPage />, handle: handle('Tools') },
           { path: 'members', element: <MembersPage />, handle: handle('Members') },
         ],

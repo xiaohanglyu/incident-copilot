@@ -1,7 +1,7 @@
 $kind: http-request
 method: GET
 url: '{{baseUrl}}/api/v1/projects/{{knowledgeProjectId}}/knowledge-bases'
-order: 32000
+order: 40000
 headers:
   - key: 'Cookie'
     value: 'SESSION={{adminSessionId}}'

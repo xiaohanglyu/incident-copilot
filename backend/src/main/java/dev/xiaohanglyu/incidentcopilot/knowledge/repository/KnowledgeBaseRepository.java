@@ -26,7 +26,8 @@ public class KnowledgeBaseRepository {
             SELECT b.*, creator.display_name AS creator_name, updater.display_name AS updater_name,
                    (SELECT count(*) FROM document d
                     WHERE d.project_id = b.project_id AND d.knowledge_base_id = b.id
-                      AND d.deleted_at IS NULL) AS document_count
+                      AND d.deleted_at IS NULL
+                      AND (:countsDrafts OR d.current_version_id IS NOT NULL)) AS document_count
             FROM knowledge_base b
             JOIN app_user creator ON creator.id = b.created_by
             JOIN app_user updater ON updater.id = b.updated_by
@@ -55,16 +56,36 @@ public class KnowledgeBaseRepository {
                 .isPresent();
     }
 
+    /** The base, counting every document in it. */
     public Optional<KnowledgeBaseView> find(UUID projectId, UUID knowledgeBaseId) {
+        return find(projectId, knowledgeBaseId, true);
+    }
+
+    /** The base, counting only published documents, so a reader learns nothing about drafts. */
+    public Optional<KnowledgeBaseView> findForReader(UUID projectId, UUID knowledgeBaseId) {
+        return find(projectId, knowledgeBaseId, false);
+    }
+
+    private Optional<KnowledgeBaseView> find(UUID projectId, UUID knowledgeBaseId, boolean countsDrafts) {
         return jdbcClient.sql(SELECT_KNOWLEDGE_BASE + " AND b.id = :id")
                 .param("projectId", projectId)
                 .param("id", knowledgeBaseId)
+                .param("countsDrafts", countsDrafts)
                 .query(KnowledgeBaseRepository::knowledgeBaseOf)
                 .optional();
     }
 
-    /** The project's bases by name. */
+    /** The project's bases by name, counting every document in them. */
     public PageResponse<KnowledgeBaseView> list(UUID projectId, PageQuery page) {
+        return list(projectId, page, true);
+    }
+
+    /** The project's bases by name, counting only published documents. */
+    public PageResponse<KnowledgeBaseView> listForReader(UUID projectId, PageQuery page) {
+        return list(projectId, page, false);
+    }
+
+    private PageResponse<KnowledgeBaseView> list(UUID projectId, PageQuery page, boolean countsDrafts) {
         long total = jdbcClient.sql("""
                 SELECT count(*) FROM knowledge_base WHERE project_id = :projectId AND deleted_at IS NULL
                 """)
@@ -76,6 +97,7 @@ public class KnowledgeBaseRepository {
                 .param("projectId", projectId)
                 .param("limit", page.size())
                 .param("offset", page.offset())
+                .param("countsDrafts", countsDrafts)
                 .query(KnowledgeBaseRepository::knowledgeBaseOf)
                 .list();
         return PageResponse.of(knowledgeBases, page, total);

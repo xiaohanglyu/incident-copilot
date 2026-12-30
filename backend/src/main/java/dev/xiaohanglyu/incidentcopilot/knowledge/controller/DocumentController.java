@@ -29,12 +29,11 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import tools.jackson.databind.JsonNode;
 
 /**
- * A project's documents and their drafts. Nothing is published yet, so only the users who
- * manage documents have anything to read.
+ * A project's documents and their drafts. Readers get published content; only the users who
+ * manage documents see and change drafts.
  */
 @RestController
 @RequestMapping("/api/v1/projects/{projectId}/documents")
-@PreAuthorize("@accessGuard.hasProjectPermission(authentication, #projectId, 'MANAGE_DOCUMENTS')")
 class DocumentController {
 
     private final DocumentManagement documentManagement;
@@ -44,14 +43,16 @@ class DocumentController {
     }
 
     @GetMapping
-    PageResponse<DocumentSummary> listDocuments(@PathVariable UUID projectId,
-            @RequestParam Map<String, String> parameters) {
+    @PreAuthorize("@accessGuard.hasProjectPermission(authentication, #projectId, 'VIEW_DOCUMENTS')")
+    PageResponse<DocumentSummary> listDocuments(@AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID projectId, @RequestParam Map<String, String> parameters) {
         PageQuery page = PageQuery.from(parameters, Set.of(DocumentInput.KNOWLEDGE_BASE_ID));
         UUID knowledgeBaseId = DocumentInput.knowledgeBaseFilter(parameters.get(DocumentInput.KNOWLEDGE_BASE_ID));
-        return documentManagement.list(projectId, knowledgeBaseId, page);
+        return documentManagement.list(actor.userId(), projectId, knowledgeBaseId, page);
     }
 
     @PostMapping
+    @PreAuthorize("@accessGuard.hasProjectPermission(authentication, #projectId, 'MANAGE_DOCUMENTS')")
     ResponseEntity<DocumentView> createDocument(@AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID projectId, @RequestBody JsonNode body) {
         DocumentView document = documentManagement.create(actor.userId(), projectId, DocumentInput.newDocument(body));
@@ -60,17 +61,21 @@ class DocumentController {
     }
 
     @GetMapping("/{documentId}")
-    DocumentView getDocument(@PathVariable UUID projectId, @PathVariable UUID documentId) {
-        return documentManagement.get(projectId, documentId);
+    @PreAuthorize("@accessGuard.hasProjectPermission(authentication, #projectId, 'VIEW_DOCUMENTS')")
+    DocumentView getDocument(@AuthenticationPrincipal AuthenticatedUser actor,
+            @PathVariable UUID projectId, @PathVariable UUID documentId) {
+        return documentManagement.get(actor.userId(), projectId, documentId);
     }
 
     @PatchMapping("/{documentId}")
+    @PreAuthorize("@accessGuard.hasProjectPermission(authentication, #projectId, 'MANAGE_DOCUMENTS')")
     DocumentView updateDocument(@AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID projectId,
             @PathVariable UUID documentId, @RequestBody JsonNode body) {
         return documentManagement.update(actor.userId(), projectId, documentId, DocumentInput.settingsChange(body));
     }
 
     @DeleteMapping("/{documentId}")
+    @PreAuthorize("@accessGuard.hasProjectPermission(authentication, #projectId, 'MANAGE_DOCUMENTS')")
     ResponseEntity<Void> deleteDocument(@AuthenticationPrincipal AuthenticatedUser actor,
             @PathVariable UUID projectId, @PathVariable UUID documentId) {
         documentManagement.delete(actor.userId(), projectId, documentId);
@@ -78,11 +83,13 @@ class DocumentController {
     }
 
     @GetMapping("/{documentId}/draft")
+    @PreAuthorize("@accessGuard.hasProjectPermission(authentication, #projectId, 'MANAGE_DOCUMENTS')")
     DocumentDraftView getDraft(@PathVariable UUID projectId, @PathVariable UUID documentId) {
         return documentManagement.getDraft(projectId, documentId);
     }
 
     @PutMapping("/{documentId}/draft")
+    @PreAuthorize("@accessGuard.hasProjectPermission(authentication, #projectId, 'MANAGE_DOCUMENTS')")
     DocumentDraftView saveDraft(@AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID projectId,
             @PathVariable UUID documentId, @RequestBody JsonNode body) {
         return documentManagement.saveDraft(actor.userId(), projectId, documentId, DocumentInput.draftChange(body));

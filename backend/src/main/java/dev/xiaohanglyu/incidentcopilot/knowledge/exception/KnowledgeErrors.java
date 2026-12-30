@@ -17,6 +17,10 @@ public final class KnowledgeErrors {
         return new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_NOT_FOUND", "Document not found.");
     }
 
+    public static ApiException documentVersionNotFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "DOCUMENT_VERSION_NOT_FOUND", "Document version not found.");
+    }
+
     public static ApiException knowledgeBaseNameExists() {
         return new ApiException(HttpStatus.CONFLICT, "KNOWLEDGE_BASE_NAME_ALREADY_EXISTS",
                 "Another knowledge base in this project already uses this name.");
@@ -40,5 +44,15 @@ public final class KnowledgeErrors {
     public static ApiException staleDraftRevision() {
         return new ApiException(HttpStatus.CONFLICT, "DOCUMENT_DRAFT_REVISION_CONFLICT",
                 "Someone else saved this draft. Reload it and try again.");
+    }
+
+    public static ApiException draftAlreadyPublished() {
+        return new ApiException(HttpStatus.CONFLICT, "DOCUMENT_DRAFT_REVISION_CONFLICT",
+                "This document has no unpublished changes. Reload it and try again.");
+    }
+
+    public static ApiException draftExists() {
+        return new ApiException(HttpStatus.CONFLICT, "DOCUMENT_DRAFT_EXISTS",
+                "This document has unpublished changes. Publish them before you roll back.");
     }
 }
