@@ -14,6 +14,7 @@ import dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers;
 import dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers.Actor;
 import dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers.Team;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider;
+import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.FakeModel;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.Failure;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.Reply;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.StallAfter;
@@ -42,6 +43,16 @@ import tools.jackson.databind.JsonNode;
 
 import static dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers.assertError;
 import static dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers.json;
+import static dev.xiaohanglyu.incidentcopilot.investigation.InvestigationRequests.changeIncidentStatus;
+import static dev.xiaohanglyu.incidentcopilot.investigation.InvestigationRequests.defaultMessagesPath;
+import static dev.xiaohanglyu.incidentcopilot.investigation.InvestigationRequests.firstMessageBody;
+import static dev.xiaohanglyu.incidentcopilot.investigation.InvestigationRequests.followUpMessageBody;
+import static dev.xiaohanglyu.incidentcopilot.investigation.InvestigationRequests.getDefaultSession;
+import static dev.xiaohanglyu.incidentcopilot.investigation.InvestigationRequests.incidentPath;
+import static dev.xiaohanglyu.incidentcopilot.investigation.InvestigationRequests.messagesPath;
+import static dev.xiaohanglyu.incidentcopilot.investigation.InvestigationRequests.reportIncident;
+import static dev.xiaohanglyu.incidentcopilot.investigation.InvestigationRequests.sessionsPath;
+import static dev.xiaohanglyu.incidentcopilot.investigation.InvestigationRequests.turnsSentToModel;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -76,25 +87,9 @@ class InvestigationChatIT {
     static void properties(DynamicPropertyRegistry registry) {
         identityProvider.properties().forEach((name, value) -> registry.add(name, () -> value));
         registry.add("incident-copilot.ai.invocation.timeout", () -> "2s");
-
-        String controlled = "incident-copilot.ai.providers[0]";
-        registry.add(controlled + ".id", () -> "controlled");
-        registry.add(controlled + ".name", () -> "Controlled");
-        registry.add(controlled + ".type", () -> "OPENAI_COMPATIBLE");
-        registry.add(controlled + ".base-url", modelProvider::baseUrl);
-        model(registry, controlled + ".models[0]", MODEL, "fake-chat-v1", true);
-        model(registry, controlled + ".models[1]", "controlled-retired", "fake-chat-v0", false);
-    }
-
-    private static void model(DynamicPropertyRegistry registry, String prefix, String id, String name,
-            boolean enabled) {
-        registry.add(prefix + ".id", () -> id);
-        registry.add(prefix + ".name", () -> name);
-        registry.add(prefix + ".display-name", () -> "Controlled " + name);
-        registry.add(prefix + ".context-window", () -> "8192");
-        registry.add(prefix + ".max-output-tokens", () -> "512");
-        registry.add(prefix + ".tokenizer", () -> "fake-tokenizer");
-        registry.add(prefix + ".enabled", () -> String.valueOf(enabled));
+        modelProvider.properties(new FakeModel(MODEL, "fake-chat-v1", true),
+                new FakeModel("controlled-retired", "fake-chat-v0", false))
+                .forEach((name, value) -> registry.add(name, () -> value));
     }
 
     @BeforeEach
@@ -119,8 +114,8 @@ class InvestigationChatIT {
     @Test
     void startsTheInvestigationWithTheFirstSendAsTheSenderAndReturnsTheStoredReply() {
         Team team = users.team();
-        JsonNode incident = report(team);
-        assertThat(team.onCall().get(sessions(team, incident) + "/default").statusCode()).isEqualTo(204);
+        JsonNode incident = reportIncident(team, REPORT);
+        assertThat(team.onCall().get(sessionsPath(team, incident) + "/default").statusCode()).isEqualTo(204);
 
         HttpResponse<String> sent = sendFirst(team.onCall(), team, incident, MODEL, FIRST_PROMPT, 1);
 
@@ -139,12 +134,12 @@ class InvestigationChatIT {
         assertThat(reply.get("modelId").asString()).isEqualTo(MODEL);
         assertThat(reply.get("sequence").asLong()).isEqualTo(2);
 
-        JsonNode updated = json(team.onCall().get(path(team, incident)));
+        JsonNode updated = json(team.onCall().get(incidentPath(team, incident)));
         assertThat(updated.get("status").asString()).isEqualTo("INVESTIGATING");
         assertThat(updated.get("version").asLong()).isEqualTo(2);
         assertThat(statusEvents(team, incident)).containsExactly("OPEN>INVESTIGATING by " + team.onCall().id());
 
-        JsonNode session = json(team.onCall().get(sessions(team, incident) + "/default"));
+        JsonNode session = json(team.onCall().get(sessionsPath(team, incident) + "/default"));
         assertThat(session.propertyNames()).containsExactlyInAnyOrder("id", "incidentId", "title", "isDefault",
                 "modelId", "modelAvailable", "createdBy", "createdAt", "updatedAt", "version");
         assertThat(session.get("title").asString()).isEqualTo("Investigation");
@@ -154,7 +149,7 @@ class InvestigationChatIT {
         assertThat(session.get("incidentId")).isEqualTo(incident.get("id"));
         assertThat(session.get("createdBy").get("id").asString()).isEqualTo(team.onCall().id().toString());
 
-        JsonNode messages = json(team.onCall().get(messages(team, incident, session)));
+        JsonNode messages = json(team.onCall().get(messagesPath(team, incident, session)));
         assertThat(messages.get("totalElements").asLong()).isEqualTo(2);
         assertThat(messages.get("content").get(0)).isEqualTo(reply);
         JsonNode question = messages.get("content").get(1);
@@ -165,18 +160,18 @@ class InvestigationChatIT {
         assertThat(modelProvider.requests()).hasSize(1);
         JsonNode providerBody = modelProvider.requests().getFirst().body();
         assertThat(providerBody.get("model").asString()).isEqualTo("fake-chat-v1");
-        assertThat(turns(providerBody)).containsExactly("user:" + FIRST_PROMPT);
+        assertThat(turnsSentToModel(providerBody)).containsExactly("user:" + FIRST_PROMPT);
         assertThat(providerBody.toString()).doesNotContain(team.project().toString(), team.onCall().id().toString());
     }
 
     @Test
     void logsOneStatusChangeWhenTheFirstMessageStartsTheInvestigation() {
         Team team = users.team();
-        JsonNode incident = report(team);
+        JsonNode incident = reportIncident(team, REPORT);
 
         try (LogCapture logs = LogCapture.begin()) {
             assertThat(sendFirst(team.onCall(), team, incident, MODEL, FIRST_PROMPT, 1).statusCode()).isEqualTo(200);
-            sendFollowUp(team.onCall(), team, incident, defaultSession(team, incident), "And now?", 1);
+            sendFollowUp(team.onCall(), team, incident, getDefaultSession(team, incident), "And now?", 1);
 
             assertThat(logs.messages(Level.INFO, "Incident status changed")).containsExactly(
                     "Incident status changed: actorId=" + team.onCall().id() + " projectId=" + team.project()
@@ -188,24 +183,24 @@ class InvestigationChatIT {
     @Test
     void createsNoSessionOnManualStartAndAddsNoSecondStatusEventOnTheFirstSend() {
         Team team = users.team();
-        JsonNode incident = report(team);
-        HttpResponse<String> started = team.onCall().patch(path(team, incident) + "/status",
+        JsonNode incident = reportIncident(team, REPORT);
+        HttpResponse<String> started = team.onCall().patch(incidentPath(team, incident) + "/status",
                 "{\"status\":\"INVESTIGATING\",\"version\":1}");
         assertThat(started.statusCode()).isEqualTo(200);
-        assertThat(team.onCall().get(sessions(team, incident) + "/default").statusCode()).isEqualTo(204);
+        assertThat(team.onCall().get(sessionsPath(team, incident) + "/default").statusCode()).isEqualTo(204);
         assertThat(sessionCount(incident)).isZero();
 
         assertThat(sendFirst(team.onCall(), team, incident, MODEL, FIRST_PROMPT, 2).statusCode()).isEqualTo(200);
 
-        assertThat(json(team.onCall().get(path(team, incident))).get("version").asLong()).isEqualTo(2);
+        assertThat(json(team.onCall().get(incidentPath(team, incident))).get("version").asLong()).isEqualTo(2);
         assertThat(statusEvents(team, incident)).hasSize(1);
     }
 
     @Test
     void leavesNoSessionOrStatusEventWhenTheFirstPromptIsRejected() {
         Team team = users.team();
-        JsonNode incident = report(team);
-        String first = sessions(team, incident) + "/default/messages";
+        JsonNode incident = reportIncident(team, REPORT);
+        String first = defaultMessagesPath(team, incident);
 
         assertError(team.onCall().post(first, "{\"modelId\":\"controlled-chat\",\"prompt\":\"   \",\"incidentVersion\":1}"),
                 400, "INVALID_REQUEST");
@@ -221,7 +216,7 @@ class InvestigationChatIT {
                 "MODEL_UNAVAILABLE");
         assertError(sendFirst(team.onCall(), team, incident, MODEL, "Why?", 7), 409, "INCIDENT_VERSION_CONFLICT");
 
-        assertThat(json(team.onCall().get(path(team, incident))).get("status").asString()).isEqualTo("OPEN");
+        assertThat(json(team.onCall().get(incidentPath(team, incident))).get("status").asString()).isEqualTo("OPEN");
         assertThat(statusEvents(team, incident)).isEmpty();
         assertThat(sessionCount(incident)).isZero();
         assertThat(modelProvider.requests()).isEmpty();
@@ -230,7 +225,7 @@ class InvestigationChatIT {
     @Test
     void createsOneDefaultSessionAndAdmitsOnePromptFromConcurrentFirstSends() {
         Team team = users.team();
-        JsonNode incident = report(team);
+        JsonNode incident = reportIncident(team, REPORT);
         modelProvider.answer(new Reply(List.of("Slow ", "answer."), Duration.ofMillis(200)));
 
         List<CompletableFuture<HttpResponse<String>>> sends = new ArrayList<>();
@@ -252,14 +247,15 @@ class InvestigationChatIT {
     @Test
     void keepsTheInvestigationAndDropsAFailedTurnFromTheNextPrompt() {
         Team team = users.team();
-        JsonNode incident = report(team);
+        JsonNode incident = reportIncident(team, REPORT);
         modelProvider.answer(new StallAfter(List.of()));
 
         assertError(sendFirst(team.onCall(), team, incident, MODEL, FIRST_PROMPT, 1), 504, "MODEL_TIMEOUT");
 
-        assertThat(json(team.onCall().get(path(team, incident))).get("status").asString()).isEqualTo("INVESTIGATING");
-        JsonNode session = defaultSession(team, incident);
-        JsonNode failed = json(team.onCall().get(messages(team, incident, session))).get("content").get(0);
+        assertThat(json(team.onCall().get(incidentPath(team, incident))).get("status").asString())
+                .isEqualTo("INVESTIGATING");
+        JsonNode session = getDefaultSession(team, incident);
+        JsonNode failed = json(team.onCall().get(messagesPath(team, incident, session))).get("content").get(0);
         assertThat(failed.get("status").asString()).isEqualTo("FAILED");
 
         modelProvider.answer(new Failure(500));
@@ -269,17 +265,17 @@ class InvestigationChatIT {
         modelProvider.reset();
         assertThat(sendFollowUp(team.onCall(), team, incident, session, "What should I check next?", 2)
                 .statusCode()).isEqualTo(200);
-        assertThat(turns(modelProvider.requests().getFirst().body()))
+        assertThat(turnsSentToModel(modelProvider.requests().getFirst().body()))
                 .containsExactly("user:What should I check next?");
     }
 
     @Test
     void sendsEveryEarlierCompletedTurnInOrderAndRefusesAStaleSessionVersion() {
         Team team = users.team();
-        JsonNode incident = report(team);
+        JsonNode incident = reportIncident(team, REPORT);
         modelProvider.answer(new Reply(List.of("First answer."), Duration.ZERO));
         sendFirst(team.onCall(), team, incident, MODEL, FIRST_PROMPT, 1);
-        JsonNode session = defaultSession(team, incident);
+        JsonNode session = getDefaultSession(team, incident);
         modelProvider.answer(new Reply(List.of("Second answer."), Duration.ZERO));
         sendFollowUp(team.onCall(), team, incident, session, "And the pool?", 1);
 
@@ -288,17 +284,17 @@ class InvestigationChatIT {
         modelProvider.answer(new Reply(List.of("Third answer."), Duration.ZERO));
         assertThat(sendFollowUp(team.onCall(), team, incident, session, "What next?", 2).statusCode()).isEqualTo(200);
 
-        assertThat(turns(modelProvider.requests().getLast().body())).containsExactly("user:" + FIRST_PROMPT,
+        assertThat(turnsSentToModel(modelProvider.requests().getLast().body())).containsExactly("user:" + FIRST_PROMPT,
                 "assistant:First answer.", "user:And the pool?", "assistant:Second answer.", "user:What next?");
-        assertThat(defaultSession(team, incident).get("version").asLong()).isEqualTo(3);
+        assertThat(getDefaultSession(team, incident).get("version").asLong()).isEqualTo(3);
     }
 
     @Test
     void refusesASecondPromptWhileAReplyIsPendingUntilItExpires(CapturedOutput output) {
         Team team = users.team();
-        JsonNode incident = report(team);
+        JsonNode incident = reportIncident(team, REPORT);
         sendFirst(team.onCall(), team, incident, MODEL, FIRST_PROMPT, 1);
-        JsonNode session = defaultSession(team, incident);
+        JsonNode session = getDefaultSession(team, incident);
         UUID sessionId = UUID.fromString(session.get("id").asString());
         insertPendingPair(sessionId, 3, "now()");
 
@@ -310,9 +306,9 @@ class InvestigationChatIT {
         assertThat(sendFollowUp(team.onCall(), team, incident, session, "Anyone there?", 1).statusCode())
                 .isEqualTo(200);
 
-        JsonNode page = json(team.onCall().get(messages(team, incident, session)));
+        JsonNode page = json(team.onCall().get(messagesPath(team, incident, session)));
         assertThat(page.get("content").get(2).get("status").asString()).isEqualTo("FAILED");
-        assertThat(turns(modelProvider.requests().getFirst().body())).containsExactly("user:" + FIRST_PROMPT,
+        assertThat(turnsSentToModel(modelProvider.requests().getFirst().body())).containsExactly("user:" + FIRST_PROMPT,
                 "assistant:" + DEFAULT_REPLY, "user:Anyone there?");
         assertThat(output.getOut()).contains("Abandoned investigation replies expired: sessionId=" + sessionId);
     }
@@ -320,18 +316,18 @@ class InvestigationChatIT {
     @Test
     void interruptsAPendingReplyWhenTheInvestigationEndsWhileWaiting() {
         Team team = users.team();
-        JsonNode incident = report(team);
+        JsonNode incident = reportIncident(team, REPORT);
         modelProvider.answer(new Reply(List.of("Too ", "late."), Duration.ofMillis(400)));
 
         CompletableFuture<HttpResponse<String>> pending = CompletableFuture.supplyAsync(
                 () -> sendFirst(team.onCall(), team, incident, MODEL, FIRST_PROMPT, 1));
         waitUntil(() -> !modelProvider.requests().isEmpty());
-        HttpResponse<String> resolved = team.owner().patch(path(team, incident) + "/status",
+        HttpResponse<String> resolved = team.owner().patch(incidentPath(team, incident) + "/status",
                 "{\"status\":\"RESOLVED\",\"version\":2}");
         assertThat(resolved.statusCode()).as(resolved.body()).isEqualTo(200);
 
         assertError(pending.join(), 409, "REPLY_INTERRUPTED");
-        JsonNode reply = json(team.onCall().get(messages(team, incident, defaultSession(team, incident))))
+        JsonNode reply = json(team.onCall().get(messagesPath(team, incident, getDefaultSession(team, incident))))
                 .get("content").get(0);
         assertThat(reply.get("status").asString()).isEqualTo("INTERRUPTED");
         assertThat(reply.get("content").asString()).isEmpty();
@@ -342,25 +338,25 @@ class InvestigationChatIT {
     @Test
     void letsAnOwnerAndAnAdminReadATeammatesChatButOnlyTheInvestigatorSend() {
         Team team = users.team();
-        JsonNode incident = report(team);
+        JsonNode incident = reportIncident(team, REPORT);
         sendFirst(team.onCall(), team, incident, MODEL, FIRST_PROMPT, 1);
-        JsonNode session = defaultSession(team, incident);
+        JsonNode session = getDefaultSession(team, incident);
 
         for (Actor reader : List.of(team.owner(), team.admin())) {
-            assertThat(reader.get(sessions(team, incident) + "/default").statusCode()).isEqualTo(200);
-            assertThat(json(reader.get(messages(team, incident, session))).get("totalElements").asLong())
+            assertThat(reader.get(sessionsPath(team, incident) + "/default").statusCode()).isEqualTo(200);
+            assertThat(json(reader.get(messagesPath(team, incident, session))).get("totalElements").asLong())
                     .isEqualTo(2);
             assertError(sendFollowUp(reader, team, incident, session, "On their behalf", 1), 403, "FORBIDDEN");
-            JsonNode actions = json(reader.get(path(team, incident))).get("actions");
+            JsonNode actions = json(reader.get(incidentPath(team, incident))).get("actions");
             assertThat(actions.get("canViewInvestigationHistory").asBoolean()).isTrue();
             assertThat(actions.get("canSendInvestigationMessage").asBoolean()).isFalse();
         }
-        JsonNode investigatorActions = json(team.onCall().get(path(team, incident))).get("actions");
+        JsonNode investigatorActions = json(team.onCall().get(incidentPath(team, incident))).get("actions");
         assertThat(investigatorActions.get("canSendInvestigationMessage").asBoolean()).isTrue();
 
         for (Actor outsider : List.of(team.teammate(), team.stakeholder())) {
-            assertError(outsider.get(sessions(team, incident) + "/default"), 403, "FORBIDDEN");
-            assertError(outsider.get(messages(team, incident, session)), 403, "FORBIDDEN");
+            assertError(outsider.get(sessionsPath(team, incident) + "/default"), 403, "FORBIDDEN");
+            assertError(outsider.get(messagesPath(team, incident, session)), 403, "FORBIDDEN");
             assertError(sendFollowUp(outsider, team, incident, session, "Let me in", 1), 403, "FORBIDDEN");
         }
         assertThat(messageCount(incident)).isEqualTo(2);
@@ -370,17 +366,17 @@ class InvestigationChatIT {
     @Test
     void refusesAStakeholderTheHistoryOfAnyIncidentEvenWithGuessedIds() {
         Team team = users.team();
-        JsonNode incident = report(team);
+        JsonNode incident = reportIncident(team, REPORT);
         sendFirst(team.onCall(), team, incident, MODEL, FIRST_PROMPT, 1);
-        JsonNode session = defaultSession(team, incident);
+        JsonNode session = getDefaultSession(team, incident);
         String guessedIncident = team.incidents() + "/" + UUID.randomUUID() + "/investigation-sessions";
-        String guessedSession = sessions(team, incident) + "/" + UUID.randomUUID();
+        String guessedSession = sessionsPath(team, incident) + "/" + UUID.randomUUID();
 
-        assertError(team.stakeholder().get(sessions(team, incident)), 403, "FORBIDDEN");
+        assertError(team.stakeholder().get(sessionsPath(team, incident)), 403, "FORBIDDEN");
         assertError(team.stakeholder().get(guessedIncident), 403, "FORBIDDEN");
         assertError(team.stakeholder().get(guessedIncident + "/default"), 403, "FORBIDDEN");
         assertError(team.stakeholder().get(guessedSession + "/messages"), 403, "FORBIDDEN");
-        assertError(team.stakeholder().get(messages(team, incident, session)), 403, "FORBIDDEN");
+        assertError(team.stakeholder().get(messagesPath(team, incident, session)), 403, "FORBIDDEN");
     }
 
     @Test
@@ -398,25 +394,25 @@ class InvestigationChatIT {
     @Test
     void refusesAnOwnerTheFirstSendOnATeammatesOpenIncident() {
         Team team = users.team();
-        JsonNode incident = report(team);
+        JsonNode incident = reportIncident(team, REPORT);
 
         assertError(sendFirst(team.owner(), team, incident, MODEL, FIRST_PROMPT, 1), 403, "FORBIDDEN");
-        assertThat(json(team.onCall().get(path(team, incident))).get("status").asString()).isEqualTo("OPEN");
+        assertThat(json(team.onCall().get(incidentPath(team, incident))).get("status").asString()).isEqualTo("OPEN");
         assertThat(sessionCount(incident)).isZero();
     }
 
     @Test
     void neverResolvesASessionThroughAnotherIncident() {
         Team team = users.team();
-        JsonNode incident = report(team);
-        JsonNode other = report(team);
+        JsonNode incident = reportIncident(team, REPORT);
+        JsonNode other = reportIncident(team, REPORT);
         sendFirst(team.onCall(), team, incident, MODEL, FIRST_PROMPT, 1);
-        JsonNode session = defaultSession(team, incident);
+        JsonNode session = getDefaultSession(team, incident);
 
         assertError(sendFollowUp(team.onCall(), team, other, session, "Through the side door", 1), 404,
                 "INVESTIGATION_SESSION_NOT_FOUND");
-        assertError(team.onCall().get(messages(team, other, session)), 404, "INVESTIGATION_SESSION_NOT_FOUND");
-        assertError(team.onCall().get(sessions(team, incident) + "/" + UUID.randomUUID() + "/messages"), 404,
+        assertError(team.onCall().get(messagesPath(team, other, session)), 404, "INVESTIGATION_SESSION_NOT_FOUND");
+        assertError(team.onCall().get(sessionsPath(team, incident) + "/" + UUID.randomUUID() + "/messages"), 404,
                 "INVESTIGATION_SESSION_NOT_FOUND");
         assertThat(messageCount(incident)).isEqualTo(2);
     }
@@ -424,20 +420,20 @@ class InvestigationChatIT {
     @Test
     void refusesAnonymousCallersWritesWithoutTheCsrfTokenAndBadPages() {
         Team team = users.team();
-        JsonNode incident = report(team);
+        JsonNode incident = reportIncident(team, REPORT);
         TestBrowser anonymous = new TestBrowser(port, IncidentTestUsers.REGISTRATION_ID);
 
-        assertError(anonymous.get(sessions(team, incident) + "/default"), 401, "UNAUTHENTICATED");
+        assertError(anonymous.get(sessionsPath(team, incident) + "/default"), 401, "UNAUTHENTICATED");
         HttpResponse<String> withoutToken = team.onCall().browser().sendJson("POST",
-                sessions(team, incident) + "/default/messages",
+                defaultMessagesPath(team, incident),
                 "{\"modelId\":\"controlled-chat\",\"prompt\":\"Why?\",\"incidentVersion\":1}");
         assertThat(withoutToken.statusCode()).isEqualTo(403);
 
         sendFirst(team.onCall(), team, incident, MODEL, FIRST_PROMPT, 1);
-        JsonNode session = defaultSession(team, incident);
-        assertError(team.onCall().get(messages(team, incident, session) + "?size=101"), 400, "INVALID_REQUEST");
-        assertError(team.onCall().get(messages(team, incident, session) + "?page=-1"), 400, "INVALID_REQUEST");
-        JsonNode newest = json(team.onCall().get(messages(team, incident, session) + "?size=1"));
+        JsonNode session = getDefaultSession(team, incident);
+        assertError(team.onCall().get(messagesPath(team, incident, session) + "?size=101"), 400, "INVALID_REQUEST");
+        assertError(team.onCall().get(messagesPath(team, incident, session) + "?page=-1"), 400, "INVALID_REQUEST");
+        JsonNode newest = json(team.onCall().get(messagesPath(team, incident, session) + "?size=1"));
         assertThat(newest.get("content").get(0).get("sequence").asLong()).isEqualTo(2);
         assertThat(newest.get("totalPages").asInt()).isEqualTo(2);
     }
@@ -445,14 +441,14 @@ class InvestigationChatIT {
     @Test
     void keepsADisabledProjectsConversationReadableToAdminsOnly() {
         Team team = users.team();
-        JsonNode incident = report(team);
+        JsonNode incident = reportIncident(team, REPORT);
         sendFirst(team.onCall(), team, incident, MODEL, FIRST_PROMPT, 1);
-        JsonNode session = defaultSession(team, incident);
+        JsonNode session = getDefaultSession(team, incident);
         team.admin().patch("/api/v1/projects/" + team.project() + "/status", "{\"status\":\"DISABLED\"}");
 
-        assertThat(json(team.admin().get(messages(team, incident, session))).get("totalElements").asLong())
+        assertThat(json(team.admin().get(messagesPath(team, incident, session))).get("totalElements").asLong())
                 .isEqualTo(2);
-        assertError(team.onCall().get(messages(team, incident, session)), 403, "FORBIDDEN");
+        assertError(team.onCall().get(messagesPath(team, incident, session)), 403, "FORBIDDEN");
         assertError(sendFollowUp(team.onCall(), team, incident, session, "Still here?", 1), 403, "FORBIDDEN");
     }
 
@@ -461,37 +457,37 @@ class InvestigationChatIT {
     @Test
     void keepsTheConversationReadOnlyOnceResolvedAndContinuesItAfterReopen() {
         Team team = users.team();
-        JsonNode incident = report(team);
+        JsonNode incident = reportIncident(team, REPORT);
         sendFirst(team.onCall(), team, incident, MODEL, FIRST_PROMPT, 1);
-        JsonNode session = defaultSession(team, incident);
-        changeStatus(team, incident, "RESOLVED", 2, null);
+        JsonNode session = getDefaultSession(team, incident);
+        changeIncidentStatus(team, incident, "RESOLVED", 2, null);
 
         assertError(sendFollowUp(team.onCall(), team, incident, session, "One more thing", 1), 409,
                 "INVESTIGATION_NOT_ACTIVE");
-        assertThat(json(team.onCall().get(path(team, incident))).get("actions").get("canSendInvestigationMessage")
-                .asBoolean()).isFalse();
+        assertThat(json(team.onCall().get(incidentPath(team, incident))).get("actions")
+                .get("canSendInvestigationMessage").asBoolean()).isFalse();
 
-        changeStatus(team, incident, "INVESTIGATING", 3, "Errors are back");
+        changeIncidentStatus(team, incident, "INVESTIGATING", 3, "Errors are back");
         modelProvider.reset();
         assertThat(sendFollowUp(team.onCall(), team, incident, session, "They are back. Why?", 1).statusCode())
                 .isEqualTo(200);
-        assertThat(defaultSession(team, incident).get("id")).isEqualTo(session.get("id"));
-        assertThat(turns(modelProvider.requests().getFirst().body())).containsExactly("user:" + FIRST_PROMPT,
+        assertThat(getDefaultSession(team, incident).get("id")).isEqualTo(session.get("id"));
+        assertThat(turnsSentToModel(modelProvider.requests().getFirst().body())).containsExactly("user:" + FIRST_PROMPT,
                 "assistant:" + DEFAULT_REPLY, "user:They are back. Why?");
     }
 
     @Test
     void refusesSendsOnceClosedOrCancelled() {
         Team team = users.team();
-        JsonNode closed = report(team);
+        JsonNode closed = reportIncident(team, REPORT);
         sendFirst(team.onCall(), team, closed, MODEL, FIRST_PROMPT, 1);
-        changeStatus(team, closed, "RESOLVED", 2, null);
-        changeStatus(team, closed, "CLOSED", 3, null);
-        assertError(sendFollowUp(team.onCall(), team, closed, defaultSession(team, closed), "Hello?", 1), 409,
+        changeIncidentStatus(team, closed, "RESOLVED", 2, null);
+        changeIncidentStatus(team, closed, "CLOSED", 3, null);
+        assertError(sendFollowUp(team.onCall(), team, closed, getDefaultSession(team, closed), "Hello?", 1), 409,
                 "INVESTIGATION_NOT_ACTIVE");
 
-        JsonNode cancelled = report(team);
-        changeStatus(team, cancelled, "CANCELLED", 1, "Duplicate");
+        JsonNode cancelled = reportIncident(team, REPORT);
+        changeIncidentStatus(team, cancelled, "CANCELLED", 1, "Duplicate");
         assertError(sendFirst(team.onCall(), team, cancelled, MODEL, FIRST_PROMPT, 2), 409,
                 "INVESTIGATION_NOT_ACTIVE");
         assertThat(sessionCount(cancelled)).isZero();
@@ -502,21 +498,21 @@ class InvestigationChatIT {
     @ValueSource(strings = { "removed-model", "controlled-retired" })
     void keepsTheHistoryOfAnUncallableModelReadableAndRefusesToSendWithoutAFallback(String modelId) {
         Team team = users.team();
-        JsonNode incident = report(team);
+        JsonNode incident = reportIncident(team, REPORT);
         sendFirst(team.onCall(), team, incident, MODEL, FIRST_PROMPT, 1);
-        UUID sessionId = UUID.fromString(defaultSession(team, incident).get("id").asString());
+        UUID sessionId = UUID.fromString(getDefaultSession(team, incident).get("id").asString());
         jdbcClient.sql("UPDATE investigation_session SET model_id = :modelId WHERE id = :id")
                 .param("modelId", modelId).param("id", sessionId).update();
         modelProvider.reset();
 
-        JsonNode session = defaultSession(team, incident);
+        JsonNode session = getDefaultSession(team, incident);
         assertThat(session.get("modelId").asString()).isEqualTo(modelId);
         assertThat(session.get("modelAvailable").asBoolean()).isFalse();
-        assertThat(json(team.onCall().get(messages(team, incident, session))).get("totalElements").asLong())
+        assertThat(json(team.onCall().get(messagesPath(team, incident, session))).get("totalElements").asLong())
                 .isEqualTo(2);
         assertError(sendFollowUp(team.onCall(), team, incident, session, "Still there?", 1), 409,
                 "MODEL_UNAVAILABLE");
-        assertThat(json(team.onCall().get(messages(team, incident, session))).get("totalElements").asLong())
+        assertThat(json(team.onCall().get(messagesPath(team, incident, session))).get("totalElements").asLong())
                 .as("no turn saved").isEqualTo(2);
         assertThat(modelProvider.requests()).isEmpty();
     }
@@ -524,13 +520,13 @@ class InvestigationChatIT {
     @Test
     void restoresTheSelectedModelAndHistoryFromStorageWithoutAProviderCall() {
         Team team = users.team();
-        JsonNode incident = report(team);
+        JsonNode incident = reportIncident(team, REPORT);
         sendFirst(team.onCall(), team, incident, MODEL, FIRST_PROMPT, 1);
         modelProvider.reset();
 
         // Every read comes from the database, so a restart or a new sign-in sees the same.
-        JsonNode session = defaultSession(team, incident);
-        JsonNode page = json(team.onCall().get(messages(team, incident, session)));
+        JsonNode session = getDefaultSession(team, incident);
+        JsonNode page = json(team.onCall().get(messagesPath(team, incident, session)));
 
         assertThat(session.get("modelId").asString()).isEqualTo(MODEL);
         assertThat(page.get("content").get(1).get("content").asString()).isEqualTo(FIRST_PROMPT);
@@ -541,14 +537,14 @@ class InvestigationChatIT {
     @Test
     void keepsPromptsAndRepliesOutOfTheLog(CapturedOutput output) {
         Team team = users.team();
-        JsonNode incident = report(team);
+        JsonNode incident = reportIncident(team, REPORT);
         String secretPrompt = "prompt-marker-" + UUID.randomUUID();
         String secretReply = "reply-marker-" + UUID.randomUUID();
         modelProvider.answer(new Reply(List.of(secretReply), Duration.ZERO));
 
         sendFirst(team.onCall(), team, incident, MODEL, secretPrompt, 1);
         modelProvider.answer(new Failure(500));
-        sendFollowUp(team.onCall(), team, incident, defaultSession(team, incident), secretPrompt, 1);
+        sendFollowUp(team.onCall(), team, incident, getDefaultSession(team, incident), secretPrompt, 1);
 
         assertThat(output.getOut()).contains("Investigation session created", "Investigation message accepted",
                 "Investigation reply recorded").doesNotContain(secretPrompt, secretReply,
@@ -557,77 +553,25 @@ class InvestigationChatIT {
 
     // Helpers
 
-    private JsonNode report(Team team) {
-        HttpResponse<String> created = team.onCall().post(team.incidents(), REPORT);
-        assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
-        return json(created);
-    }
-
-    private static String path(Team team, JsonNode incident) {
-        return team.incidents() + "/" + incident.get("id").asString();
-    }
-
-    private static String sessions(Team team, JsonNode incident) {
-        return path(team, incident) + "/investigation-sessions";
-    }
-
-    private static String messages(Team team, JsonNode incident, JsonNode session) {
-        return sessions(team, incident) + "/" + session.get("id").asString() + "/messages";
-    }
-
     private static HttpResponse<String> sendFirst(Actor actor, Team team, JsonNode incident, String modelId,
             String prompt, long incidentVersion) {
-        return actor.post(sessions(team, incident) + "/default/messages", IncidentTestUsers.JSON.createObjectNode()
-                .put("modelId", modelId).put("prompt", prompt).put("incidentVersion", incidentVersion).toString());
+        return actor.post(defaultMessagesPath(team, incident), firstMessageBody(modelId, prompt, incidentVersion));
     }
 
     private static HttpResponse<String> sendFollowUp(Actor actor, Team team, JsonNode incident, JsonNode session,
             String prompt, long version) {
-        return actor.post(messages(team, incident, session), IncidentTestUsers.JSON.createObjectNode()
-                .put("prompt", prompt).put("version", version).toString());
-    }
-
-    private static JsonNode defaultSession(Team team, JsonNode incident) {
-        HttpResponse<String> response = team.onCall().get(sessions(team, incident) + "/default");
-        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
-        return json(response);
-    }
-
-    private static void changeStatus(Team team, JsonNode incident, String status, long version, String reason) {
-        var body = IncidentTestUsers.JSON.createObjectNode().put("status", status).put("version", version);
-        if (reason != null) {
-            body.put("reason", reason);
-        }
-        HttpResponse<String> changed = team.onCall().patch(path(team, incident) + "/status", body.toString());
-        assertThat(changed.statusCode()).as(changed.body()).isEqualTo(200);
+        return actor.post(messagesPath(team, incident, session), followUpMessageBody(prompt, version));
     }
 
     private static List<String> statusEvents(Team team, JsonNode incident) {
         List<String> events = new ArrayList<>();
-        json(team.owner().get(path(team, incident) + "/timeline")).get("content").forEach(event -> {
+        json(team.owner().get(incidentPath(team, incident) + "/timeline")).get("content").forEach(event -> {
             if (event.get("eventType").asString().equals("STATUS_CHANGED")) {
                 events.add(event.get("previousStatus").asString() + ">" + event.get("newStatus").asString() + " by "
                         + event.get("actor").get("id").asString());
             }
         });
         return events;
-    }
-
-    /**
-     * The provider's messages after the system prompt and the incident block (spec 011), as
-     * {@code role:content}, in the order it received them.
-     */
-    private static List<String> turns(JsonNode providerBody) {
-        JsonNode messages = providerBody.get("messages");
-        assertThat(messages.get(0).get("role").asString()).isEqualTo("system");
-        assertThat(messages.get(1).get("role").asString()).isEqualTo("user");
-        assertThat(messages.get(1).get("content").asString()).contains("<incident>");
-        List<String> turns = new ArrayList<>();
-        for (int index = 2; index < messages.size(); index++) {
-            JsonNode message = messages.get(index);
-            turns.add(message.get("role").asString() + ":" + message.get("content").asString());
-        }
-        return turns;
     }
 
     private long sessionCount(JsonNode incident) {

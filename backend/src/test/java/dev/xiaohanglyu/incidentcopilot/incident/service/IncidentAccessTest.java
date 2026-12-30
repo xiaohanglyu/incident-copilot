@@ -66,6 +66,23 @@ class IncidentAccessTest {
     }
 
     @Test
+    void distinguishesProjectWideSharedOnlyAndDeniedReads() {
+        projectIs(AccountStatus.ACTIVE);
+
+        grantsAre(Set.of(), Map.of(PROJECT, Set.of(Role.ON_CALL_ENGINEER)));
+        assertThat(incidentAccess.requireReadable(incidentAccess.load(ACTOR, PROJECT))).isEqualTo(Visibility.PROJECT);
+
+        grantsAre(Set.of(), Map.of(PROJECT, Set.of(Role.STAKEHOLDER)));
+        assertThat(incidentAccess.requireReadable(incidentAccess.load(ACTOR, PROJECT)))
+                .isEqualTo(Visibility.SHARED_ONLY);
+
+        grantsAre(Set.of(), Map.of());
+        ProjectAccess withoutRole = incidentAccess.load(ACTOR, PROJECT);
+        assertThatThrownBy(() -> incidentAccess.requireReadable(withoutRole))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
     void refusesAnActorWithoutARoleInTheProject() {
         projectIs(AccountStatus.ACTIVE);
         grantsAre(Set.of(), Map.of(UUID.randomUUID(), Set.of(Role.PROJECT_OWNER)));

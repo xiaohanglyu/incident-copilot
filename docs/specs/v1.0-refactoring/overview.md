@@ -39,7 +39,7 @@ Link each spec when drafted. Mark an item Done after verifying its acceptance cr
 | ID | Feature | Priority | Status |
 | -- | ------- | -------- | ------ |
 | 008 | [Logging](008-logging.md) — Make key access management and incident state changes traceable without exposing sensitive data. | Medium | Done |
-| 009 | [Test Maintainability](009-test-maintainability.md) — Share repeated test setup and cover business decisions in isolation. | Medium | Draft |
+| 009 | [Test Maintainability](009-test-maintainability.md) — Share repeated test setup and cover business decisions in isolation. | Medium | Done |
 
 ### Frontend track
 

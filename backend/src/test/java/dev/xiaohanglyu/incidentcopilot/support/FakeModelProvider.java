@@ -75,6 +75,10 @@ public final class FakeModelProvider implements AutoCloseable {
     public record HoldAfter(List<String> pieces, CountDownLatch release, List<String> rest) implements Answer {
     }
 
+    /** A model to configure, with its application ID and the name the provider knows it by. */
+    public record FakeModel(String id, String name, boolean enabled) {
+    }
+
     /** One request as the provider saw it. */
     public record Request(String path, String authorization, JsonNode body) {
 
@@ -108,6 +112,28 @@ public final class FakeModelProvider implements AutoCloseable {
 
     public String baseUrl() {
         return "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+    }
+
+    /** The settings that make this the application's only provider, serving these models. */
+    public Map<String, String> properties(FakeModel... models) {
+        String provider = "incident-copilot.ai.providers[0]";
+        Map<String, String> properties = new LinkedHashMap<>();
+        properties.put(provider + ".id", "controlled");
+        properties.put(provider + ".name", "Controlled");
+        properties.put(provider + ".type", "OPENAI_COMPATIBLE");
+        properties.put(provider + ".base-url", baseUrl());
+        for (int index = 0; index < models.length; index++) {
+            FakeModel model = models[index];
+            String prefix = provider + ".models[" + index + "]";
+            properties.put(prefix + ".id", model.id());
+            properties.put(prefix + ".name", model.name());
+            properties.put(prefix + ".display-name", "Controlled " + model.name());
+            properties.put(prefix + ".context-window", "8192");
+            properties.put(prefix + ".max-output-tokens", "512");
+            properties.put(prefix + ".tokenizer", "fake-tokenizer");
+            properties.put(prefix + ".enabled", String.valueOf(model.enabled()));
+        }
+        return properties;
     }
 
     public void answer(Answer answer) {
