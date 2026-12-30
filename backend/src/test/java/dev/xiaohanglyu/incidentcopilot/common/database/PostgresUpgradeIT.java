@@ -64,7 +64,8 @@ class PostgresUpgradeIT {
     private static final String ARCHIVE = "/tmp/upgrade/incident_copilot.dump";
     private static final String ISSUER = "https://idp.example.com/realms/incident-copilot";
     private static final Instant SEEDED_AT = Instant.parse("2026-11-02T09:30:00Z");
-    /** The check docs/database.md runs on both sides before startup. Tests run from backend/. */
+
+    // The check docs/database.md runs on both sides before startup. Tests run from backend/.
     private static final Path CHECK_SCRIPT = Path.of("..", "scripts", "postgres-upgrade-check.sql");
 
     private static final Network network = Network.newNetwork();
@@ -75,7 +76,7 @@ class PostgresUpgradeIT {
             .withNetwork(network)
             .withDatabaseName(DATABASE).withUsername(OWNER);
 
-    private static Seeded seeded;
+    private static SeededIds seeded;
     private static Snapshot sourceBeforeUpgrade;
     private static Snapshot restoredBeforeStartup;
     private static String sourceCheck;
@@ -97,7 +98,9 @@ class PostgresUpgradeIT {
     @Autowired
     private AccessGuard accessGuard;
 
-    /** Runs the upgrade up to the point where the backend may start, then points it at the target. */
+    /**
+     * Runs the upgrade up to the point where the backend may start, then points it at the target.
+     */
     @DynamicPropertySource
     static void upgradedDatabase(DynamicPropertyRegistry registry) throws Exception {
         upgrade();
@@ -267,20 +270,21 @@ class PostgresUpgradeIT {
 
     private static String check(PostgreSQLContainer container) throws IOException, InterruptedException {
         container.copyFileToContainer(MountableFile.forHostPath(CHECK_SCRIPT), "/tmp/upgrade-check.sql");
-        ExecResult result = container.execInContainer("psql", "-At", "-v", "ON_ERROR_STOP=1", "-U", OWNER, "-d",
+        ExecResult execution = container.execInContainer("psql", "-At", "-v", "ON_ERROR_STOP=1", "-U", OWNER, "-d",
                 DATABASE, "-f", "/tmp/upgrade-check.sql");
-        assertThat(result.getExitCode()).as(result.getStderr()).isZero();
-        return result.getStdout();
+        assertThat(execution.getExitCode()).as(execution.getStderr()).isZero();
+        return execution.getStdout();
     }
 
     private static void run(String... command) throws IOException, InterruptedException {
-        ExecResult result = target.execInContainer(command);
-        if (result.getExitCode() != 0) {
-            throw new IllegalStateException(command[0] + " failed: " + result.getStderr());
+        ExecResult execution = target.execInContainer(command);
+
+        if (execution.getExitCode() != 0) {
+            throw new IllegalStateException(command[0] + " failed: " + execution.getStderr());
         }
     }
 
-    private static Seeded seed(JdbcTemplate database) {
+    private static SeededIds seed(JdbcTemplate database) {
         UUID alice = insertUser(database, "alice", "Alice Chen");
         UUID bob = insertUser(database, "bob", "Bob Diaz");
         UUID carol = insertUser(database, "carol", "Carol Evans");
@@ -293,7 +297,7 @@ class PostgresUpgradeIT {
         grant(database, billing, bob, "PROJECT_OWNER");
         grant(database, billing, bob, "ON_CALL_ENGINEER");
 
-        return new Seeded(alice, bob, carol, checkout, billing);
+        return new SeededIds(alice, bob, carol, checkout, billing);
     }
 
     private static UUID insertUser(JdbcTemplate database, String subject, String name) {
@@ -338,7 +342,7 @@ class PostgresUpgradeIT {
                 .map(ProjectView::id).toList();
     }
 
-    private record Seeded(UUID alice, UUID bob, UUID carol, UUID checkout, UUID billing) {
+    private record SeededIds(UUID alice, UUID bob, UUID carol, UUID checkout, UUID billing) {
 
         List<UUID> userIds() {
             return List.of(alice, bob, carol);
@@ -349,15 +353,19 @@ class PostgresUpgradeIT {
         }
     }
 
-    /** What must survive the upgrade: every row of every table, and the Flyway history. */
+    // What must survive the upgrade: every row of every table, and the Flyway history.
     private record Snapshot(Map<String, List<String>> contents, List<String> flywayHistory) {
 
-        /** A database at V3, as the source is, or the target before the backend starts. */
+        /**
+         * A database at V3, as the source is, or the target before the backend starts.
+         */
         static Snapshot beforeRename(JdbcTemplate database) {
             return new Snapshot(ApplicationTables.contentsBeforeRename(database), flywayHistory(database));
         }
 
-        /** The target after startup, when V4 and V5 have run. */
+        /**
+         * The target after startup, when V4 and V5 have run.
+         */
         static Snapshot afterRename(JdbcTemplate database) {
             return new Snapshot(ApplicationTables.contents(database), flywayHistory(database));
         }

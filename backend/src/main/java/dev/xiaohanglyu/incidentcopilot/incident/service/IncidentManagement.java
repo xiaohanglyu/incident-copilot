@@ -48,7 +48,9 @@ public class IncidentManagement {
 
     private static final Logger log = LoggerFactory.getLogger(IncidentManagement.class);
 
-    /** A new number, with a new UUID, at most this many times after the first. */
+    /**
+     * A new number, with a new UUID, at most this many times after the first.
+     */
     static final int NUMBER_RETRIES = 3;
 
     private final IncidentRepository incidentRepository;
@@ -64,7 +66,9 @@ public class IncidentManagement {
         this.properties = properties;
     }
 
-    /** Reports an OPEN incident, with the actor as its creator and investigator. */
+    /**
+     * Reports an OPEN incident, with the actor as its creator and investigator.
+     */
     @Transactional
     public IncidentView create(UUID actorId, UUID projectId, IncidentDetails details) {
         logStartAndCompletion(log, "Incident report", "actorId={} projectId={}", actorId, projectId);
@@ -82,7 +86,9 @@ public class IncidentManagement {
         return viewOf(access, find(projectId, incidentId));
     }
 
-    /** The incidents the actor may read that match the filter, newest first. */
+    /**
+     * The incidents the actor may read that match the filter, newest first.
+     */
     public PageResponse<IncidentSummary> list(UUID actorId, UUID projectId, IncidentFilter filter, PageQuery page) {
         ProjectAccess access = incidentAccess.load(actorId, projectId);
 
@@ -106,7 +112,9 @@ public class IncidentManagement {
         return eventRepository.list(incident.id(), page);
     }
 
-    /** Corrects reported details, leaving identity, assignment, and status as they are. */
+    /**
+     * Corrects reported details, leaving identity, assignment, and status as they are.
+     */
     @Transactional
     public IncidentView updateDetails(UUID actorId, UUID projectId, UUID incidentId, DetailsChange change) {
         logStartAndCompletion(log, "Incident details update", "actorId={} projectId={} incidentId={}",
@@ -117,11 +125,13 @@ public class IncidentManagement {
         incidentAccess.requireManageable(access, incident);
 
         requireVersion(incident, change.expectedVersion());
+
         if (!incident.status().isEditable()) {
             throw IncidentErrors.notEditable();
         }
 
         IncidentDetails details = change.applyTo(incident.details());
+
         if (!incidentRepository.updateDetails(projectId, incidentId, change.expectedVersion(), details)) {
             throw IncidentErrors.staleVersion();
         }
@@ -131,7 +141,9 @@ public class IncidentManagement {
         return viewOf(access, find(projectId, incidentId));
     }
 
-    /** Takes one lifecycle transition. Nothing else ever changes the status. */
+    /**
+     * Takes one lifecycle transition. Nothing else ever changes the status.
+     */
     @Transactional
     public IncidentView changeStatus(UUID actorId, UUID projectId, UUID incidentId, StatusChange change) {
         logStartAndCompletion(log, "Incident status change", "actorId={} projectId={} incidentId={}",
@@ -144,9 +156,11 @@ public class IncidentManagement {
         requireVersion(incident, change.expectedVersion());
         IncidentTransition transition = IncidentTransition.between(incident.status(), change.status())
                 .orElseThrow(IncidentErrors::transitionNotAllowed);
+
         if (transition.isReasonRequired() && change.reason() == null) {
             throw IncidentErrors.reasonRequired();
         }
+
         if (blockerOf(transition) != null) {
             throw IncidentErrors.postmortemReviewRequired();
         }
@@ -176,6 +190,7 @@ public class IncidentManagement {
                 actorId, incident.projectId(), incident.id());
 
         IncidentTransition transition = IncidentTransition.START_INVESTIGATION;
+
         if (!incidentRepository.updateStatus(incident.projectId(), incident.id(), incident.version(),
                 incident.status(), transition.to())) {
             throw IncidentErrors.staleVersion();
@@ -191,6 +206,7 @@ public class IncidentManagement {
     private UUID insertWithUniqueNumber(UUID actorId, UUID projectId, IncidentDetails details) {
         for (int attempt = 0; attempt <= NUMBER_RETRIES; attempt++) {
             UUID incidentId = incidentRepository.generateId();
+
             if (incidentRepository.insert(incidentId, IncidentNumber.of(incidentId), projectId, details, actorId)) {
                 return incidentId;
             }
@@ -208,7 +224,7 @@ public class IncidentManagement {
         }
     }
 
-    /** Why the transition cannot be taken yet, or null when it can. */
+    // Why the transition cannot be taken yet, or null when it can.
     private String blockerOf(IncidentTransition transition) {
         if (transition == IncidentTransition.CLOSE && properties.postmortemReviewRequired()) {
             return IncidentErrors.POSTMORTEM_REVIEW_REQUIRED;
@@ -227,7 +243,7 @@ public class IncidentManagement {
 
     private IncidentActions actionsOf(ProjectAccess access, IncidentRecord incident) {
         boolean canViewInvestigationHistory = incidentAccess.canViewInvestigationHistory(access, incident);
-        boolean canSendInvestigationMessage = incident.status().acceptsInvestigationMessages()
+        boolean canSendInvestigationMessage = incident.status().canAcceptInvestigationMessages()
                 && incidentAccess.canSendFirstMessage(access, incident);
 
         if (!incidentAccess.canManage(access, incident)) {

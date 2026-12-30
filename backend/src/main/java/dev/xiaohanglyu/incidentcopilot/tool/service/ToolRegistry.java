@@ -36,10 +36,12 @@ public class ToolRegistry {
         for (CopilotTool<?, ?> tool : tools) {
             CopilotToolDefinition definition = tool.definition();
             String name = definition.name();
+
             if (properties.disabled().contains(name)) {
                 definition = definition.unavailable();
             }
             var registration = new Registration(definition, tool, schemas.generate(tool.inputType()));
+
             if (registrations.putIfAbsent(name, registration) != null) {
                 throw new IllegalStateException("Two tools are named " + name);
             }

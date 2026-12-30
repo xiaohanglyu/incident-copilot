@@ -25,7 +25,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import tools.jackson.databind.JsonNode;
 
-/** A project's knowledge bases: read by everyone who reads its documents, changed by their managers. */
+/**
+ * A project's knowledge bases: read by everyone who reads its documents, changed by their managers.
+ */
 @RestController
 @RequestMapping("/api/v1/projects/{projectId}/knowledge-bases")
 class KnowledgeBaseController {

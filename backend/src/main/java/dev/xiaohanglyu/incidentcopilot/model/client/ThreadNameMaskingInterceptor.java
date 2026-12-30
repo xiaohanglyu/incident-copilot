@@ -13,7 +13,7 @@ import okhttp3.Response;
  * the thread a fixed name for the rest of the call. OkHttp puts the old name back when the
  * call ends. A synchronous call runs on the caller's thread, which keeps its own name.
  */
-final class HideAddressInThreadName implements Interceptor {
+final class ThreadNameMaskingInterceptor implements Interceptor {
 
     static final String THREAD_NAME = "OkHttp model-call";
 
@@ -22,6 +22,7 @@ final class HideAddressInThreadName implements Interceptor {
     @Override
     public Response intercept(Chain chain) throws IOException {
         Thread thread = Thread.currentThread();
+
         if (thread.getName().startsWith(OKHTTP_CALL_PREFIX)) {
             thread.setName(THREAD_NAME);
         }

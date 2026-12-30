@@ -17,7 +17,9 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** What a template request may say, and how it is normalized. */
+/**
+ * What a template request may say, and how it is normalized.
+ */
 class McpTemplateInputTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -192,7 +194,7 @@ class McpTemplateInputTest {
         assertRejected(() -> McpTemplateInput.isEnabled(readJson("{\"enabled\": \"true\"}")), "enabled");
     }
 
-    /** Parses a valid template with one field set to this JSON value. */
+    // Parses a valid template with one field set to this JSON value.
     private static McpTemplateInput parseWith(String field, String value) {
         var body = JSON.createObjectNode().put("name", "Grafana").put("authenticationType", "NONE");
         return McpTemplateInput.parseNewTemplate(body.set(field, readJson(value)));

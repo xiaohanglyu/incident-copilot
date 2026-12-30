@@ -56,7 +56,6 @@ public class ApiErrorHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).contentType(MediaType.APPLICATION_JSON).body(error);
     }
 
-    /** A failure that already names its status and code. */
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiError> handleApiException(ApiException exception) {
         return ResponseEntity.status(exception.status()).contentType(MediaType.APPLICATION_JSON)
@@ -73,7 +72,6 @@ public class ApiErrorHandler extends ResponseEntityExceptionHandler {
                 .body(ApiError.of(FORBIDDEN, FORBIDDEN_MESSAGE));
     }
 
-    /** Last resort for exceptions no other handler claims. */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> handleUnexpectedException(Exception exception) {
         // The MDC puts the request id on this entry, which is what links it to the response.
@@ -83,21 +81,24 @@ public class ApiErrorHandler extends ResponseEntityExceptionHandler {
                 .body(error);
     }
 
-    /** A request body that is not readable JSON, or has a field of the wrong type. */
+    /**
+     * A request body that is not readable JSON, or has a field of the wrong type.
+     */
     @Override
     protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException exception,
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         return handleExceptionInternal(exception, malformedRequest(), headers, status, request);
     }
 
-    /** A path variable or query parameter that cannot be converted, such as an ID that is not a UUID. */
+    /**
+     * A path variable or query parameter that cannot be converted, such as an ID that is not a UUID.
+     */
     @Override
     protected ResponseEntity<Object> handleTypeMismatch(TypeMismatchException exception, HttpHeaders headers,
             HttpStatusCode status, WebRequest request) {
         return handleExceptionInternal(exception, malformedRequest(), headers, status, request);
     }
 
-    /** A request body that failed bean validation. */
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException exception,
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {
@@ -111,15 +112,17 @@ public class ApiErrorHandler extends ResponseEntityExceptionHandler {
         return handleExceptionInternal(exception, validationFailed(fieldErrors), headers, status, request);
     }
 
-    /** A path variable, query parameter, or header that failed its constraints. */
+    /**
+     * A path variable, query parameter, or header that failed its constraints.
+     */
     @Override
     protected ResponseEntity<Object> handleHandlerMethodValidationException(
             HandlerMethodValidationException exception, HttpHeaders headers, HttpStatusCode status,
             WebRequest request) {
         List<ApiError.FieldError> fieldErrors = new ArrayList<>();
-        exception.getParameterValidationResults().forEach(result -> {
-            String parameterName = result.getMethodParameter().getParameterName();
-            result.getResolvableErrors().forEach(resolvableError -> {
+        exception.getParameterValidationResults().forEach(parameterValidation -> {
+            String parameterName = parameterValidation.getMethodParameter().getParameterName();
+            parameterValidation.getResolvableErrors().forEach(resolvableError -> {
                 // A @Valid object argument reports the field; a constrained parameter
                 // reports only the constraint, so the parameter name identifies it.
                 String field = resolvableError instanceof FieldError fieldError ? fieldError.getField()
@@ -152,12 +155,11 @@ public class ApiErrorHandler extends ResponseEntityExceptionHandler {
         return ApiError.ofFieldErrors(VALIDATION_FAILED, "Request validation failed.", fieldErrors);
     }
 
-    /**
-     * Describes a framework failure using nothing but its status, which keeps internal
-     * exception detail out of the response.
-     */
+    // Describes a framework failure using nothing but its status, which keeps internal
+    // exception detail out of the response.
     private static ApiError genericError(HttpStatusCode statusCode) {
         HttpStatus status = HttpStatus.resolve(statusCode.value());
+
         if (status == null) {
             return ApiError.of("REQUEST_FAILED", "The request could not be completed.");
         }
@@ -168,7 +170,7 @@ public class ApiErrorHandler extends ResponseEntityExceptionHandler {
         return messageOf(error.getDefaultMessage());
     }
 
-    /** Validation messages come from the constraint, which is not required to define one. */
+    // Validation messages come from the constraint, which is not required to define one.
     private static String messageOf(String defaultMessage) {
         return defaultMessage == null ? "is invalid" : defaultMessage;
     }

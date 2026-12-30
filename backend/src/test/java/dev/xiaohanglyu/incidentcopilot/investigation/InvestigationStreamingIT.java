@@ -21,9 +21,9 @@ import dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers.Actor;
 import dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers.Team;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.FakeModel;
-import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.HoldAfter;
+import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.HeldReply;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.Reply;
-import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.StallAfter;
+import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.StalledReply;
 import dev.xiaohanglyu.incidentcopilot.support.FakeOidcProvider;
 import dev.xiaohanglyu.incidentcopilot.support.SharedSessionContainers;
 import dev.xiaohanglyu.incidentcopilot.support.TestBrowser;
@@ -224,7 +224,7 @@ class InvestigationStreamingIT {
     void stopsTheFirstStreamBeforeAnyTextAndLetsTheNextSendThrough() throws IOException {
         Team team = users.team();
         JsonNode incident = reportIncident(team, REPORT);
-        modelProvider.answer(new StallAfter(List.of()));
+        modelProvider.answer(new StalledReply(List.of()));
 
         try (RawStream stream = RawStream.open(port, team.onCall(), defaultMessagesPath(team, incident),
                 firstMessageBody(MODEL, FIRST_PROMPT, 1))) {
@@ -253,7 +253,7 @@ class InvestigationStreamingIT {
         team.onCall().stream(defaultMessagesPath(team, incident), firstMessageBody(MODEL, FIRST_PROMPT, 1));
         JsonNode session = getDefaultSession(team, incident);
 
-        modelProvider.answer(new StallAfter(List.of("Half an ", "answer")));
+        modelProvider.answer(new StalledReply(List.of("Half an ", "answer")));
         try (RawStream stream = RawStream.open(port, team.onCall(), messagesPath(team, incident, session),
                 followUpMessageBody("Stop me", 1))) {
             stream.readUntil("answer");
@@ -273,7 +273,7 @@ class InvestigationStreamingIT {
     void keepsTheTextOfATimedOutStreamAndAllowsAnotherSend() {
         Team team = users.team();
         JsonNode incident = reportIncident(team, REPORT);
-        modelProvider.answer(new StallAfter(List.of("Still ", "thinking")));
+        modelProvider.answer(new StalledReply(List.of("Still ", "thinking")));
 
         HttpResponse<String> streamed = team.onCall().stream(defaultMessagesPath(team, incident),
                 firstMessageBody(MODEL, FIRST_PROMPT, 1));
@@ -298,12 +298,12 @@ class InvestigationStreamingIT {
         Team team = users.team();
         JsonNode incident = reportIncident(team, REPORT);
         CountDownLatch release = new CountDownLatch(1);
-        modelProvider.answer(new HoldAfter(List.of("Early. "), release, List.of("Late. ", "Later.")));
+        modelProvider.answer(new HeldReply(List.of("Early. "), release, List.of("Late. ", "Later.")));
 
         CompletableFuture<HttpResponse<String>> pending = CompletableFuture.supplyAsync(
                 () -> team.onCall().stream(defaultMessagesPath(team, incident),
                         firstMessageBody(MODEL, FIRST_PROMPT, 1)));
-        waitUntil(() -> sessionExists(incident) && latestReply(team, incident).get("content").asString()
+        waitUntil(() -> hasSession(incident) && latestReply(team, incident).get("content").asString()
                 .equals("Early. "));
         // As an expiry after a restart would.
         jdbcClient.sql("UPDATE investigation_message SET status = 'FAILED' WHERE status = 'PENDING' AND session_id = "
@@ -324,12 +324,12 @@ class InvestigationStreamingIT {
         Team team = users.team();
         JsonNode incident = reportIncident(team, REPORT);
         CountDownLatch resolving = new CountDownLatch(1);
-        modelProvider.answer(new HoldAfter(List.of("Part one. "), resolving, List.of("Part two.")));
+        modelProvider.answer(new HeldReply(List.of("Part one. "), resolving, List.of("Part two.")));
 
         CompletableFuture<HttpResponse<String>> pending = CompletableFuture.supplyAsync(
                 () -> team.onCall().stream(defaultMessagesPath(team, incident),
                         firstMessageBody(MODEL, FIRST_PROMPT, 1)));
-        waitUntil(() -> sessionExists(incident) && !latestReply(team, incident).get("content").asString().isEmpty());
+        waitUntil(() -> hasSession(incident) && !latestReply(team, incident).get("content").asString().isEmpty());
         HttpResponse<String> resolved = team.owner().patch(incidentPath(team, incident) + "/status",
                 "{\"status\":\"RESOLVED\",\"version\":2}");
         assertThat(resolved.statusCode()).as(resolved.body()).isEqualTo(200);
@@ -343,10 +343,10 @@ class InvestigationStreamingIT {
 
         JsonNode other = reportIncident(team, REPORT);
         CountDownLatch removing = new CountDownLatch(1);
-        modelProvider.answer(new HoldAfter(List.of("Part one. "), removing, List.of("Part two.")));
+        modelProvider.answer(new HeldReply(List.of("Part one. "), removing, List.of("Part two.")));
         CompletableFuture<HttpResponse<String>> second = CompletableFuture.supplyAsync(
                 () -> team.onCall().stream(defaultMessagesPath(team, other), firstMessageBody(MODEL, FIRST_PROMPT, 1)));
-        waitUntil(() -> sessionExists(other) && !latestReply(team, other).get("content").asString().isEmpty());
+        waitUntil(() -> hasSession(other) && !latestReply(team, other).get("content").asString().isEmpty());
         jdbcClient.sql("DELETE FROM project_user_role WHERE user_id = :user AND project_id = :project")
                 .param("user", team.onCall().id()).param("project", team.project()).update();
         removing.countDown();
@@ -395,13 +395,13 @@ class InvestigationStreamingIT {
 
     // Helpers
 
-    /** The newest message, read the way an investigator reads it: newest first. */
+    // The newest message, read the way an investigator reads it: newest first.
     private static JsonNode latestReply(Team team, JsonNode incident) {
         return json(team.onCall().get(messagesPath(team, incident, getDefaultSession(team, incident))))
                 .get("content").get(0);
     }
 
-    private boolean sessionExists(JsonNode incident) {
+    private boolean hasSession(JsonNode incident) {
         return jdbcClient.sql("SELECT count(*) FROM investigation_session WHERE incident_id = :id")
                 .param("id", UUID.fromString(incident.get("id").asString())).query(Long.class).single() == 1;
     }
@@ -438,6 +438,7 @@ class InvestigationStreamingIT {
                     data.append(line.substring("data:".length()).stripLeading());
                 }
             }
+
             if (!data.isEmpty() || !name.equals("message")) {
                 events.add(new Event(name, data.toString()));
             }
@@ -465,7 +466,9 @@ class InvestigationStreamingIT {
         }
     }
 
-    /** A streamed Send over a plain socket, read line by line; closing it is Stop. */
+    /**
+     * A streamed Send over a plain socket, read line by line; closing it is Stop.
+     */
     record RawStream(Socket socket, BufferedReader reader) implements AutoCloseable {
 
         static RawStream open(int port, Actor actor, String path, String jsonBody) throws IOException {

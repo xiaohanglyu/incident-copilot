@@ -22,7 +22,9 @@ public class AccessLock {
         this.jdbcClient = jdbcClient;
     }
 
-    /** Holds the lock until the surrounding transaction ends. Must run in a transaction. */
+    /**
+     * Holds the lock until the surrounding transaction ends. Must run in a transaction.
+     */
     public void acquire() {
         jdbcClient.sql("SELECT pg_advisory_xact_lock(:key)").param("key", LOCK_KEY).query().listOfRows();
     }

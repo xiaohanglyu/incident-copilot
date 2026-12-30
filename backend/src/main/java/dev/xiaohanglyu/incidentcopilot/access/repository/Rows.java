@@ -12,10 +12,9 @@ import java.util.UUID;
 import dev.xiaohanglyu.incidentcopilot.access.domain.AccountStatus;
 import dev.xiaohanglyu.incidentcopilot.access.domain.Role;
 
-/** Reads the column types the access tables use. */
 final class Rows {
 
-    /** Roles are listed by code, alphabetically. */
+    // Roles are listed by code, alphabetically.
     private static final Comparator<Role> BY_CODE = Comparator.comparing(Role::name);
 
     private Rows() {
@@ -34,9 +33,12 @@ final class Rows {
         return AccountStatus.valueOf(row.getString(column));
     }
 
-    /** Roles aggregated as a comma-separated, already sorted string; null means none. */
+    /**
+     * Roles aggregated as a comma-separated, already sorted string; null means none.
+     */
     static List<Role> roles(ResultSet row, String column) throws SQLException {
         String codes = row.getString(column);
+
         if (codes == null || codes.isEmpty()) {
             return List.of();
         }

@@ -27,14 +27,18 @@ public class ModelCallability {
         return model.isAvailable() && providerChatModels.isSupported(model);
     }
 
-    /** Refuses a model that cannot be called. No other model is ever chosen instead. */
+    /**
+     * Refuses a model that cannot be called. No other model is ever chosen instead.
+     */
     public void requireCallable(ModelDefinition model) {
         if (!isCallable(model)) {
             throw ModelErrors.modelUnavailable();
         }
     }
 
-    /** The models that can be called now, by ID. */
+    /**
+     * The models that can be called now, by ID.
+     */
     public List<ModelDefinition> listCallableModels() {
         return modelRegistry.availableModels().stream().filter(this::isCallable).toList();
     }

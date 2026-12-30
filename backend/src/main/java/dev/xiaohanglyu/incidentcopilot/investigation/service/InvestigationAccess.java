@@ -30,38 +30,49 @@ class InvestigationAccess {
         this.incidentRepository = incidentRepository;
     }
 
-    /** The incident, if the actor may read its investigation history. */
+    /**
+     * The incident, if the actor may read its investigation history.
+     */
     IncidentRecord requireReadable(UUID actorId, UUID projectId, UUID incidentId) {
         ProjectAccess access = incidentAccess.requireProjectWideReadable(actorId, projectId);
         IncidentRecord incident = incidentRepository.find(projectId, incidentId)
                 .orElseThrow(IncidentErrors::incidentNotFound);
+
         if (!incidentAccess.canViewInvestigationHistory(access, incident)) {
             throw new AccessDeniedException("Not allowed to read the investigation");
         }
         return incident;
     }
 
-    /** The locked incident, if the actor may create a session in it: by a first Send or New Chat. */
+    /**
+     * The locked incident, if the actor may create a session in it: by a first Send or New Chat.
+     */
     IncidentRecord lockForNewSession(UUID actorId, UUID projectId, UUID incidentId) {
         ProjectAccess access = incidentAccess.requireProjectWideReadable(actorId, projectId);
         IncidentRecord incident = lockIncident(projectId, incidentId);
+
         if (!incidentAccess.canSendFirstMessage(access, incident)) {
             throw notInvestigator();
         }
         return incident;
     }
 
-    /** The locked incident, if the actor may send in, rename, or change the model of its sessions. */
+    /**
+     * The locked incident, if the actor may send in, rename, or change the model of its sessions.
+     */
     IncidentRecord lockForExistingSession(UUID actorId, UUID projectId, UUID incidentId) {
         ProjectAccess access = incidentAccess.requireProjectWideReadable(actorId, projectId);
         IncidentRecord incident = lockIncident(projectId, incidentId);
+
         if (!incidentAccess.canContinueInvestigation(access, incident)) {
             throw notInvestigator();
         }
         return incident;
     }
 
-    /** Refuses an incident that is not under investigation, including one still OPEN. */
+    /**
+     * Refuses an incident that is not under investigation, including one still OPEN.
+     */
     void requireInvestigating(IncidentRecord incident) {
         if (incident.status() != IncidentStatus.INVESTIGATING) {
             throw InvestigationErrors.investigationNotActive();

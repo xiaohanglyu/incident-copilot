@@ -86,6 +86,7 @@ public final class ChatEventStream extends BaseSubscriber<String> {
     @Override
     protected void hookOnError(Throwable failure) {
         ApiException error = failure instanceof ApiException apiException ? apiException : ModelErrors.providerError();
+
         if (send("error", new ApiError(error.code(), error.getMessage(), requestId, List.of()))) {
             emitter.complete();
         }
@@ -99,7 +100,7 @@ public final class ChatEventStream extends BaseSubscriber<String> {
         }
     }
 
-    /** Writes one event; on failure the client is gone, so the model call is cancelled. */
+    // Writes one event; on failure the client is gone, so the model call is cancelled.
     private boolean send(String event, Object data) {
         try {
             emitter.send(SseEmitter.event().name(event).data(data, MediaType.APPLICATION_JSON));

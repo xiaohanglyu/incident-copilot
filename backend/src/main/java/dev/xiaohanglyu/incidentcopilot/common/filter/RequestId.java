@@ -10,10 +10,11 @@ import org.slf4j.MDC;
  */
 public final class RequestId {
 
-    /** Response header carrying the identifier back to the client. */
     public static final String HEADER = "X-Request-ID";
 
-    /** MDC key referenced by the logging pattern in application.yml. */
+    /**
+     * MDC key referenced by the logging pattern in application.yml.
+     */
     public static final String MDC_KEY = "requestId";
 
     private RequestId() {

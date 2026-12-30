@@ -20,7 +20,9 @@ public record FollowUpMessageRequest(String prompt, long version) {
                 MessageInput.requireVersion(body, "version"));
     }
 
-    /** Leaves the prompt out, so a logged request never carries chat content. */
+    /**
+     * Leaves the prompt out, so a logged request never carries chat content.
+     */
     @Override
     public String toString() {
         return "FollowUpMessageRequest[version=" + version + "]";

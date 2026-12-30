@@ -68,16 +68,16 @@ class ToolExecutionIT {
         }
     }
 
-    record Empty() {}
+    record EmptyInput() {}
 
-    static class SlowTool implements CopilotTool<Empty, String> {
+    static class SlowTool implements CopilotTool<EmptyInput, String> {
         final AtomicInteger calls = new AtomicInteger();
         final CountDownLatch release = new CountDownLatch(1);
         final CountDownLatch completed = new CountDownLatch(1);
 
         @Override
-        public Class<Empty> inputType() {
-            return Empty.class;
+        public Class<EmptyInput> inputType() {
+            return EmptyInput.class;
         }
 
         @Override
@@ -86,7 +86,7 @@ class ToolExecutionIT {
         }
 
         @Override
-        public String execute(ToolContext context, Empty input) {
+        public String execute(ToolContext context, EmptyInput input) {
             calls.incrementAndGet();
             try {
                 Thread.sleep(15000);

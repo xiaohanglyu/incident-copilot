@@ -21,16 +21,21 @@ final class InvestigationRequests {
     private InvestigationRequests() {
     }
 
-    /** Reports an incident as the on-call engineer, who becomes its investigator. */
+    /**
+     * Reports an incident as the on-call engineer, who becomes its investigator.
+     */
     static JsonNode reportIncident(Team team, String report) {
         HttpResponse<String> created = team.onCall().post(team.incidents(), report);
         assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
         return json(created);
     }
 
-    /** Changes the status as the on-call engineer. The reason is left out when it is null. */
+    /**
+     * Changes the status as the on-call engineer. The reason is left out when it is null.
+     */
     static void changeIncidentStatus(Team team, JsonNode incident, String status, long version, String reason) {
         ObjectNode body = JSON.createObjectNode().put("status", status).put("version", version);
+
         if (reason != null) {
             body.put("reason", reason);
         }
@@ -61,7 +66,9 @@ final class InvestigationRequests {
         return sessionPath(team, incident, session) + "/messages";
     }
 
-    /** Where the first message goes, which creates the default session. */
+    /**
+     * Where the first message goes, which creates the default session.
+     */
     static String defaultMessagesPath(Team team, JsonNode incident) {
         return sessionsPath(team, incident) + "/default/messages";
     }

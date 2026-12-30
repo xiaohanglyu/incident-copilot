@@ -20,7 +20,9 @@ public record FirstMessageRequest(String modelId, String prompt, long incidentVe
                 MessageInput.requireText(body, "prompt"), MessageInput.requireVersion(body, "incidentVersion"));
     }
 
-    /** Leaves the prompt out, so a logged request never carries chat content. */
+    /**
+     * Leaves the prompt out, so a logged request never carries chat content.
+     */
     @Override
     public String toString() {
         return "FirstMessageRequest[modelId=" + modelId + ", incidentVersion=" + incidentVersion + "]";

@@ -59,14 +59,19 @@ public class ProviderModelLists {
                 .build();
     }
 
-    /** Whether the backend knows how to ask this provider for its models. */
+    /**
+     * Whether the backend knows how to ask this provider for its models.
+     */
     public boolean isSupported(ModelProvider provider) {
         return ProviderChatModels.OPENAI_COMPATIBLE.equals(provider.type());
     }
 
-    /** Asks the provider for its models, within the connection test timeout. */
+    /**
+     * Asks the provider for its models, within the connection test timeout.
+     */
     public ProviderAnswer fetch(String providerId) {
         ModelProperties.Provider provider = providersById.get(providerId);
+
         if (provider == null) {
             throw new IllegalArgumentException("Unknown provider " + providerId);
         }
@@ -75,12 +80,13 @@ public class ProviderModelLists {
                 .timeout(connectionTest.timeout())
                 .header("Accept", "application/json")
                 .GET();
-        if (provider.declaresApiKey()) {
+
+        if (provider.hasDeclaredApiKey()) {
             request.header("Authorization", "Bearer " + provider.apiKey());
         }
 
         CompletableFuture<HttpResponse<byte[]>> call = httpClient.sendAsync(request.build(),
-                info -> new LimitedBody(MAX_BODY_BYTES));
+                responseInfo -> new LimitedBody(MAX_BODY_BYTES));
         try {
             return answer(call.get(connectionTest.timeout().toMillis(), TimeUnit.MILLISECONDS));
         } catch (TimeoutException exception) {
@@ -107,35 +113,40 @@ public class ProviderModelLists {
 
     private ProviderAnswer answer(HttpResponse<byte[]> response) {
         int status = response.statusCode();
+
         if (status == 401 || status == 403) {
             return ProviderAnswer.failed(ConnectionOutcome.AUTHENTICATION_FAILED, "HTTP " + status);
         }
+
         if (status < 200 || status > 299) {
             return ProviderAnswer.failed(ConnectionOutcome.PROVIDER_ERROR, "HTTP " + status);
         }
 
         Set<String> names = modelNames(response.body());
+
         if (names == null) {
             return ProviderAnswer.failed(ConnectionOutcome.PROVIDER_ERROR, "not a model list");
         }
         return ProviderAnswer.connected(names);
     }
 
-    /** The {@code id} of each entry in {@code {"data": [...]}}, or null if the body is not that. */
+    // The id of each entry in {"data": [...]}, or null if the body is not that.
     private Set<String> modelNames(byte[] body) {
-        JsonNode data;
+        JsonNode modelEntries;
         try {
-            data = jsonMapper.readTree(body).get("data");
+            modelEntries = jsonMapper.readTree(body).get("data");
         } catch (JacksonException exception) {
             return null;
         }
-        if (data == null || !data.isArray()) {
+
+        if (modelEntries == null || !modelEntries.isArray()) {
             return null;
         }
 
         Set<String> names = new HashSet<>();
-        for (JsonNode model : data) {
+        for (JsonNode model : modelEntries) {
             JsonNode id = model.get("id");
+
             if (id == null || !id.isString()) {
                 return null;
             }
@@ -150,12 +161,15 @@ public class ProviderModelLists {
         }
 
         String failure = cause.getClass().getSimpleName();
+
         if (cause instanceof HttpTimeoutException) {
             return ProviderAnswer.failed(ConnectionOutcome.TIMEOUT, failure);
         }
+
         if (cause instanceof LimitedBody.BodyTooLargeException) {
             return ProviderAnswer.failed(ConnectionOutcome.PROVIDER_ERROR, "body too large");
         }
+
         if (cause instanceof IOException) {
             return ProviderAnswer.failed(ConnectionOutcome.UNREACHABLE, failure);
         }

@@ -28,16 +28,19 @@ public final class AccessPolicy {
 
     public static boolean isAllowed(Grants grants, Permission permission, ResourceFacts facts) {
         if (permission.isPlatformWide()) {
-            return grants.globalRoles().stream().anyMatch(role -> grantsEverywhere(role, permission));
+            return grants.globalRoles().stream().anyMatch(role -> isGrantedEverywhere(role, permission));
         }
+
         if (facts.projectId() == null || facts.projectStatus() == null) {
             return false;
         }
         boolean isProjectActive = facts.projectStatus() == AccountStatus.ACTIVE;
+
         if (!isProjectActive && !permission.isProjectMaintenance()) {
             return false;
         }
         Set<Role> applicableRoles = new HashSet<>(grants.globalRoles());
+
         if (isProjectActive) {
             applicableRoles.addAll(grants.rolesIn(facts.projectId()));
         }
@@ -47,12 +50,14 @@ public final class AccessPolicy {
                         .isPresent());
     }
 
-    /** Whether the actor holds the permission in every project, whatever its facts. */
+    /**
+     * Whether the actor holds the permission in every project, whatever its facts.
+     */
     public static boolean isAllowedEverywhere(Grants grants, Permission permission) {
-        return grants.globalRoles().stream().anyMatch(role -> grantsEverywhere(role, permission));
+        return grants.globalRoles().stream().anyMatch(role -> isGrantedEverywhere(role, permission));
     }
 
-    private static boolean grantsEverywhere(Role role, Permission permission) {
+    private static boolean isGrantedEverywhere(Role role, Permission permission) {
         return role.scope() == RoleScope.GLOBAL && PermissionMatrix.scopeOf(role, permission)
                 .filter(scope -> scope == PermissionScope.ALL)
                 .isPresent();

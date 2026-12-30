@@ -45,7 +45,7 @@ public record ModelProperties(List<Provider> providers) implements Validator {
             models = models == null ? List.of() : List.copyOf(models);
         }
 
-        public boolean declaresApiKey() {
+        public boolean hasDeclaredApiKey() {
             return apiKey != null;
         }
 

@@ -3,7 +3,9 @@ package dev.xiaohanglyu.incidentcopilot.model.exception;
 import dev.xiaohanglyu.incidentcopilot.common.exception.ApiException;
 import org.springframework.http.HttpStatus;
 
-/** The model registry's and model calls' errors. Messages never carry provider detail. */
+/**
+ * The model registry's and model calls' errors. Messages never carry provider detail.
+ */
 public final class ModelErrors {
 
     public static final String MODEL_PROVIDER_ERROR = "MODEL_PROVIDER_ERROR";

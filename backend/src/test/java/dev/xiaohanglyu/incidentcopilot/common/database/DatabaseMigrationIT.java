@@ -372,7 +372,7 @@ class DatabaseMigrationIT {
                 .run(startup -> assertThat(startup).hasFailed());
     }
 
-    /** A context holding only the two auto-configurations that run migrations at startup. */
+    // A context holding only the two auto-configurations that run migrations at startup.
     private ApplicationContextRunner startupWith(String url) {
         return new ApplicationContextRunner()
                 .withConfiguration(
@@ -384,7 +384,6 @@ class DatabaseMigrationIT {
                         "spring.datasource.hikari.initialization-fail-timeout=1");
     }
 
-    /** Creates an empty database on the same container and returns its JDBC URL. */
     private String freshDatabase(String databaseName) {
         jdbcTemplate.execute("DROP DATABASE IF EXISTS " + databaseName);
         jdbcTemplate.execute("CREATE DATABASE " + databaseName);

@@ -24,7 +24,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import tools.jackson.databind.JsonNode;
 
-/** A document's publications: its history for readers, publishing and rolling back for managers. */
+/**
+ * A document's publications: its history for readers, publishing and rolling back for managers.
+ */
 @RestController
 @RequestMapping(DocumentVersionController.PATH)
 class DocumentVersionController {

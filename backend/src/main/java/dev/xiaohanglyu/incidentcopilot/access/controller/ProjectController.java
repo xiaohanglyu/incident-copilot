@@ -31,7 +31,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import tools.jackson.databind.JsonNode;
 
-/** Projects and their members. */
 @RestController
 @RequestMapping("/api/v1/projects")
 class ProjectController {

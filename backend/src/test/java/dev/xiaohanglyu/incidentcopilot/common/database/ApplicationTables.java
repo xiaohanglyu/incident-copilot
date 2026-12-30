@@ -29,17 +29,21 @@ final class ApplicationTables {
     private ApplicationTables() {
     }
 
-    /** Every row of every table as JSON, keyed by the singular name, from a database at V5 or later. */
+    /**
+     * Every row of every table as JSON, keyed by the singular name, from a database at V5 or later.
+     */
     static Map<String, List<String>> contents(JdbcTemplate database) {
         return contents(database, false);
     }
 
-    /** The same, from a database before V5, where the tables still have their plural names. */
+    /**
+     * The same, from a database before V5, where the tables still have their plural names.
+     */
     static Map<String, List<String>> contentsBeforeRename(JdbcTemplate database) {
         return contents(database, true);
     }
 
-    /** Read in UTC on one connection, so timestamps print alike whatever the session's zone. */
+    // Read in UTC on one connection, so timestamps print alike whatever the session's zone.
     private static Map<String, List<String>> contents(JdbcTemplate database, boolean isBeforeRename) {
         return database.execute((ConnectionCallback<Map<String, List<String>>>) connection -> {
             Map<String, List<String>> contents = new LinkedHashMap<>();
@@ -61,19 +65,19 @@ final class ApplicationTables {
 
     private static List<String> rows(Statement statement, String query) throws SQLException {
         List<String> rows = new ArrayList<>();
-        try (ResultSet result = statement.executeQuery(query)) {
-            while (result.next()) {
-                rows.add(result.getString(1));
+        try (ResultSet resultSet = statement.executeQuery(query)) {
+            while (resultSet.next()) {
+                rows.add(resultSet.getString(1));
             }
         }
         return rows;
     }
 
     private static Map<String, String> orderedMap(String... pairs) {
-        Map<String, String> map = new LinkedHashMap<>();
+        Map<String, String> orderedEntries = new LinkedHashMap<>();
         for (int index = 0; index < pairs.length; index += 2) {
-            map.put(pairs[index], pairs[index + 1]);
+            orderedEntries.put(pairs[index], pairs[index + 1]);
         }
-        return map;
+        return orderedEntries;
     }
 }

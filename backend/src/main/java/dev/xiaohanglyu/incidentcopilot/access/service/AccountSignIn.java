@@ -27,6 +27,7 @@ public class AccountSignIn {
      */
     public ProvisionedUser signIn(VerifiedProfile profile) {
         ProvisionedUser user = userRepository.provision(profile);
+
         if (user.status() == AccountStatus.DISABLED) {
             throw new AccountDisabledException();
         }
@@ -34,7 +35,6 @@ public class AccountSignIn {
         return user;
     }
 
-    /** A disabled account tried to sign in. */
     public static class AccountDisabledException extends RuntimeException {
 
         public AccountDisabledException() {

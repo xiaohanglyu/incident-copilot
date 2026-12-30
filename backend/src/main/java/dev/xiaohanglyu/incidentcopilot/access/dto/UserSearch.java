@@ -17,7 +17,9 @@ public record UserSearch(UUID id, String displayName, String email, Role role, A
 
     public static final Set<String> FILTERS = Set.of("id", "displayName", "email", "role", "status", "sort");
 
-    /** A whitelisted column and direction; the user ID breaks ties. */
+    /**
+     * A whitelisted column and direction; the user ID breaks ties.
+     */
     record Sort(String column, boolean isAscending) {
 
         private static final Map<String, String> COLUMNS = Map.of(
@@ -33,12 +35,15 @@ public record UserSearch(UUID id, String displayName, String email, Role role, A
             }
             String[] parts = value.split(",", -1);
             String column = COLUMNS.get(parts[0]);
+
             if (column == null || parts.length > 2) {
                 throw ApiException.invalidRequest("sort must be createdAt, displayName, or lastLoginAt.");
             }
+
             if (parts.length == 1 || parts[1].equalsIgnoreCase("asc")) {
                 return new Sort(column, true);
             }
+
             if (parts[1].equalsIgnoreCase("desc")) {
                 return new Sort(column, false);
             }

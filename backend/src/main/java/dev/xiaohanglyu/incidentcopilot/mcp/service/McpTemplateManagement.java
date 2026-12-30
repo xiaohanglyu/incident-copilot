@@ -54,7 +54,6 @@ public class McpTemplateManagement {
         return McpTemplateView.createFrom(find(templateId));
     }
 
-    /** A page of the template's versions, newest first. */
     public PageResponse<McpTemplateVersionView> listVersions(UUID templateId, PageQuery page) {
         find(templateId);
 
@@ -63,7 +62,9 @@ public class McpTemplateManagement {
                 versions.page(), versions.size(), versions.totalElements(), versions.totalPages());
     }
 
-    /** Creates an enabled template at version 1. */
+    /**
+     * Creates an enabled template at version 1.
+     */
     @Transactional
     public McpTemplateView create(UUID actorId, McpTemplateInput input) {
         logStartAndCompletion(log, "MCP template creation", "actorId={}", actorId);
@@ -85,13 +86,16 @@ public class McpTemplateManagement {
         return get(templateId);
     }
 
-    /** Appends a version with the new settings, if the actor edited the latest one. */
+    /**
+     * Appends a version with the new settings, if the actor edited the latest one.
+     */
     @Transactional
     public McpTemplateView saveEdit(UUID actorId, UUID templateId, McpTemplateInput.Edit edit) {
         logStartAndCompletion(log, "MCP template edit", "actorId={} templateId={}", actorId, templateId);
 
         McpTemplate template = lockForChange(actorId, templateId);
         long latestVersionNumber = template.latestVersion().versionNumber();
+
         if (edit.expectedVersionNumber() != latestVersionNumber) {
             throw McpTemplateErrors.createVersionConflict();
         }
@@ -112,12 +116,15 @@ public class McpTemplateManagement {
         return get(templateId);
     }
 
-    /** Asking for the state the template is already in changes nothing. */
+    /**
+     * Asking for the state the template is already in changes nothing.
+     */
     @Transactional
     public McpTemplateView changeEnabled(UUID actorId, UUID templateId, boolean enabled) {
         logStartAndCompletion(log, "MCP template availability change", "actorId={} templateId={}", actorId, templateId);
 
         McpTemplate template = lockForChange(actorId, templateId);
+
         if (template.enabled() == enabled) {
             return McpTemplateView.createFrom(template);
         }
@@ -142,7 +149,7 @@ public class McpTemplateManagement {
                 actorId, templateId));
     }
 
-    /** Reads the template only once it is locked, so its latest version cannot move on. */
+    // Reads the template only once it is locked, so its latest version cannot move on.
     private McpTemplate lockForChange(UUID actorId, UUID templateId) {
         accessGuard.require(actorId, Permission.MANAGE_TOOL_INTEGRATIONS, null);
         templateRepository.lockForUpdate(templateId);

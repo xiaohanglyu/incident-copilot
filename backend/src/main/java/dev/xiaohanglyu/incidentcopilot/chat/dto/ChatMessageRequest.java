@@ -32,6 +32,7 @@ public record ChatMessageRequest(String modelId, String prompt) {
 
     private static String requireText(JsonNode body, String field) {
         JsonNode value = body.get(field);
+
         if (value == null || !value.isString() || value.asString().isBlank()) {
             throw ApiException.invalidRequest(field + " is required.");
         }

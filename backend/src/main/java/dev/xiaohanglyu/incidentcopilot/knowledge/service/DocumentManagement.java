@@ -56,7 +56,9 @@ public class DocumentManagement {
         this.accessGuard = accessGuard;
     }
 
-    /** Creates a document written in the editor, with its first draft. */
+    /**
+     * Creates a document written in the editor, with its first draft.
+     */
     @Transactional
     public DocumentView create(UUID actorId, UUID projectId, NewDocument document) {
         logStartAndCompletion(log, "Document creation", "actorId={} projectId={} knowledgeBaseId={}",
@@ -78,9 +80,12 @@ public class DocumentManagement {
         return created;
     }
 
-    /** The project's documents, or one base's when a base is named. */
+    /**
+     * The project's documents, or one base's when a base is named.
+     */
     public PageResponse<DocumentSummary> list(UUID actorId, UUID projectId, UUID knowledgeBaseId, PageQuery page) {
         projectRepository.find(projectId).orElseThrow(AccessErrors::projectNotFound);
+
         if (knowledgeBaseId != null) {
             requireKnowledgeBase(projectId, knowledgeBaseId);
         }
@@ -89,14 +94,18 @@ public class DocumentManagement {
                 : documentRepository.listPublished(projectId, knowledgeBaseId, page);
     }
 
-    /** The document with its current version's content, or for managers its draft's until it is published. */
+    /**
+     * The document with its current version's content, or for managers its draft's until it is published.
+     */
     public DocumentView get(UUID actorId, UUID projectId, UUID documentId) {
         return (canManageDocuments(actorId, projectId) ? documentRepository.find(projectId, documentId)
                 : documentRepository.findPublished(projectId, documentId))
                 .orElseThrow(KnowledgeErrors::documentNotFound);
     }
 
-    /** Moves the document to another base of the project, switches AI Retrieval, or both. */
+    /**
+     * Moves the document to another base of the project, switches AI Retrieval, or both.
+     */
     @Transactional
     public DocumentView update(UUID actorId, UUID projectId, UUID documentId, SettingsChange change) {
         logStartAndCompletion(log, "Document update", "actorId={} projectId={} documentId={}",
@@ -104,11 +113,13 @@ public class DocumentManagement {
 
         lockAndAuthorize(actorId, projectId);
         DocumentView document = requireDocument(projectId, documentId);
+
         if (document.revision() != change.expectedRevision()) {
             throw KnowledgeErrors.staleDocumentRevision();
         }
 
         UUID knowledgeBaseId = document.knowledgeBaseId();
+
         if (change.knowledgeBaseId() != null) {
             knowledgeBaseId = change.knowledgeBaseId();
             requireKnowledgeBase(projectId, knowledgeBaseId);
@@ -137,6 +148,7 @@ public class DocumentManagement {
                 actorId, projectId, documentId);
 
         lockAndAuthorize(actorId, projectId);
+
         if (!documentRepository.markDeleted(projectId, documentId, actorId)) {
             throw KnowledgeErrors.documentNotFound();
         }
@@ -146,7 +158,9 @@ public class DocumentManagement {
                 actorId, projectId, documentId));
     }
 
-    /** The working copy, or the current version's content for the next one to start from. */
+    /**
+     * The working copy, or the current version's content for the next one to start from.
+     */
     public DocumentDraftView getDraft(UUID projectId, UUID documentId) {
         return draftRepository.find(projectId, documentId)
                 .or(() -> draftRepository.findStartingPoint(projectId, documentId))
@@ -164,6 +178,7 @@ public class DocumentManagement {
 
         lockAndAuthorize(actorId, projectId);
         DocumentView document = requireDocument(projectId, documentId);
+
         if (getDraft(projectId, documentId).revision() != change.expectedRevision()) {
             throw KnowledgeErrors.staleDraftRevision();
         }
@@ -211,7 +226,7 @@ public class DocumentManagement {
         }
     }
 
-    /** The document being saved or moved may keep its own title. */
+    // The document being saved or moved may keep its own title.
     private void requireTitleAvailable(UUID knowledgeBaseId, String title, UUID documentId) {
         if (documentRepository.isTitleTakenByAnother(knowledgeBaseId, title, documentId)) {
             throw KnowledgeErrors.documentTitleExists();

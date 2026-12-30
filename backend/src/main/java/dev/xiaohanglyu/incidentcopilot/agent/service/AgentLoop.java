@@ -106,7 +106,7 @@ public class AgentLoop {
         });
     }
 
-    /** One decision round, followed by whatever the model decided. */
+    // One decision round, followed by whatever the model decided.
     private Flux<String> decideNextStep(AgentTurn turn, BooleanSupplier eligibility, AgentLoopProgress progress) {
         return Flux.defer(() -> {
             if (progress.isCancelled()) {
@@ -116,6 +116,7 @@ public class AgentLoop {
             progress.startDecisionRound();
 
             List<Message> followUpMessages = new ArrayList<>(progress.toolExchanges());
+
             if (!followUpMessages.isEmpty()) {
                 followUpMessages.add(new UserMessage(EVALUATE_RESULTS));
             }
@@ -144,6 +145,7 @@ public class AgentLoop {
             progress.recordStopReason(answerReader.outcome());
             return Flux.empty();
         }
+
         if (answerReader.hasOutcome()) {
             throw rejectReply(turn, "TOOL_REQUEST_IN_FINAL_ANSWER");
         }
@@ -155,7 +157,7 @@ public class AgentLoop {
                 : summarize(turn, eligibility, progress, limit);
     }
 
-    /** The one invocation allowed after a limit, with no tools to request. */
+    // The one invocation allowed after a limit, with no tools to request.
     private Flux<String> summarize(AgentTurn turn, BooleanSupplier eligibility, AgentLoopProgress progress,
             StopReason limit) {
         if (progress.isCancelled()) {
@@ -183,10 +185,8 @@ public class AgentLoop {
                 }));
     }
 
-    /**
-     * Runs the requested calls in order until a limit is reached, and pairs every request
-     * with its result, including the calls that were skipped.
-     */
+    // Runs the requested calls in order until a limit is reached, and pairs every request
+    // with its result, including the calls that were skipped.
     private void executeToolRequests(AgentTurn turn, AgentLoopProgress progress, List<AssistantMessage> toolRequests) {
         List<ToolCall> requestedCalls = toolRequests.stream()
                 .flatMap(message -> message.getToolCalls().stream())
@@ -228,7 +228,7 @@ public class AgentLoop {
         }
     }
 
-    /** The arguments as JSON. Text that is not JSON becomes null, which the executor refuses and records. */
+    // The arguments as JSON. Text that is not JSON becomes null, which the executor refuses and records.
     private static JsonNode parseArguments(String arguments) {
         if (arguments == null || arguments.isBlank()) {
             return JSON.createObjectNode();

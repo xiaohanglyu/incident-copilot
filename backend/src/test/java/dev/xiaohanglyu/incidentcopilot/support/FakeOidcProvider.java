@@ -51,7 +51,9 @@ public final class FakeOidcProvider implements AutoCloseable {
     private static final String ISSUER_PATH = "/tenants/acme";
     private static final String ENDPOINT_PATH = ISSUER_PATH + "/oauth2/v1";
 
-    /** One way a token can be wrong. The next sign-in gets it; {@link #reset()} undoes it. */
+    /**
+     * One way a token can be wrong. The next sign-in gets it; {@link #reset()} undoes it.
+     */
     public enum Tampering {
         NONE,
         ID_TOKEN_SIGNED_BY_UNKNOWN_KEY,
@@ -98,7 +100,9 @@ public final class FakeOidcProvider implements AutoCloseable {
         server.start();
     }
 
-    /** Starts a provider that accepts only the backend's callback for this registration ID. */
+    /**
+     * Starts a provider that accepts only the backend's callback for this registration ID.
+     */
     public static FakeOidcProvider start(String registrationId) {
         try {
             return new FakeOidcProvider(registrationId);
@@ -119,7 +123,9 @@ public final class FakeOidcProvider implements AutoCloseable {
         return issuer + "/oauth2/v1/end-session";
     }
 
-    /** The backend settings that point at this provider, by property name. */
+    /**
+     * The backend settings that point at this provider, by property name.
+     */
     public Map<String, String> properties() {
         Map<String, String> properties = new LinkedHashMap<>();
         String prefix = "incident-copilot.authentication.";
@@ -136,14 +142,18 @@ public final class FakeOidcProvider implements AutoCloseable {
         return properties;
     }
 
-    /** The same settings as command-line arguments, for a second backend instance. */
+    /**
+     * The same settings as command-line arguments, for a second backend instance.
+     */
     public List<String> arguments() {
         List<String> arguments = new ArrayList<>();
         properties().forEach((name, value) -> arguments.add("--" + name + "=" + value));
         return arguments;
     }
 
-    /** The user the next sign-in approves. */
+    /**
+     * The user the next sign-in approves.
+     */
     public void signInAs(Identity identity) {
         this.identity = identity;
     }
@@ -181,6 +191,7 @@ public final class FakeOidcProvider implements AutoCloseable {
                 && !query.getOrDefault("code_challenge", "").isEmpty()
                 && query.containsKey("state")
                 && query.containsKey("nonce");
+
         if (!isValid) {
             respond(exchange, 400, "text/plain", "invalid authorization request");
             return;
@@ -200,6 +211,7 @@ public final class FakeOidcProvider implements AutoCloseable {
 
     private void issueTokens(HttpExchange exchange) throws IOException {
         Map<String, String> form = parseForm(new String(readBody(exchange), StandardCharsets.UTF_8));
+
         if (!hasClientCredentials(exchange)) {
             respond(exchange, 401, "application/json", "{\"error\":\"invalid_client\"}");
             return;
@@ -209,6 +221,7 @@ public final class FakeOidcProvider implements AutoCloseable {
                 && "authorization_code".equals(form.get("grant_type"))
                 && pending.redirectUri().equals(form.get("redirect_uri"))
                 && pending.codeChallenge().equals(s256(form.getOrDefault("code_verifier", "")));
+
         if (!isValid) {
             respond(exchange, 400, "application/json", "{\"error\":\"invalid_grant\"}");
             return;
@@ -231,6 +244,7 @@ public final class FakeOidcProvider implements AutoCloseable {
 
     private boolean hasClientCredentials(HttpExchange exchange) {
         String authorization = exchange.getRequestHeaders().getFirst("Authorization");
+
         if (authorization == null || !authorization.startsWith("Basic ")) {
             return false;
         }
@@ -287,6 +301,7 @@ public final class FakeOidcProvider implements AutoCloseable {
         String authorization = exchange.getRequestHeaders().getFirst("Authorization");
         Identity tokenIdentity = authorization == null ? null
                 : issuedAccessTokens.get(authorization.replaceFirst("^Bearer ", ""));
+
         if (tokenIdentity == null) {
             respond(exchange, 401, "application/json", "{\"error\":\"invalid_token\"}");
             return;
@@ -309,6 +324,7 @@ public final class FakeOidcProvider implements AutoCloseable {
 
     private static Map<String, String> parseForm(String encoded) {
         Map<String, String> values = new LinkedHashMap<>();
+
         if (encoded == null || encoded.isEmpty()) {
             return values;
         }
@@ -331,6 +347,7 @@ public final class FakeOidcProvider implements AutoCloseable {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().add("Content-Type", contentType);
         exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
+
         if (bytes.length > 0) {
             exchange.getResponseBody().write(bytes);
         }

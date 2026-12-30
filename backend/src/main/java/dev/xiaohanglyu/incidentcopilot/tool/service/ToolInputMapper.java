@@ -21,7 +21,9 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.databind.type.LogicalType;
 
-/** Strict binding is local to tool arguments. Optional fields may be omitted, never explicitly null. */
+/**
+ * Strict binding is local to tool arguments. Optional fields may be omitted, never explicitly null.
+ */
 @Component
 public class ToolInputMapper {
     private final Validator validator;
@@ -51,6 +53,7 @@ public class ToolInputMapper {
         } catch (JacksonException invalid) {
             throw ToolErrors.invalid();
         }
+
         if (!validator.validate(input, ToolChecks.class).isEmpty()) {
             throw ToolErrors.invalid();
         }

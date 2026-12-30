@@ -49,13 +49,17 @@ public final class TestBrowser {
         this(appPort, "keycloak");
     }
 
-    /** A browser for a backend whose provider is registered under another ID. */
+    /**
+     * A browser for a backend whose provider is registered under another ID.
+     */
     public TestBrowser(int appPort, String registrationId) {
         this.appBaseUri = URI.create("http://localhost:" + appPort);
         this.signInPath = "/oauth2/authorization/" + registrationId;
     }
 
-    /** The current value of the backend's session cookie, or null when there is none. */
+    /**
+     * The current value of the backend's session cookie, or null when there is none.
+     */
     public String sessionId() {
         return sessionId;
     }
@@ -64,7 +68,9 @@ public final class TestBrowser {
         this.sessionId = sessionId;
     }
 
-    /** Runs the whole sign-in and leaves the browser holding the signed-in session. */
+    /**
+     * Runs the whole sign-in and leaves the browser holding the signed-in session.
+     */
     public HttpResponse<String> signIn(String username, String password) {
         URI callbackUri = authenticateAtKeycloak(startSignIn(), username, password);
         HttpResponse<String> callbackResponse = get(callbackUri.toString());
@@ -81,7 +87,9 @@ public final class TestBrowser {
         return get(approveAtProvider(startSignIn()).toString());
     }
 
-    /** Asks the backend to start a sign-in and returns where it sends the browser. */
+    /**
+     * Asks the backend to start a sign-in and returns where it sends the browser.
+     */
     public URI startSignIn() {
         HttpResponse<String> response = get(signInPath);
         assertThat(response.statusCode()).as("sign-in start status").isEqualTo(302);
@@ -104,6 +112,7 @@ public final class TestBrowser {
      */
     public URI authenticateAtKeycloak(URI authorizationUri, String username, String password) {
         HttpResponse<String> loginPage = sendToProvider(HttpRequest.newBuilder(authorizationUri).GET());
+
         if (loginPage.statusCode() == 302) {
             // Keycloak already has a session for this browser and skips the login form.
             return URI.create(location(loginPage));
@@ -120,23 +129,30 @@ public final class TestBrowser {
         return URI.create(location(loginResult));
     }
 
-    /** A GET to the backend, by path or absolute URI, carrying the session cookie. */
+    /**
+     * A GET to the backend, by path or absolute URI, carrying the session cookie.
+     */
     public HttpResponse<String> get(String pathOrUri, String... headers) {
         return sendToApp(requestTo(pathOrUri, headers).GET());
     }
 
-    /** A form POST to the backend carrying the session cookie. */
+    /**
+     * A form POST to the backend carrying the session cookie.
+     */
     public HttpResponse<String> postForm(String path, String formBody, String... headers) {
         return sendToApp(requestTo(path, headers)
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .POST(HttpRequest.BodyPublishers.ofString(formBody)));
     }
 
-    /** A request with any method and an optional JSON body, carrying the session cookie. */
+    /**
+     * A request with any method and an optional JSON body, carrying the session cookie.
+     */
     public HttpResponse<String> sendJson(String method, String path, String jsonBody, String... headers) {
         HttpRequest.BodyPublisher body = jsonBody == null ? HttpRequest.BodyPublishers.noBody()
                 : HttpRequest.BodyPublishers.ofString(jsonBody);
         HttpRequest.Builder request = requestTo(path, headers).method(method, body);
+
         if (jsonBody != null) {
             request.header("Content-Type", "application/json");
         }
@@ -147,7 +163,9 @@ public final class TestBrowser {
         return response.headers().firstValue("Location").orElse("");
     }
 
-    /** The Set-Cookie header for the session cookie, if the response sent one. */
+    /**
+     * The Set-Cookie header for the session cookie, if the response sent one.
+     */
     public static Optional<String> sessionSetCookie(HttpResponse<?> response) {
         return response.headers().allValues("Set-Cookie").stream()
                 .filter(header -> header.startsWith(SESSION_COOKIE + "="))
@@ -161,9 +179,11 @@ public final class TestBrowser {
     private HttpRequest.Builder requestTo(String pathOrUri, String... headers) {
         URI uri = pathOrUri.startsWith("http") ? URI.create(pathOrUri) : appBaseUri.resolve(pathOrUri);
         HttpRequest.Builder builder = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(20));
+
         if (headers.length > 0) {
             builder.headers(headers);
         }
+
         if (sessionId != null) {
             builder.header("Cookie", SESSION_COOKIE + "=" + sessionId);
         }
@@ -193,6 +213,7 @@ public final class TestBrowser {
 
     private void rememberSessionCookie(String setCookie) {
         Matcher value = SESSION_SET_COOKIE.matcher(setCookie);
+
         if (!value.find()) {
             return;
         }

@@ -42,7 +42,6 @@ public class IncidentEventRepository {
                 .update();
     }
 
-    /** The incident's events in version order, oldest first. */
     public PageResponse<IncidentEventView> list(UUID incidentId, PageQuery page) {
         long total = jdbcClient.sql("SELECT count(*) FROM incident_event WHERE incident_id = :incidentId")
                 .param("incidentId", incidentId)

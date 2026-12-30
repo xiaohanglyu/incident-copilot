@@ -20,7 +20,9 @@ public record ConversationTurn(TurnRole role, String content) {
         ASSISTANT
     }
 
-    /** Leaves the content out, so a logged turn never carries chat content. */
+    /**
+     * Leaves the content out, so a logged turn never carries chat content.
+     */
     @Override
     public String toString() {
         return "ConversationTurn[role=" + role + "]";

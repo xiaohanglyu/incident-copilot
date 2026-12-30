@@ -71,15 +71,18 @@ public class ProjectAdministration {
         List<UUID> ownerIds = distinctOwnerIds(request.ownerIds());
         accessLock.acquire();
         accessGuard.require(actorId, Permission.MANAGE_PROJECTS, null);
+
         if (ownerIds.contains(actorId)) {
             throw AccessErrors.selfModification();
         }
         for (UUID ownerId : ownerIds) {
             AccountStatus status = accountRepository.findStatus(ownerId).orElseThrow(AccessErrors::userNotFound);
+
             if (status == AccountStatus.DISABLED) {
                 throw AccessErrors.userDisabledConflict();
             }
         }
+
         if (projectRepository.isNameTaken(name)) {
             throw AccessErrors.projectNameExists();
         }
@@ -100,7 +103,9 @@ public class ProjectAdministration {
         return project;
     }
 
-    /** Admins see every project; anyone else sees the active projects they hold a role in. */
+    /**
+     * Admins see every project; anyone else sees the active projects they hold a role in.
+     */
     public PageResponse<ProjectView> list(UUID actorId, PageQuery page) {
         if (AccessPolicy.isAllowedEverywhere(accessGuard.grantsOf(actorId), Permission.VIEW_PROJECT)) {
             return projectRepository.listAll(page);
@@ -122,6 +127,7 @@ public class ProjectAdministration {
         accessGuard.require(actorId, Permission.MANAGE_PROJECT_METADATA, projectId);
         String name = change.name() == null ? project.name() : change.name();
         String description = change.hasDescription() ? change.description() : project.description();
+
         if (projectRepository.isNameTakenByAnother(name, projectId)) {
             throw AccessErrors.projectNameExists();
         }
@@ -141,9 +147,11 @@ public class ProjectAdministration {
         accessLock.acquire();
         ProjectView project = find(projectId);
         accessGuard.require(actorId, Permission.MANAGE_PROJECTS, null);
+
         if (status == project.status()) {
             return;
         }
+
         if (status == AccountStatus.ACTIVE && !projectRepository.hasActiveOwner(projectId)) {
             throw AccessErrors.lastActiveProjectOwner();
         }
@@ -175,12 +183,15 @@ public class ProjectAdministration {
         accessGuard.require(actorId, Permission.MANAGE_PROJECT_MEMBERS, projectId);
         UUID userId = resolveUser(identifier);
         AccountStatus userStatus = accountRepository.findStatus(userId).orElseThrow(AccessErrors::userNotFound);
+
         if (actorId.equals(userId)) {
             throw AccessErrors.selfModification();
         }
+
         if (!projectRepository.findMemberRoles(projectId, userId).isEmpty()) {
             throw AccessErrors.alreadyProjectMember();
         }
+
         if (userStatus == AccountStatus.DISABLED) {
             throw AccessErrors.userDisabledConflict();
         }
@@ -203,13 +214,16 @@ public class ProjectAdministration {
         ProjectView project = find(projectId);
         accessGuard.require(actorId, Permission.MANAGE_PROJECT_MEMBERS, projectId);
         AccountStatus userStatus = accountRepository.findStatus(userId).orElseThrow(AccessErrors::userNotFound);
+
         if (actorId.equals(userId)) {
             throw AccessErrors.selfModification();
         }
         Set<Role> currentRoles = projectRepository.findMemberRoles(projectId, userId);
+
         if (currentRoles.isEmpty() && userStatus == AccountStatus.DISABLED) {
             throw AccessErrors.userDisabledConflict();
         }
+
         if (!roles.contains(Role.PROJECT_OWNER)) {
             requireAnotherActiveOwner(project, userId, userStatus, currentRoles);
         }
@@ -229,10 +243,12 @@ public class ProjectAdministration {
         ProjectView project = find(projectId);
         accessGuard.require(actorId, Permission.MANAGE_PROJECT_MEMBERS, projectId);
         AccountStatus userStatus = accountRepository.findStatus(userId).orElseThrow(AccessErrors::userNotFound);
+
         if (actorId.equals(userId)) {
             throw AccessErrors.selfModification();
         }
         Set<Role> currentRoles = projectRepository.findMemberRoles(projectId, userId);
+
         if (currentRoles.isEmpty()) {
             // Not a member of this project: the IDs do not belong together.
             throw AccessErrors.userNotFound();
@@ -247,12 +263,14 @@ public class ProjectAdministration {
 
     private UUID resolveUser(MemberIdentifier identifier) {
         return switch (identifier) {
-            case MemberIdentifier.ByUserId(UUID userId) -> userId;
-            case MemberIdentifier.ByEmail(String email) -> {
+            case MemberIdentifier.UserIdIdentifier(UUID userId) -> userId;
+            case MemberIdentifier.EmailIdentifier(String email) -> {
                 List<UUID> matches = accountRepository.findIdsByEmail(email);
+
                 if (matches.isEmpty()) {
                     throw AccessErrors.userNotFound();
                 }
+
                 if (matches.size() > 1) {
                     throw AccessErrors.ambiguousEmail();
                 }
@@ -261,10 +279,11 @@ public class ProjectAdministration {
         };
     }
 
-    /** An active project must keep an active owner when this user stops being one. */
+    // An active project must keep an active owner when this user stops being one.
     private void requireAnotherActiveOwner(ProjectView project, UUID userId, AccountStatus userStatus,
             Set<Role> currentRoles) {
         boolean isActiveOwner = userStatus == AccountStatus.ACTIVE && currentRoles.contains(Role.PROJECT_OWNER);
+
         if (isActiveOwner && project.status() == AccountStatus.ACTIVE
                 && !projectRepository.hasActiveOwnerOtherThan(project.id(), userId)) {
             throw AccessErrors.lastActiveProjectOwner();
@@ -284,7 +303,7 @@ public class ProjectAdministration {
         return List.copyOf(ownerIds);
     }
 
-    /** A metadata PATCH: name and description, each optional, at least one present. */
+    // A metadata PATCH: name and description, each optional, at least one present.
     private record MetadataChange(String name, boolean hasDescription, String description) {
 
         static MetadataChange from(JsonNode body) {
@@ -296,17 +315,21 @@ public class ProjectAdministration {
                     throw ApiException.invalidRequest("Unknown field: " + field + ".");
                 }
             }
+
             if (!body.has("name") && !body.has("description")) {
                 throw ApiException.invalidRequest("Send name, description, or both.");
             }
             String name = null;
+
             if (body.has("name")) {
                 JsonNode value = body.get("name");
                 name = RequestValues.projectName(value.isString() ? value.stringValue() : null);
             }
             String description = null;
+
             if (body.has("description")) {
                 JsonNode value = body.get("description");
+
                 if (!value.isNull() && !value.isString()) {
                     throw ApiException.invalidRequest("description must be a string or null.");
                 }

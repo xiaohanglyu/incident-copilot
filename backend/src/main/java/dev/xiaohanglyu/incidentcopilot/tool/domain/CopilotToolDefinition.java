@@ -19,15 +19,18 @@ public record CopilotToolDefinition(String name, String description, ToolSource 
 
     public CopilotToolDefinition {
         Objects.requireNonNull(name, "name");
+
         if (!NAME.matcher(name).matches()) {
             throw new IllegalArgumentException("Tool name must be lower snake case: " + name);
         }
+
         if (description == null || description.isBlank()) {
             throw new IllegalArgumentException("Tool " + name + " has no description");
         }
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(riskLevel, "riskLevel");
         requiredPermissions = List.copyOf(requiredPermissions);
+
         if (!requiredPermissions.contains(CONTINUE)) {
             throw new IllegalArgumentException("Missing investigation prerequisite");
         }

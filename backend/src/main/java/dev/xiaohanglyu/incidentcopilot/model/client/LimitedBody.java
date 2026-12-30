@@ -9,12 +9,14 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Flow;
 
-/** Collects a response body, and gives up on the response once it grows past a limit. */
+/**
+ * Collects a response body, and gives up on the response once it grows past a limit.
+ */
 final class LimitedBody implements BodySubscriber<byte[]> {
 
     private final int maxBytes;
     private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-    private final CompletableFuture<byte[]> result = new CompletableFuture<>();
+    private final CompletableFuture<byte[]> collectedBody = new CompletableFuture<>();
     private Flow.Subscription subscription;
 
     LimitedBody(int maxBytes) {
@@ -23,7 +25,7 @@ final class LimitedBody implements BodySubscriber<byte[]> {
 
     @Override
     public CompletionStage<byte[]> getBody() {
-        return result;
+        return collectedBody;
     }
 
     @Override
@@ -34,14 +36,14 @@ final class LimitedBody implements BodySubscriber<byte[]> {
 
     @Override
     public void onNext(List<ByteBuffer> buffers) {
-        if (result.isDone()) {
+        if (collectedBody.isDone()) {
             return;
         }
 
         for (ByteBuffer buffer : buffers) {
             if (bytes.size() + buffer.remaining() > maxBytes) {
                 subscription.cancel();
-                result.completeExceptionally(new BodyTooLargeException());
+                collectedBody.completeExceptionally(new BodyTooLargeException());
                 return;
             }
             byte[] chunk = new byte[buffer.remaining()];
@@ -52,12 +54,12 @@ final class LimitedBody implements BodySubscriber<byte[]> {
 
     @Override
     public void onError(Throwable error) {
-        result.completeExceptionally(error);
+        collectedBody.completeExceptionally(error);
     }
 
     @Override
     public void onComplete() {
-        result.complete(bytes.toByteArray());
+        collectedBody.complete(bytes.toByteArray());
     }
 
     static final class BodyTooLargeException extends IOException {

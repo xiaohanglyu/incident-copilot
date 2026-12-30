@@ -29,7 +29,6 @@ public class InvestigationMessageRepository {
         this.jdbcClient = jdbcClient;
     }
 
-    /** One page of the session's messages, newest first. */
     public PageResponse<InvestigationMessage> listPage(UUID sessionId, PageQuery page) {
         long total = jdbcClient.sql("SELECT count(*) FROM investigation_message WHERE session_id = :sessionId")
                 .param("sessionId", sessionId)
@@ -47,7 +46,9 @@ public class InvestigationMessageRepository {
         return PageResponse.of(messages, page, total);
     }
 
-    /** Every message of the session, oldest first. */
+    /**
+     * Every message of the session, oldest first.
+     */
     public List<InvestigationMessage> listAll(UUID sessionId) {
         return jdbcClient.sql("SELECT * FROM investigation_message WHERE session_id = :sessionId ORDER BY sequence")
                 .param("sessionId", sessionId)

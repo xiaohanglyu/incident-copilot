@@ -54,18 +54,21 @@ public class ModelInvoker {
         this.timeout = invocation.timeout();
     }
 
-    /** The whole reply. The client's own deadline, equal to the call's, ends a slow request. */
+    /**
+     * The whole reply. The client's own deadline, equal to the call's, ends a slow request.
+     */
     public String complete(ModelCall call) {
         long startedAt = System.nanoTime();
 
         try {
             ChatResponse response = providerChatModels.chatModelFor(call.model()).call(promptOf(call));
-            Generation result = response == null ? null : response.getResult();
-            if (result == null) {
+            Generation generation = response == null ? null : response.getResult();
+
+            if (generation == null) {
                 throw new InvalidModelResponseException();
             }
 
-            String text = result.getOutput().getText();
+            String text = generation.getOutput().getText();
             logOutcome(call, "COMPLETED", startedAt);
             return text == null ? "" : text;
         } catch (RuntimeException failure) {
@@ -126,6 +129,7 @@ public class ModelInvoker {
 
     private static Prompt promptOf(ModelCall call) {
         List<Message> messages = new ArrayList<>();
+
         if (call.systemPrompt() != null) {
             messages.add(new SystemMessage(call.systemPrompt()));
         }
@@ -140,16 +144,16 @@ public class ModelInvoker {
     }
 
     private static boolean hasFinishReason(ChatResponse response) {
-        Generation result = response.getResult();
-        return result != null && result.getMetadata().getFinishReason() != null;
+        Generation generation = response.getResult();
+        return generation != null && generation.getMetadata().getFinishReason() != null;
     }
 
     private static AssistantMessage messageOf(ChatResponse response) {
-        Generation result = response.getResult();
-        return result == null ? null : result.getOutput();
+        Generation generation = response.getResult();
+        return generation == null ? null : generation.getOutput();
     }
 
-    /** The model's own options plus these tools, or null, which means its own options alone. */
+    // The model's own options plus these tools, or null, which means its own options alone.
     private static ChatOptions declareTools(ChatModel chatModel, List<ToolDefinition> tools) {
         if (tools.isEmpty()) {
             return null;
@@ -160,7 +164,7 @@ public class ModelInvoker {
                 .build();
     }
 
-    /** Tells the provider about a tool. Spring AI asks for a callback, but the agent loop runs the calls. */
+    // Tells the provider about a tool. Spring AI asks for a callback, but the agent loop runs the calls.
     private record DeclaredTool(ToolDefinition definition) implements ToolCallback {
 
         @Override
@@ -192,7 +196,7 @@ public class ModelInvoker {
         return Duration.ofNanos(System.nanoTime() - startedAt).toMillis();
     }
 
-    /** A reply with no result to read. */
+    // A reply with no result to read.
     private static final class InvalidModelResponseException extends RuntimeException {
 
         InvalidModelResponseException() {

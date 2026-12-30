@@ -32,7 +32,9 @@ public enum IncidentTransition {
                 .findFirst();
     }
 
-    /** The transitions that start from this status, in the order the header offers them. */
+    /**
+     * The transitions that start from this status, in the order the header offers them.
+     */
     public static List<IncidentTransition> from(IncidentStatus status) {
         return Arrays.stream(values()).filter(transition -> transition.from.contains(status)).toList();
     }

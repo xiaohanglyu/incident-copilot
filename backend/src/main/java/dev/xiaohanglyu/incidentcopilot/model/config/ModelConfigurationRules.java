@@ -95,6 +95,7 @@ final class ModelConfigurationRules {
         }
 
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
+
         if (!scheme.equals("https") && !scheme.equals("http")) {
             violations.add(path + ": must be an absolute http or https URL");
             return;
@@ -103,17 +104,20 @@ final class ModelConfigurationRules {
         if (uri.getHost() == null) {
             violations.add(path + ": must name a host");
         }
+
         if (uri.getRawUserInfo() != null) {
             violations.add(path + ": must not contain credentials; set api-key instead");
         }
+
         if (uri.getRawQuery() != null) {
             violations.add(path + ": must not have a query");
         }
+
         if (uri.getRawFragment() != null) {
             violations.add(path + ": must not have a fragment");
         }
 
-        if (scheme.equals("http") && provider.declaresApiKey()) {
+        if (scheme.equals("http") && provider.hasDeclaredApiKey()) {
             violations.add(path + ": must use https when the provider has an api-key");
         }
     }
@@ -124,6 +128,7 @@ final class ModelConfigurationRules {
         }
 
         String firstPath = seen.putIfAbsent(id, path);
+
         if (firstPath != null) {
             violations.add(path + ".id: must be unique; " + firstPath + ".id has the same value");
         }

@@ -129,7 +129,7 @@ class AuthenticationPropertiesTest {
         contextRunner.withPropertyValues(pairs).run(check::accept);
     }
 
-    /** The failure names the setting: as a field when validation fails, as a property when binding does. */
+    // The failure names the setting: as a field when validation fails, as a property when binding does.
     private static void assertFailedOn(AssertableApplicationContext context, String setting) {
         assertThat(context).hasFailed();
         StringWriter stackTrace = new StringWriter();

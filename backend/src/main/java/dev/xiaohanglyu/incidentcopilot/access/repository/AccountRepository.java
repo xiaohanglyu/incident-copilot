@@ -20,7 +20,6 @@ import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** Admin reads and writes of local accounts and their global roles. */
 @Repository
 public class AccountRepository {
 
@@ -38,22 +37,27 @@ public class AccountRepository {
     public PageResponse<UserSummary> search(UserSearch search, PageQuery page) {
         StringBuilder where = new StringBuilder(" WHERE TRUE");
         Map<String, Object> params = new LinkedHashMap<>();
+
         if (search.id() != null) {
             where.append(" AND u.id = :id");
             params.put("id", search.id());
         }
+
         if (search.displayName() != null) {
             where.append(" AND lower(u.display_name) = lower(:displayName)");
             params.put("displayName", search.displayName());
         }
+
         if (search.email() != null) {
             where.append(" AND lower(u.email) = lower(:email)");
             params.put("email", search.email());
         }
+
         if (search.status() != null) {
             where.append(" AND u.status = :status");
             params.put("status", search.status().name());
         }
+
         if (search.role() != null) {
             // EXISTS, not a join, so a user with the role in several places is listed once.
             where.append("""
@@ -126,7 +130,6 @@ public class AccountRepository {
                 """).param("userId", userId).query(Boolean.class).single();
     }
 
-    /** Whether an active admin other than this user exists, counting distinct users. */
     public boolean hasOtherActiveAdmin(UUID userId) {
         return jdbcClient.sql("""
                 SELECT EXISTS (SELECT 1 FROM user_role r JOIN app_user u ON u.id = r.user_id
@@ -134,7 +137,6 @@ public class AccountRepository {
                 """).param("userId", userId).query(Boolean.class).single();
     }
 
-    /** Whether this user is the only active owner of any active project. */
     public boolean isLastActiveOwnerOfAnyProject(UUID userId) {
         return jdbcClient.sql("""
                 SELECT EXISTS (
@@ -147,7 +149,9 @@ public class AccountRepository {
                 """).param("userId", userId).query(Boolean.class).single();
     }
 
-    /** Disables the account and raises its session version, which ends all its sessions. */
+    /**
+     * Disables the account and raises its session version, which ends all its sessions.
+     */
     public void disable(UUID userId, UUID actorId) {
         jdbcClient.sql("""
                 UPDATE app_user SET status = 'DISABLED', disabled_at = now(), disabled_by = :actorId,

@@ -7,7 +7,9 @@ import java.util.Set;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
 
-/** Checks a {@link ProviderEndpoint}. Public so the validation provider can create it. */
+/**
+ * Checks a {@link ProviderEndpoint}. Public so the validation provider can create it.
+ */
 public class ProviderEndpointValidator implements ConstraintValidator<ProviderEndpoint, URI> {
 
     // Literal names only: resolving a host name here would contact the network.
@@ -18,11 +20,13 @@ public class ProviderEndpointValidator implements ConstraintValidator<ProviderEn
         if (uri == null) {
             return true;
         }
+
         if (!uri.isAbsolute() || uri.getHost() == null || uri.getRawUserInfo() != null
                 || uri.getRawFragment() != null) {
             return false;
         }
         String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+
         if (scheme.equals("https")) {
             return true;
         }

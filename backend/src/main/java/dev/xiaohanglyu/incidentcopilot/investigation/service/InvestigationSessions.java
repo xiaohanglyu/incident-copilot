@@ -59,14 +59,15 @@ public class InvestigationSessions {
         this.transactionTemplate = transactionTemplate;
     }
 
-    /** The incident's default session, or empty when it has no session yet. */
+    /**
+     * The incident's default session, or empty when it has no session yet.
+     */
     public Optional<InvestigationSessionView> getDefault(UUID actorId, UUID projectId, UUID incidentId) {
         investigationAccess.requireReadable(actorId, projectId, incidentId);
 
         return sessionRepository.findDefault(incidentId).map(this::viewOf);
     }
 
-    /** A page of the incident's sessions, newest first. */
     public PageResponse<InvestigationSessionView> list(UUID actorId, UUID projectId, UUID incidentId,
             PageQuery page) {
         investigationAccess.requireReadable(actorId, projectId, incidentId);
@@ -128,11 +129,13 @@ public class InvestigationSessions {
             investigationAccess.requireInvestigating(incident);
             InvestigationSession session = sessionRepository.find(incident.id(), sessionId)
                     .orElseThrow(InvestigationErrors::sessionNotFound);
+
             if (session.version() != request.version()) {
                 throw InvestigationErrors.sessionVersionConflict();
             }
 
             boolean updated;
+
             if (request.title() != null) {
                 updated = sessionRepository.updateTitle(session.id(), session.version(), request.title());
             } else {
@@ -140,11 +143,13 @@ public class InvestigationSessions {
                         .orElseThrow(ModelErrors::modelNotFound);
                 modelCallability.requireCallable(model);
                 investigationReplies.expireAbandonedReplies(session.id());
+
                 if (messageRepository.hasPendingReply(session.id())) {
                     throw InvestigationErrors.replyPending();
                 }
                 updated = sessionRepository.updateModel(session.id(), session.version(), model.id());
             }
+
             if (!updated) {
                 throw InvestigationErrors.sessionVersionConflict();
             }

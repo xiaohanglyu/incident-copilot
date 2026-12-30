@@ -22,13 +22,17 @@ public class ToolCatalog {
         this.projectAdministration = projectAdministration;
     }
 
-    /** All registered tools, available or not, by name. */
+    /**
+     * All registered tools, available or not, by name.
+     */
     public PageResponse<ToolView> listTools(PageQuery page) {
         return PageResponse.slice(registry.registrations().stream()
                 .map(entry -> ToolView.from(entry.definition(), entry.schema())).toList(), page);
     }
 
-    /** The tools available to the project, by name. An unknown project is a 404. */
+    /**
+     * The tools available to the project, by name. An unknown project is a 404.
+     */
     public PageResponse<ToolView> listProjectTools(UUID projectId, PageQuery page) {
         projectAdministration.find(projectId);
 

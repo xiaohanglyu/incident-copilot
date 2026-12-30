@@ -21,12 +21,16 @@ public record ModelCall(ModelDefinition model, String systemPrompt, List<Convers
         earlierTurns = List.copyOf(earlierTurns);
     }
 
-    /** A single prompt with no earlier turns, as Project Chat sends it. */
+    /**
+     * A single prompt with no earlier turns, as Project Chat sends it.
+     */
     public ModelCall(ModelDefinition model, String prompt, UUID projectId, UUID userId) {
         this(model, null, List.of(), prompt, projectId, userId);
     }
 
-    /** Leaves the prompts and turns out, so a logged call never carries chat content. */
+    /**
+     * Leaves the prompts and turns out, so a logged call never carries chat content.
+     */
     @Override
     public String toString() {
         return "ModelCall[model=" + model.id() + ", systemPrompt=" + (systemPrompt != null) + ", earlierTurns="

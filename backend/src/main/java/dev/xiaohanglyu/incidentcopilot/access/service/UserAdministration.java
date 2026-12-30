@@ -65,9 +65,11 @@ public class UserAdministration {
         accessLock.acquire();
         accessGuard.require(actorId, Permission.MANAGE_USERS_AND_ROLES, null);
         accountRepository.findStatus(userId).orElseThrow(AccessErrors::userNotFound);
+
         if (actorId.equals(userId)) {
             throw AccessErrors.selfModification();
         }
+
         if (!roles.contains(Role.ADMIN) && accountRepository.isActiveAdmin(userId)
                 && !accountRepository.hasOtherActiveAdmin(userId)) {
             throw AccessErrors.lastActiveAdmin();
@@ -87,9 +89,11 @@ public class UserAdministration {
         accessLock.acquire();
         accessGuard.require(actorId, Permission.MANAGE_USERS_AND_ROLES, null);
         AccountStatus currentStatus = accountRepository.findStatus(userId).orElseThrow(AccessErrors::userNotFound);
+
         if (actorId.equals(userId)) {
             throw AccessErrors.selfModification();
         }
+
         if (status == currentStatus) {
             return;
         }
@@ -103,9 +107,11 @@ public class UserAdministration {
             accountRepository.enable(userId);
             return;
         }
+
         if (accountRepository.isActiveAdmin(userId) && !accountRepository.hasOtherActiveAdmin(userId)) {
             throw AccessErrors.lastActiveAdmin();
         }
+
         if (accountRepository.isLastActiveOwnerOfAnyProject(userId)) {
             throw AccessErrors.lastActiveProjectOwner();
         }

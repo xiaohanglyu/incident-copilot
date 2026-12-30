@@ -36,7 +36,9 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public final class FakeModelProvider implements AutoCloseable {
 
-    /** What the provider says in a body it was told to fail with; must never reach a client or a log. */
+    /**
+     * What the provider says in a body it was told to fail with; must never reach a client or a log.
+     */
     public static final String PROVIDER_SECRET_DETAIL = "provider-internal-detail-4d1f";
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -44,11 +46,15 @@ public final class FakeModelProvider implements AutoCloseable {
     private static final Duration KEEP_ALIVE = Duration.ofMillis(50);
     private static final Duration RELEASE_TIMEOUT = Duration.ofSeconds(10);
 
-    /** How to answer. Applies to every request until the next {@link #answer} or {@link #reset()}. */
+    /**
+     * How to answer. Applies to every request until the next {@link #answer} or {@link #reset()}.
+     */
     public sealed interface Answer {
     }
 
-    /** The reply, whole or streamed in these pieces, each after {@code pause}; a whole reply waits for all of them. */
+    /**
+     * The reply, whole or streamed in these pieces, each after {@code pause}; a whole reply waits for all of them.
+     */
     public record Reply(List<String> pieces, Duration pause) implements Answer {
 
         public String text() {
@@ -56,19 +62,27 @@ public final class FakeModelProvider implements AutoCloseable {
         }
     }
 
-    /** An HTTP error with a body that quotes internal detail. */
+    /**
+     * An HTTP error with a body that quotes internal detail.
+     */
     public record Failure(int status) implements Answer {
     }
 
-    /** Streams these pieces, then an event that is not a chunk. */
-    public record GarbleAfter(List<String> pieces) implements Answer {
+    /**
+     * Streams these pieces, then an event that is not a chunk.
+     */
+    public record GarbledReply(List<String> pieces) implements Answer {
     }
 
-    /** Streams these pieces, then keeps the connection open without another word. */
-    public record StallAfter(List<String> pieces) implements Answer {
+    /**
+     * Streams these pieces, then keeps the connection open without another word.
+     */
+    public record StalledReply(List<String> pieces) implements Answer {
     }
 
-    /** A 200 whose body is not a chat completion. */
+    /**
+     * A 200 whose body is not a chat completion.
+     */
     public record Garbage() implements Answer {
     }
 
@@ -77,26 +91,33 @@ public final class FakeModelProvider implements AutoCloseable {
      * test change something while the reply is surely still running. If {@code release} stays
      * shut, as when the test fails first, the connection closes without the rest.
      */
-    public record HoldAfter(List<String> pieces, CountDownLatch release, List<String> rest) implements Answer {
+    public record HeldReply(List<String> pieces, CountDownLatch release, List<String> rest) implements Answer {
     }
 
-    /** One tool call the model asks for, with its arguments as the JSON text a model writes. */
+    /**
+     * One tool call the model asks for, with its arguments as the JSON text a model writes.
+     */
     public record ToolRequest(String id, String name, String arguments) {
     }
 
-    /** Asks for these tool calls, streamed with each call's arguments split in two. */
+    /**
+     * Asks for these tool calls, streamed with each call's arguments split in two.
+     */
     public record ToolRequests(List<ToolRequest> requests) implements Answer {
     }
 
-    /** Chooses the answer from what the model was sent, as a model that reads tool results does. */
-    public record Decide(Function<Request, Answer> decision) implements Answer {
+    /**
+     * Chooses the answer from what the model was sent, as a model that reads tool results does.
+     */
+    public record ScriptedAnswer(Function<Request, Answer> decision) implements Answer {
     }
 
-    /** A model to configure, with its application ID and the name the provider knows it by. */
+    /**
+     * A model to configure, with its application ID and the name the provider knows it by.
+     */
     public record FakeModel(String id, String name, boolean enabled) {
     }
 
-    /** One request as the provider saw it. */
     public record Request(String path, String authorization, JsonNode body) {
 
         public boolean isStreaming() {
@@ -131,7 +152,9 @@ public final class FakeModelProvider implements AutoCloseable {
         return "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
     }
 
-    /** The settings that make this the application's only provider, serving these models. */
+    /**
+     * The settings that make this the application's only provider, serving these models.
+     */
     public Map<String, String> properties(FakeModel... models) {
         String provider = "incident-copilot.ai.providers[0]";
         Map<String, String> properties = new LinkedHashMap<>();
@@ -157,7 +180,9 @@ public final class FakeModelProvider implements AutoCloseable {
         this.answer = answer;
     }
 
-    /** Back to a short reply in two pieces, with no requests or hang-ups recorded. */
+    /**
+     * Back to a short reply in two pieces, with no requests or hang-ups recorded.
+     */
     public void reset() {
         answer = new Reply(List.of("Requests are back", " to their usual speed."), Duration.ZERO);
         requests.clear();
@@ -168,7 +193,9 @@ public final class FakeModelProvider implements AutoCloseable {
         return List.copyOf(requests);
     }
 
-    /** Answers the provider was still writing when the caller closed the connection. */
+    /**
+     * Answers the provider was still writing when the caller closed the connection.
+     */
     public int hangUps() {
         return hangUps.get();
     }
@@ -195,7 +222,7 @@ public final class FakeModelProvider implements AutoCloseable {
 
     private void respond(HttpExchange exchange, Request request, Answer current) throws IOException {
         switch (current) {
-            case Decide decide -> respond(exchange, request, decide.decision().apply(request));
+            case ScriptedAnswer decide -> respond(exchange, request, decide.decision().apply(request));
             case ToolRequests toolRequests -> {
                 OutputStream out = startStream(exchange);
                 for (int index = 0; index < toolRequests.requests().size(); index++) {
@@ -228,14 +255,14 @@ public final class FakeModelProvider implements AutoCloseable {
                 writeSliced(out, event(chunk(Map.of(), "stop")));
                 writeSliced(out, "data: [DONE]\n\n");
             }
-            case GarbleAfter garble -> {
+            case GarbledReply garble -> {
                 OutputStream out = startStream(exchange);
                 for (String piece : answerPieces(request, garble.pieces())) {
                     writeSliced(out, event(chunk(Map.of("content", piece), null)));
                 }
                 writeSliced(out, "data: {" + PROVIDER_SECRET_DETAIL + "\n\n");
             }
-            case HoldAfter hold -> {
+            case HeldReply hold -> {
                 OutputStream out = startStream(exchange);
                 for (String piece : answerPieces(request, hold.pieces())) {
                     writeSliced(out, event(chunk(Map.of("content", piece), null)));
@@ -247,12 +274,12 @@ public final class FakeModelProvider implements AutoCloseable {
                 writeSliced(out, event(chunk(Map.of(), "stop")));
                 writeSliced(out, "data: [DONE]\n\n");
             }
-            case StallAfter stall when !request.isStreaming() -> {
+            case StalledReply stall when !request.isStreaming() -> {
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(200, 0);
                 keepAlive(exchange.getResponseBody(), " ");
             }
-            case StallAfter stall -> {
+            case StalledReply stall -> {
                 OutputStream out = startStream(exchange);
                 for (String piece : answerPieces(request, stall.pieces())) {
                     writeSliced(out, event(chunk(Map.of("content", piece), null)));
@@ -264,6 +291,7 @@ public final class FakeModelProvider implements AutoCloseable {
 
     private static List<String> answerPieces(Request request, List<String> pieces) {
         boolean isInvestigation = request.body().at("/messages/0/role").asString("").equals("system");
+
         if (!isInvestigation || pieces.isEmpty() || pieces.getFirst().startsWith("OUTCOME:")) {
             return pieces;
         }
@@ -278,7 +306,7 @@ public final class FakeModelProvider implements AutoCloseable {
         return Map.of("tool_calls", List.of(toolCall));
     }
 
-    /** Writes something harmless until the caller hangs up, which throws. */
+    // Writes something harmless until the caller hangs up, which throws.
     private static void keepAlive(OutputStream out, String filler) throws IOException {
         while (true) {
             pause(KEEP_ALIVE);

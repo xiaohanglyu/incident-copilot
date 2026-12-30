@@ -15,11 +15,11 @@ import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider;
-import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.GarbleAfter;
+import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.GarbledReply;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.Failure;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.Garbage;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.Reply;
-import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.StallAfter;
+import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.StalledReply;
 import dev.xiaohanglyu.incidentcopilot.support.FakeOidcProvider;
 import dev.xiaohanglyu.incidentcopilot.support.FakeOidcProvider.Identity;
 import dev.xiaohanglyu.incidentcopilot.support.SharedSessionContainers;
@@ -387,7 +387,7 @@ class ProjectChatIT {
     @Test
     void endsAStreamThatFailsAfterTheFirstDeltaWithAnErrorAndNoDone() {
         Team team = team();
-        modelProvider.answer(new GarbleAfter(List.of("Partial ", "answer")));
+        modelProvider.answer(new GarbledReply(List.of("Partial ", "answer")));
 
         HttpResponse<String> streamed = team.owner().stream(messagesPath(team.project()), body("controlled-chat", PROMPT));
 
@@ -398,7 +398,7 @@ class ProjectChatIT {
     @Test
     void cancelsACallThatPassesItsDeadline() {
         Team team = team();
-        modelProvider.answer(new StallAfter(List.of("Still ", "working")));
+        modelProvider.answer(new StalledReply(List.of("Still ", "working")));
 
         Instant started = Instant.now();
         HttpResponse<String> whole = team.owner().send(messagesPath(team.project()), body("controlled-chat", PROMPT));
@@ -415,7 +415,7 @@ class ProjectChatIT {
     @Test
     void cancelsTheProviderCallWhenTheClientDisconnects(CapturedOutput output) throws IOException {
         Team team = team();
-        modelProvider.answer(new StallAfter(List.of("Thinking")));
+        modelProvider.answer(new StalledReply(List.of("Thinking")));
 
         try (Socket socket = new Socket("localhost", port)) {
             socket.setSoTimeout(5000);
@@ -512,6 +512,7 @@ class ProjectChatIT {
                     data.append(line.substring("data:".length()).stripLeading());
                 }
             }
+
             if (!data.isEmpty() || !name.equals("message")) {
                 events.add(new Event(name, data.toString()));
             }
@@ -538,7 +539,6 @@ class ProjectChatIT {
         return "/api/v1/projects/" + projectId + "/chat/messages";
     }
 
-    /** A signed-in user with their CSRF token. */
     private record Actor(UUID id, String name, TestBrowser browser, String csrfHeader, String csrfToken) {
 
         HttpResponse<String> get(String path) {
@@ -558,7 +558,7 @@ class ProjectChatIT {
         }
     }
 
-    /** A project with an owner, an on-call engineer, a stakeholder, and an admin who is not a member. */
+    // A project with an owner, an on-call engineer, a stakeholder, and an admin who is not a member.
     private record Team(UUID project, Actor owner, Actor onCall, Actor stakeholder, Actor admin) {
     }
 
@@ -592,6 +592,7 @@ class ProjectChatIT {
         assertThat(location(browser.signInWithoutForm())).doesNotContain("sign-in-error");
 
         UUID id = UUID.fromString(json(browser.get("/api/v1/me")).get("id").asString());
+
         if (isAdmin) {
             jdbcClient.sql("INSERT INTO user_role (user_id, role_code) VALUES (:id, 'ADMIN')").param("id", id).update();
         }
@@ -614,7 +615,7 @@ class ProjectChatIT {
                 value -> assertThat(value).contains("no-store"));
     }
 
-    /** Waits up to five seconds for something the backend does after answering. */
+    // Waits up to five seconds for something the backend does after answering.
     private static void eventually(BooleanSupplier condition) {
         eventually(Duration.ofSeconds(5), condition);
     }

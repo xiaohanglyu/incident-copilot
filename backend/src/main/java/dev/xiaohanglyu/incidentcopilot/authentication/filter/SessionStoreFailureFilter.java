@@ -43,6 +43,7 @@ public class SessionStoreFailureFilter extends OncePerRequestFilter {
             filterChain.doFilter(request, response);
         } catch (DataAccessException exception) {
             log.error("The session store failed", exception);
+
             if (response.isCommitted()) {
                 throw exception;
             }

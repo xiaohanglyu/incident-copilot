@@ -54,7 +54,7 @@ class SingularTableNamesIT {
 
     private static final PostgreSQLContainer postgres = PostgresImages.current();
 
-    private static Seeded seeded;
+    private static SeededIds seeded;
     private static Map<String, List<String>> contentsAtV4;
     private static Map<String, List<String>> contentsAfterRename;
 
@@ -178,7 +178,7 @@ class SingularTableNamesIT {
 
     // Data at V4, written with the plural names
 
-    private static Seeded seed(JdbcTemplate database) {
+    private static SeededIds seed(JdbcTemplate database) {
         UUID alice = insertUser(database, "alice");
         UUID bob = insertUser(database, "bob");
         UUID carol = insertUser(database, BOOTSTRAP_SUBJECT);
@@ -200,7 +200,7 @@ class SingularTableNamesIT {
         database.update("INSERT INTO project_user_roles (project_id, user_id, role_code) VALUES (?, ?, 'STAKEHOLDER')",
                 checkout, carol);
 
-        return new Seeded(alice, bob, carol, checkout);
+        return new SeededIds(alice, bob, carol, checkout);
     }
 
     private static UUID insertUser(JdbcTemplate database, String subject) {
@@ -227,6 +227,6 @@ class SingularTableNamesIT {
         return new VerifiedProfile(ISSUER, subject, subject, subject + "@example.com");
     }
 
-    private record Seeded(UUID alice, UUID bob, UUID carol, UUID checkout) {
+    private record SeededIds(UUID alice, UUID bob, UUID carol, UUID checkout) {
     }
 }

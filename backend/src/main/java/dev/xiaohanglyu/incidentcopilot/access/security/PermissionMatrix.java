@@ -53,12 +53,10 @@ public final class PermissionMatrix {
     private PermissionMatrix() {
     }
 
-    /** How far the role grants the permission, or empty when it does not grant it. */
     public static Optional<PermissionScope> scopeOf(Role role, Permission permission) {
         return Optional.ofNullable(SCOPES.getOrDefault(role, Map.of()).get(permission));
     }
 
-    /** Every permission the role grants, with its scope. */
     public static Map<Permission, PermissionScope> permissionsOf(Role role) {
         return Map.copyOf(SCOPES.getOrDefault(role, Map.of()));
     }

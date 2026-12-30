@@ -18,7 +18,6 @@ import dev.xiaohanglyu.incidentcopilot.common.filter.RequestId;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ApiError(String code, String message, String requestId, List<FieldError> fieldErrors) {
 
-    /** A single field that failed validation. */
     public record FieldError(String field, String message) {
     }
 

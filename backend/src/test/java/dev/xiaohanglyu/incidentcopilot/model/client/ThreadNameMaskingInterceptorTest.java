@@ -11,7 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-class HideAddressInThreadNameTest {
+class ThreadNameMaskingInterceptorTest {
 
     private final String originalName = Thread.currentThread().getName();
 
@@ -26,7 +26,7 @@ class HideAddressInThreadNameTest {
 
         intercept();
 
-        assertThat(Thread.currentThread().getName()).isEqualTo(HideAddressInThreadName.THREAD_NAME);
+        assertThat(Thread.currentThread().getName()).isEqualTo(ThreadNameMaskingInterceptor.THREAD_NAME);
     }
 
     @Test
@@ -43,6 +43,6 @@ class HideAddressInThreadNameTest {
         Request request = new Request.Builder().url("http://192.0.2.81:8080/v1/chat/completions").build();
         when(chain.request()).thenReturn(request);
 
-        new HideAddressInThreadName().intercept(chain);
+        new ThreadNameMaskingInterceptor().intercept(chain);
     }
 }

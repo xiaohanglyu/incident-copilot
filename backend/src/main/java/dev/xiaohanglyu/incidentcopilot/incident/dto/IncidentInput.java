@@ -45,7 +45,9 @@ public final class IncidentInput {
     private IncidentInput() {
     }
 
-    /** A new incident: title, description, and severity required, everything else optional. */
+    /**
+     * A new incident: title, description, and severity required, everything else optional.
+     */
     public static IncidentDetails newIncident(JsonNode body) {
         requireOnly(body, DETAIL_FIELDS);
 
@@ -55,13 +57,16 @@ public final class IncidentInput {
                 optionalText(body.get(ADDITIONAL_CONTEXT), ADDITIONAL_CONTEXT));
     }
 
-    /** A detail correction: the expected version and at least one detail field. */
+    /**
+     * A detail correction: the expected version and at least one detail field.
+     */
     public static DetailsChange detailsChange(JsonNode body) {
         Set<String> accepted = new LinkedHashSet<>(DETAIL_FIELDS);
         accepted.add(VERSION);
         requireOnly(body, accepted);
 
         long version = version(body.get(VERSION));
+
         if (body.propertyNames().stream().noneMatch(DETAIL_FIELDS::contains)) {
             throw ApiException.invalidRequest("Send at least one detail to change.");
         }
@@ -75,13 +80,16 @@ public final class IncidentInput {
                 fieldChange(body, ADDITIONAL_CONTEXT, value -> optionalText(value, ADDITIONAL_CONTEXT)));
     }
 
-    /** A status change: the target status and expected version, and an optional reason. */
+    /**
+     * A status change: the target status and expected version, and an optional reason.
+     */
     public static StatusChange statusChange(JsonNode body) {
         requireOnly(body, STATUS_FIELDS);
 
         IncidentStatus status = status(body.get(STATUS));
         long version = version(body.get(VERSION));
         String reason = optionalText(body.get(REASON), REASON);
+
         if (reason != null && reason.length() > MAX_REASON_LENGTH) {
             throw ApiException.invalidRequest("reason must be at most " + MAX_REASON_LENGTH + " characters.");
         }
@@ -96,7 +104,9 @@ public final class IncidentInput {
             FieldChange<Severity> severity, FieldChange<List<String>> affectedServices, FieldChange<String> symptoms,
             FieldChange<Instant> occurredAt, FieldChange<String> additionalContext) {
 
-        /** The current details with every supplied field replaced. */
+        /**
+         * The current details with every supplied field replaced.
+         */
         public IncidentDetails applyTo(IncidentDetails current) {
             return new IncidentDetails(title.applyTo(current.title()), description.applyTo(current.description()),
                     severity.applyTo(current.severity()), affectedServices.applyTo(current.affectedServices()),
@@ -121,13 +131,17 @@ public final class IncidentInput {
             return new FieldChange<>(true, value);
         }
 
-        /** The supplied value, or the current one when the field was left out. */
+        /**
+         * The supplied value, or the current one when the field was left out.
+         */
         public T applyTo(T current) {
             return isSupplied ? value : current;
         }
     }
 
-    /** A validated status change. The reason is null when none was given. */
+    /**
+     * A validated status change. The reason is null when none was given.
+     */
     public record StatusChange(IncidentStatus status, long expectedVersion, String reason) {
     }
 
@@ -142,7 +156,7 @@ public final class IncidentInput {
         }
     }
 
-    /** Reads the field only when the body names it, so an invalid value fails before any lookup. */
+    // Reads the field only when the body names it, so an invalid value fails before any lookup.
     private static <T> FieldChange<T> fieldChange(JsonNode body, String field, Function<JsonNode, T> parser) {
         if (!body.has(field)) {
             return FieldChange.omitted();
@@ -152,6 +166,7 @@ public final class IncidentInput {
 
     private static String title(JsonNode value) {
         String title = requiredText(value, TITLE);
+
         if (title.length() > MAX_TITLE_LENGTH) {
             throw ApiException.invalidRequest("title must be at most " + MAX_TITLE_LENGTH + " characters.");
         }
@@ -171,14 +186,16 @@ public final class IncidentInput {
         return value.stringValue().strip();
     }
 
-    /** Absent, null, and blank all mean none. */
+    // Absent, null, and blank all mean none.
     private static String optionalText(JsonNode value, String field) {
         if (value == null || value.isNull()) {
             return null;
         }
+
         if (!value.isString()) {
             throw ApiException.invalidRequest(field + " must be a string or null.");
         }
+
         if (value.stringValue().isBlank()) {
             return null;
         }
@@ -222,14 +239,13 @@ public final class IncidentInput {
         return value.longValue();
     }
 
-    /**
-     * Distinct, trimmed service names in the order given. Absent or null means none, as
-     * does an empty array: the reporter may not know which service is affected.
-     */
+    // Distinct, trimmed service names in the order given. Absent or null means none, as
+    // does an empty array: the reporter may not know which service is affected.
     private static List<String> services(JsonNode value) {
         if (value == null || value.isNull()) {
             return List.of();
         }
+
         if (!value.isArray()) {
             throw ApiException.invalidRequest("affectedServices must be an array of strings.");
         }
@@ -239,23 +255,26 @@ public final class IncidentInput {
                 throw ApiException.invalidRequest("affectedServices must contain only nonblank strings.");
             }
             String service = element.stringValue().strip();
+
             if (service.length() > MAX_SERVICE_LENGTH) {
                 throw ApiException.invalidRequest(
                         "Each affected service must be at most " + MAX_SERVICE_LENGTH + " characters.");
             }
             services.add(service);
         }
+
         if (services.size() > MAX_SERVICES) {
             throw ApiException.invalidRequest("affectedServices can name at most " + MAX_SERVICES + " services.");
         }
         return new ArrayList<>(services);
     }
 
-    /** An ISO-8601 instant, such as {@code 2026-12-16T08:30:00Z}; absent or null means unknown. */
+    // An ISO-8601 instant, such as 2026-12-16T08:30:00Z; absent or null means unknown.
     private static Instant occurredAt(JsonNode value) {
         if (value == null || value.isNull()) {
             return null;
         }
+
         if (!value.isString()) {
             throw ApiException.invalidRequest("occurredAt must be a UTC timestamp or null.");
         }

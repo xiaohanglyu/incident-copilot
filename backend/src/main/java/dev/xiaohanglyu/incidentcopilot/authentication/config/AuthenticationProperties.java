@@ -50,7 +50,6 @@ public record AuthenticationProperties(
         @NotBlank String signInErrorUri,
         @NotBlank String postLogoutRedirectUri) {
 
-    /** Where a browser starts signing in with the configured provider. */
     public String signInPath() {
         return "/oauth2/authorization/" + registrationId;
     }

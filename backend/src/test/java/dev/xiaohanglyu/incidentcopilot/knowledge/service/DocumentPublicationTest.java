@@ -37,7 +37,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** The rules for publishing a draft and rolling back to an earlier version. */
 class DocumentPublicationTest {
 
     private static final UUID ACTOR = UUID.randomUUID();

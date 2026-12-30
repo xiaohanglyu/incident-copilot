@@ -10,7 +10,9 @@ import dev.xiaohanglyu.incidentcopilot.access.domain.RoleScope;
 import dev.xiaohanglyu.incidentcopilot.access.exception.AccessErrors;
 import dev.xiaohanglyu.incidentcopilot.common.exception.ApiException;
 
-/** Checks request values that name roles and statuses, with the 400 codes of spec 003. */
+/**
+ * Checks request values that name roles and statuses, with the 400 codes of spec 003.
+ */
 public final class RequestValues {
 
     static final int MAX_PROJECT_NAME_LENGTH = 100;
@@ -27,6 +29,7 @@ public final class RequestValues {
         if (codes == null) {
             throw ApiException.invalidRequest("roles is required.");
         }
+
         if (codes.isEmpty() && !isEmptyAllowed) {
             throw ApiException.invalidRequest("roles must not be empty.");
         }
@@ -36,9 +39,11 @@ public final class RequestValues {
                 throw ApiException.invalidRequest("roles must not contain null.");
             }
             Role role = Role.fromCode(code).orElseThrow(AccessErrors::invalidRole);
+
             if (role.scope() != scope) {
                 throw AccessErrors.invalidRoleScope();
             }
+
             if (!roles.add(role)) {
                 throw ApiException.invalidRequest("roles must not repeat a role.");
             }
@@ -57,19 +62,24 @@ public final class RequestValues {
         throw ApiException.invalidRequest("status must be ACTIVE or DISABLED.");
     }
 
-    /** A trimmed, nonblank project name of at most 100 characters. */
+    /**
+     * A trimmed, nonblank project name of at most 100 characters.
+     */
     public static String projectName(String value) {
         if (value == null || value.isBlank()) {
             throw ApiException.invalidRequest("name is required.");
         }
         String name = value.strip();
+
         if (name.length() > MAX_PROJECT_NAME_LENGTH) {
             throw ApiException.invalidRequest("name must be at most " + MAX_PROJECT_NAME_LENGTH + " characters.");
         }
         return name;
     }
 
-    /** A description, with blank meaning none. */
+    /**
+     * A description, with blank meaning none.
+     */
     public static String description(String value) {
         return value == null || value.isBlank() ? null : value;
     }

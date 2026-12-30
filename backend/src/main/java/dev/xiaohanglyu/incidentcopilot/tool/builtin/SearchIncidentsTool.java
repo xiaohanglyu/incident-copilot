@@ -21,7 +21,6 @@ import jakarta.validation.constraints.Pattern;
 import org.hibernate.validator.constraints.CodePointLength;
 import org.springframework.stereotype.Component;
 
-/** Finds incidents of the current project. */
 @Component
 class SearchIncidentsTool implements CopilotTool<SearchIncidentsTool.Input, PageResponse<SearchIncidentsTool.Match>> {
 

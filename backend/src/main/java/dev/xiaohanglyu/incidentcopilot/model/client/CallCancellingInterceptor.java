@@ -19,12 +19,13 @@ import okio.BufferedSource;
  * socket from any thread, and the provider sees the hang-up at once. A call that already
  * finished has nothing left to cancel, so pooled connections stay reusable.
  */
-final class CancelOnClose implements Interceptor {
+final class CallCancellingInterceptor implements Interceptor {
 
     @Override
     public Response intercept(Chain chain) throws IOException {
         Response response = chain.proceed(chain.request());
         ResponseBody body = response.body();
+
         if (body == null) {
             return response;
         }

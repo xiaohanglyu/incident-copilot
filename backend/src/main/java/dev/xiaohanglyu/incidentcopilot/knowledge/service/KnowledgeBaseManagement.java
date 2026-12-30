@@ -60,7 +60,9 @@ public class KnowledgeBaseManagement {
         return created;
     }
 
-    /** The project's bases. Only document managers have drafts counted. */
+    /**
+     * The project's bases. Only document managers have drafts counted.
+     */
     public PageResponse<KnowledgeBaseView> list(UUID actorId, UUID projectId, PageQuery page) {
         projectRepository.find(projectId).orElseThrow(AccessErrors::projectNotFound);
 
@@ -74,7 +76,9 @@ public class KnowledgeBaseManagement {
                 .orElseThrow(KnowledgeErrors::knowledgeBaseNotFound);
     }
 
-    /** Renames the base, changes its description, or switches AI Retrieval. Its documents stay as they are. */
+    /**
+     * Renames the base, changes its description, or switches AI Retrieval. Its documents stay as they are.
+     */
     @Transactional
     public KnowledgeBaseView update(UUID actorId, UUID projectId, UUID knowledgeBaseId, SettingsChange change) {
         logStartAndCompletion(log, "Knowledge base update", "actorId={} projectId={} knowledgeBaseId={}",
@@ -82,6 +86,7 @@ public class KnowledgeBaseManagement {
 
         lockAndAuthorize(actorId, projectId);
         KnowledgeBaseView knowledgeBase = requireKnowledgeBase(projectId, knowledgeBaseId);
+
         if (knowledgeBase.revision() != change.expectedRevision()) {
             throw KnowledgeErrors.staleKnowledgeBaseRevision();
         }
@@ -104,13 +109,16 @@ public class KnowledgeBaseManagement {
         return updated;
     }
 
-    /** Deletes the base and every document in it, or nothing. */
+    /**
+     * Deletes the base and every document in it, or nothing.
+     */
     @Transactional
     public void delete(UUID actorId, UUID projectId, UUID knowledgeBaseId) {
         logStartAndCompletion(log, "Knowledge base deletion", "actorId={} projectId={} knowledgeBaseId={}",
                 actorId, projectId, knowledgeBaseId);
 
         lockAndAuthorize(actorId, projectId);
+
         if (!knowledgeBaseRepository.markDeleted(projectId, knowledgeBaseId, actorId)) {
             throw KnowledgeErrors.knowledgeBaseNotFound();
         }
@@ -143,7 +151,7 @@ public class KnowledgeBaseManagement {
         }
     }
 
-    /** The base being renamed may keep its own name. */
+    // The base being renamed may keep its own name.
     private void requireNameAvailable(UUID projectId, String name, UUID knowledgeBaseId) {
         if (knowledgeBaseRepository.isNameTakenByAnother(projectId, name, knowledgeBaseId)) {
             throw KnowledgeErrors.knowledgeBaseNameExists();

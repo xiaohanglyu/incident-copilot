@@ -13,7 +13,6 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.stereotype.Component;
 
-/** Evaluates arithmetic, so the model does not have to. */
 @Component
 class CalculateTool implements CopilotTool<CalculateTool.Input, BigDecimal> {
 

@@ -19,7 +19,9 @@ public final class TransactionLogging {
     private TransactionLogging() {
     }
 
-    /** Writes the line only if the transaction commits. */
+    /**
+     * Writes the line only if the transaction commits.
+     */
     public static void logAfterCommit(Runnable logLine) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
@@ -29,7 +31,9 @@ public final class TransactionLogging {
         });
     }
 
-    /** Writes the line however the transaction ends, and tells it the outcome. */
+    /**
+     * Writes the line however the transaction ends, and tells it the outcome.
+     */
     static void logAfterCompletion(Consumer<TransactionOutcome> logLine) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override

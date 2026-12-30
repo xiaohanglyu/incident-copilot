@@ -12,7 +12,9 @@ public record PageResponse<T>(List<T> content, int page, int size, long totalEle
         return new PageResponse<>(List.copyOf(content), query.page(), query.size(), totalElements, totalPages);
     }
 
-    /** Slices a list that is already complete, filtered, and sorted. */
+    /**
+     * Slices a list that is already complete, filtered, and sorted.
+     */
     public static <T> PageResponse<T> slice(List<T> all, PageQuery query) {
         long from = Math.min(query.offset(), all.size());
         long to = Math.min(from + query.size(), all.size());

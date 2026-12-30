@@ -35,7 +35,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** The template lifecycle: what appends a version, what does not, and what is refused. */
+/**
+ * The template lifecycle: what appends a version, what does not, and what is refused.
+ */
 class McpTemplateManagementTest {
 
     private static final UUID ACTOR = UUID.randomUUID();

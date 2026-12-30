@@ -19,7 +19,9 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 
-/** Generate the catalog contract once per registration from the record used for binding. */
+/**
+ * Generate the catalog contract once per registration from the record used for binding.
+ */
 @Component
 public class ToolSchemas {
     private final SchemaGenerator generator;
@@ -62,9 +64,11 @@ public class ToolSchemas {
             throw new IllegalArgumentException("Tool arguments must be a record");
         }
         var schema = generator.generateSchema(type);
+
         if (!"object".equals(schema.path("type").asString("")) || schema.path("additionalProperties").asBoolean(true)) {
             throw new IllegalArgumentException("Tool inputs must describe a closed object");
         }
+
         if (!schema.has("required")) {
             schema.putArray("required");
         }

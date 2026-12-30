@@ -45,7 +45,9 @@ class InvestigationReplies {
 
     private static final Logger log = LoggerFactory.getLogger(InvestigationReplies.class);
 
-    /** How often a streamed reply's text is saved and sent on. */
+    /**
+     * How often a streamed reply's text is saved and sent on.
+     */
     static final Duration CHECKPOINT_INTERVAL = Duration.ofMillis(250);
     private static final int CHECKPOINT_MAX_PIECES = 256;
 
@@ -93,6 +95,7 @@ class InvestigationReplies {
         if (status == MessageStatus.INTERRUPTED) {
             throw InvestigationErrors.replyInterrupted();
         }
+
         if (status == MessageStatus.FAILED) {
             // The deadline passed and the reply was expired before this answer arrived.
             throw ModelErrors.timeout();
@@ -122,7 +125,7 @@ class InvestigationReplies {
         });
     }
 
-    /** Saves the text so far, then lets this batch through. */
+    // Saves the text so far, then lets this batch through.
     private List<String> checkpoint(AgentTurn turn, AtomicReference<String> saved, List<String> pieces,
             long startedAt) {
         String text = saved.get() + String.join("", pieces);
@@ -131,6 +134,7 @@ class InvestigationReplies {
             endStream(turn, MessageStatus.INTERRUPTED, saved.get(), startedAt);
             throw InvestigationErrors.replyInterrupted();
         }
+
         if (!messageRepository.checkpointReply(turn.replyId(), text)) {
             // The reply was expired while the model was still answering.
             throw ModelErrors.timeout();
@@ -141,7 +145,7 @@ class InvestigationReplies {
         return pieces;
     }
 
-    /** Commits the whole reply, which must happen before {@code done} is sent. */
+    // Commits the whole reply, which must happen before done is sent.
     private void recordStreamedReply(AgentTurn turn, String text, long startedAt) {
         MessageStatus status = transactionTemplate.execute(transaction -> recordReply(turn, text, text));
         logRecorded(turn, status, Mode.STREAM, startedAt);
@@ -149,30 +153,30 @@ class InvestigationReplies {
         if (status == MessageStatus.INTERRUPTED) {
             throw InvestigationErrors.replyInterrupted();
         }
+
         if (status == MessageStatus.FAILED) {
             throw ModelErrors.timeout();
         }
     }
 
-    /**
-     * Ends a still pending streamed reply, keeping its saved text. Does nothing once it
-     * has ended, so the first outcome wins.
-     */
+    // Ends a still pending streamed reply, keeping its saved text. Does nothing once it
+    // has ended, so the first outcome wins.
     private void endStream(AgentTurn turn, MessageStatus status, String text, long startedAt) {
         if (messageRepository.finishReply(turn.replyId(), status, text)) {
             logRecorded(turn, status, Mode.STREAM, startedAt);
         }
     }
 
-    /** How a reply ends when the agent loop fails. */
+    // How a reply ends when the agent loop fails.
     private static MessageStatus statusAfter(Throwable failure) {
         return InvestigationErrors.isReplyInterrupted(failure) ? MessageStatus.INTERRUPTED : MessageStatus.FAILED;
     }
 
-    /** Whether the incident is still under investigation and the sender may still send in it. */
+    // Whether the incident is still under investigation and the sender may still send in it.
     private boolean isStillAllowedToSend(AgentTurn turn) {
         IncidentRecord incident = incidentRepository.find(turn.scope().projectId(), turn.scope().incidentId())
                 .orElse(null);
+
         if (incident == null || incident.status() != IncidentStatus.INVESTIGATING) {
             return false;
         }
@@ -180,9 +184,12 @@ class InvestigationReplies {
         return incidentAccess.canContinueInvestigation(access, incident);
     }
 
-    /** Fails the session's pending reply if it outlived the overall deadline. */
+    /**
+     * Fails the session's pending reply if it outlived the overall deadline.
+     */
     void expireAbandonedReplies(UUID sessionId) {
         int expired = messageRepository.expireAbandonedReplies(sessionId, deadline);
+
         if (expired > 0) {
             log.info("Abandoned investigation replies expired: sessionId={} count={}", sessionId, expired);
         }
@@ -215,7 +222,6 @@ class InvestigationReplies {
                 Duration.ofNanos(System.nanoTime() - startedAt).toMillis());
     }
 
-    /** How the reply was delivered. */
     private enum Mode {
         COMPLETE,
         STREAM

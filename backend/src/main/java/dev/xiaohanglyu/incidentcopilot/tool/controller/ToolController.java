@@ -13,7 +13,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The global tool catalog: every registered tool, including unavailable ones. */
+/**
+ * The global tool catalog: every registered tool, including unavailable ones.
+ */
 @RestController
 @RequestMapping("/api/v1/tools")
 @PreAuthorize("@accessGuard.hasPermission(authentication, 'VIEW_TOOL_REGISTRY')")

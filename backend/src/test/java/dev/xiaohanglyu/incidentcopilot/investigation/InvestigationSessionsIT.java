@@ -465,7 +465,7 @@ class InvestigationSessionsIT {
 
     // Helpers
 
-    /** An incident the on-call engineer started by hand, at version 2, with no session. */
+    // An incident the on-call engineer started by hand, at version 2, with no session.
     private JsonNode startManually(Team team) {
         JsonNode incident = reportIncident(team, REPORT);
         changeIncidentStatus(team, incident, "INVESTIGATING", 1, null);
@@ -484,7 +484,7 @@ class InvestigationSessionsIT {
                 followUpMessageBody(prompt, version));
     }
 
-    /** A second prompt in the session, whose reply has not finished. */
+    // A second prompt in the session, whose reply has not finished.
     private void insertPendingPair(JsonNode session) {
         jdbcClient.sql("""
                 INSERT INTO investigation_message (session_id, sequence, role, content, status, model_id, created_at,
@@ -501,6 +501,7 @@ class InvestigationSessionsIT {
 
     private static String newChat(String modelId, String title) {
         var body = JSON.createObjectNode().put("modelId", modelId);
+
         if (title != null) {
             body.put("title", title);
         }

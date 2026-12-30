@@ -10,7 +10,9 @@ import ch.qos.logback.classic.spi.ThrowableProxyUtil;
 import ch.qos.logback.core.AppenderBase;
 import org.slf4j.LoggerFactory;
 
-/** Records what the application logs, DEBUG included, until closed. */
+/**
+ * Records what the application logs, DEBUG included, until closed.
+ */
 public final class LogCapture extends AppenderBase<ILoggingEvent> implements AutoCloseable {
 
     private static final String APPLICATION_PACKAGE = "dev.xiaohanglyu.incidentcopilot";
@@ -31,17 +33,22 @@ public final class LogCapture extends AppenderBase<ILoggingEvent> implements Aut
         return capture;
     }
 
-    /** The messages at this level that contain the text, oldest first. */
+    /**
+     * The messages at this level that contain the text, oldest first.
+     */
     public List<String> messages(Level level, String text) {
         return events.stream().filter(event -> event.getLevel() == level).map(ILoggingEvent::getFormattedMessage)
                 .filter(message -> message.contains(text)).toList();
     }
 
-    /** Everything recorded, stack traces included. */
+    /**
+     * Everything recorded, stack traces included.
+     */
     public String text() {
         StringBuilder text = new StringBuilder();
         for (ILoggingEvent event : events) {
             text.append(event.getFormattedMessage()).append('\n');
+
             if (event.getThrowableProxy() != null) {
                 text.append(ThrowableProxyUtil.asString(event.getThrowableProxy())).append('\n');
             }

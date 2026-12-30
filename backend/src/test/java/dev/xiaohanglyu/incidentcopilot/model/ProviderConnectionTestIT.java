@@ -120,14 +120,15 @@ class ProviderConnectionTestIT {
         HttpResponse<String> response = admin.test("stub");
 
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
-        JsonNode result = json(response);
-        assertThat(List.copyOf(result.propertyNames()))
+        JsonNode connectionTestResult = json(response);
+        assertThat(List.copyOf(connectionTestResult.propertyNames()))
                 .containsExactly("providerId", "outcome", "checkedAt", "durationMs", "models");
-        assertThat(result.get("providerId").asString()).isEqualTo("stub");
-        assertThat(result.get("outcome").asString()).isEqualTo("CONNECTED");
-        assertThat(Instant.parse(result.get("checkedAt").asString())).isBefore(Instant.now().plusSeconds(1));
-        assertThat(result.get("durationMs").asLong()).isNotNegative();
-        assertThat(result.get("models").toString()).isEqualTo(
+        assertThat(connectionTestResult.get("providerId").asString()).isEqualTo("stub");
+        assertThat(connectionTestResult.get("outcome").asString()).isEqualTo("CONNECTED");
+        assertThat(Instant.parse(connectionTestResult.get("checkedAt").asString()))
+                .isBefore(Instant.now().plusSeconds(1));
+        assertThat(connectionTestResult.get("durationMs").asLong()).isNotNegative();
+        assertThat(connectionTestResult.get("models").toString()).isEqualTo(
                 "[{\"modelId\":\"stub-listed\",\"listed\":true},{\"modelId\":\"stub-missing\",\"listed\":false}]");
         assertThat(response.headers().firstValue("Cache-Control")).hasValueSatisfying(
                 value -> assertThat(value).contains("no-store"));
@@ -144,9 +145,9 @@ class ProviderConnectionTestIT {
         HttpResponse<String> response = signIn(true).test("keyed");
 
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
-        JsonNode result = json(response);
-        assertThat(result.get("outcome").asString()).isEqualTo("UNREACHABLE");
-        assertThat(result.get("models").toString()).isEqualTo("[]");
+        JsonNode connectionTestResult = json(response);
+        assertThat(connectionTestResult.get("outcome").asString()).isEqualTo("UNREACHABLE");
+        assertThat(connectionTestResult.get("models").toString()).isEqualTo("[]");
         assertThat(response.body()).doesNotContain(KEY).doesNotContain("keyed.example.invalid");
         assertThat(output.getAll()).doesNotContain(KEY).doesNotContain("keyed.example.invalid")
                 .contains("Provider connection test: provider=keyed outcome=UNREACHABLE");

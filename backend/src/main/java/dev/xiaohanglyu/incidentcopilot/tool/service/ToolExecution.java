@@ -36,7 +36,9 @@ public class ToolExecution {
         this.dispatcher = dispatcher;
     }
 
-    /** The tools the actor may run in this investigation now, whatever their source. */
+    /**
+     * The tools the actor may run in this investigation now, whatever their source.
+     */
     public List<ToolRegistry.Registration> listAuthorizedTools(UUID actor, InvestigationScope scope) {
         ProjectAccess project = access.authorize(actor, scope);
         return registry.registrations().stream()
@@ -74,6 +76,7 @@ public class ToolExecution {
         try {
             project = access.authorize(actor, scope);
             verified = scope;
+
             if (body == null || !body.path("toolName").isString()) {
                 throw ToolErrors.invalid();
             }
@@ -105,6 +108,7 @@ public class ToolExecution {
         if (!definition.available()) {
             throw ToolErrors.unavailable();
         }
+
         if (definition.riskLevel() != RiskLevel.READ_ONLY) {
             throw ToolErrors.denied();
         }

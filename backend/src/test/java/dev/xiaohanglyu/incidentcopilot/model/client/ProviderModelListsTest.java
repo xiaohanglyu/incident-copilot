@@ -25,7 +25,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Outcome mapping against a local stub server, one path per kind of answer. */
+/**
+ * Outcome mapping against a local stub server, one path per kind of answer.
+ */
 class ProviderModelListsTest {
 
     private static final String KEY = "sk-synthetic-connection-test-key";

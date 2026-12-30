@@ -12,10 +12,14 @@ public enum IncidentStatus {
     RESOLVED,
     CLOSED,
 
-    /** Ended without a resolution: a false alarm, a duplicate, or a report made by mistake. */
+    /**
+     * Ended without a resolution: a false alarm, a duplicate, or a report made by mistake.
+     */
     CANCELLED;
 
-    /** Whether the reported details may still be corrected. */
+    /**
+     * Whether the reported details may still be corrected.
+     */
     public boolean isEditable() {
         return this == OPEN || this == INVESTIGATING;
     }
@@ -24,7 +28,7 @@ public enum IncidentStatus {
      * Whether the investigator may send investigation messages: in OPEN the first one
      * starts the investigation. Later statuses keep conversations read-only.
      */
-    public boolean acceptsInvestigationMessages() {
+    public boolean canAcceptInvestigationMessages() {
         return this == OPEN || this == INVESTIGATING;
     }
 }

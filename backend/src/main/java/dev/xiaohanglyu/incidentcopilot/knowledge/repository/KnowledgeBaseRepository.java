@@ -56,12 +56,16 @@ public class KnowledgeBaseRepository {
                 .isPresent();
     }
 
-    /** The base, counting every document in it. */
+    /**
+     * The base, counting every document in it.
+     */
     public Optional<KnowledgeBaseView> find(UUID projectId, UUID knowledgeBaseId) {
         return find(projectId, knowledgeBaseId, true);
     }
 
-    /** The base, counting only published documents, so a reader learns nothing about drafts. */
+    /**
+     * The base, counting only published documents, so a reader learns nothing about drafts.
+     */
     public Optional<KnowledgeBaseView> findForReader(UUID projectId, UUID knowledgeBaseId) {
         return find(projectId, knowledgeBaseId, false);
     }
@@ -75,12 +79,16 @@ public class KnowledgeBaseRepository {
                 .optional();
     }
 
-    /** The project's bases by name, counting every document in them. */
+    /**
+     * The project's bases by name, counting every document in them.
+     */
     public PageResponse<KnowledgeBaseView> list(UUID projectId, PageQuery page) {
         return list(projectId, page, true);
     }
 
-    /** The project's bases by name, counting only published documents. */
+    /**
+     * The project's bases by name, counting only published documents.
+     */
     public PageResponse<KnowledgeBaseView> listForReader(UUID projectId, PageQuery page) {
         return list(projectId, page, false);
     }
@@ -103,7 +111,9 @@ public class KnowledgeBaseRepository {
         return PageResponse.of(knowledgeBases, page, total);
     }
 
-    /** Whether any base in the project uses the name, ignoring case. */
+    /**
+     * Whether any base in the project uses the name, ignoring case.
+     */
     public boolean isNameTaken(UUID projectId, String name) {
         return jdbcClient.sql("""
                 SELECT EXISTS (SELECT 1 FROM knowledge_base
@@ -115,7 +125,9 @@ public class KnowledgeBaseRepository {
                 .single();
     }
 
-    /** Whether a base other than this one uses the name, ignoring case. */
+    /**
+     * Whether a base other than this one uses the name, ignoring case.
+     */
     public boolean isNameTakenByAnother(UUID projectId, String name, UUID knowledgeBaseId) {
         return jdbcClient.sql("""
                 SELECT EXISTS (SELECT 1 FROM knowledge_base
@@ -129,7 +141,9 @@ public class KnowledgeBaseRepository {
                 .single();
     }
 
-    /** Inserts a base at revision 1 and returns it as readers see it. */
+    /**
+     * Inserts a base at revision 1 and returns it as readers see it.
+     */
     public KnowledgeBaseView insert(UUID projectId, NewKnowledgeBase knowledgeBase, UUID actorId) {
         UUID knowledgeBaseId = jdbcClient.sql("""
                 INSERT INTO knowledge_base (project_id, name, description, enabled, revision, created_by, updated_by,
@@ -148,7 +162,9 @@ public class KnowledgeBaseRepository {
         return find(projectId, knowledgeBaseId).orElseThrow();
     }
 
-    /** Replaces the settings if the base is still at this revision, raising it by one. */
+    /**
+     * Replaces the settings if the base is still at this revision, raising it by one.
+     */
     public boolean update(UUID projectId, UUID knowledgeBaseId, long expectedRevision, String name,
             String description, boolean enabled, UUID actorId) {
         return jdbcClient.sql("""
@@ -167,7 +183,9 @@ public class KnowledgeBaseRepository {
                 .update() == 1;
     }
 
-    /** Marks the base deleted. Its documents are marked separately. */
+    /**
+     * Marks the base deleted. Its documents are marked separately.
+     */
     public boolean markDeleted(UUID projectId, UUID knowledgeBaseId, UUID actorId) {
         return jdbcClient.sql("""
                 UPDATE knowledge_base

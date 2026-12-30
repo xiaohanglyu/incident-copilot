@@ -6,7 +6,9 @@ import java.util.UUID;
 import dev.xiaohanglyu.incidentcopilot.mcp.domain.McpAuthenticationType;
 import dev.xiaohanglyu.incidentcopilot.mcp.domain.McpTemplate;
 
-/** A template in the list, described by its latest version. */
+/**
+ * A template in the list, described by its latest version.
+ */
 public record McpTemplateSummary(UUID id, String name, String description, long versionNumber,
         McpAuthenticationType authenticationType, boolean enabled, Instant createdAt, Instant updatedAt) {
 

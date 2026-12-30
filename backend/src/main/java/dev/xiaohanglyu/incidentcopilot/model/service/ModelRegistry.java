@@ -49,7 +49,9 @@ public class ModelRegistry {
         modelsById = models.stream().collect(Collectors.toUnmodifiableMap(ModelDefinition::id, Function.identity()));
     }
 
-    /** All providers, enabled or not, by ID. */
+    /**
+     * All providers, enabled or not, by ID.
+     */
     public PageResponse<ProviderView> listProviders(PageQuery page) {
         return PageResponse.slice(providers.stream().map(ProviderView::from).toList(), page);
     }
@@ -58,12 +60,16 @@ public class ModelRegistry {
         return findProvider(providerId).map(ProviderView::from).orElseThrow(ModelErrors::providerNotFound);
     }
 
-    /** The provider's models, enabled or not, by ID. */
+    /**
+     * The provider's models, enabled or not, by ID.
+     */
     public List<ModelDefinition> modelsOf(String providerId) {
         return models.stream().filter(model -> model.provider().id().equals(providerId)).toList();
     }
 
-    /** All models, enabled or not, by ID; only one provider's when {@code providerId} is not null. */
+    /**
+     * All models, enabled or not, by ID; only one provider's when {@code providerId} is not null.
+     */
     public PageResponse<ModelView> listModels(String providerId, PageQuery page) {
         List<ModelView> matching = models.stream()
                 .filter(model -> providerId == null || model.provider().id().equals(providerId))
@@ -76,7 +82,9 @@ public class ModelRegistry {
         return findModel(modelId).map(ModelView::from).orElseThrow(ModelErrors::modelNotFound);
     }
 
-    /** The available models, by ID. Says nothing about whether the backend can call them. */
+    /**
+     * The available models, by ID. Says nothing about whether the backend can call them.
+     */
     public List<ModelDefinition> availableModels() {
         return models.stream().filter(ModelDefinition::isAvailable).toList();
     }

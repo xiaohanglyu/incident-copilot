@@ -3,7 +3,9 @@ package dev.xiaohanglyu.incidentcopilot.access.exception;
 import dev.xiaohanglyu.incidentcopilot.common.exception.ApiException;
 import org.springframework.http.HttpStatus;
 
-/** The access management failures of spec 003, section 7, with their status and code. */
+/**
+ * The access management failures of spec 003, section 7, with their status and code.
+ */
 public final class AccessErrors {
 
     public static final String USER_DISABLED = "USER_DISABLED";

@@ -26,12 +26,16 @@ final class FinalAnswerReader {
     private boolean hasAnswerText;
     private StopReason outcome;
 
-    /** @param limitNotice what to say before a forced summary, or null when no limit was reached */
+    /**
+     * @param limitNotice what to say before a forced summary, or null when no limit was reached
+     */
     FinalAnswerReader(String limitNotice) {
         this.limitNotice = limitNotice;
     }
 
-    /** The answer text this piece adds, which may be empty. */
+    /**
+     * The answer text this piece adds, which may be empty.
+     */
     String readPiece(String piece) {
         if (isFirstLineRead) {
             return outcome == null ? "" : readAnswerText(piece);
@@ -40,12 +44,14 @@ final class FinalAnswerReader {
         firstLine.append(piece);
         String received = firstLine.toString().stripLeading();
         int lineEnd = received.indexOf('\n');
+
         if (lineEnd < 0) {
             return "";
         }
 
         isFirstLineRead = true;
         Matcher outcomeLine = OUTCOME_LINE.matcher(received.substring(0, lineEnd).strip());
+
         if (!outcomeLine.matches()) {
             return "";
         }
@@ -57,7 +63,9 @@ final class FinalAnswerReader {
         return outcome != null;
     }
 
-    /** Whether the reply had a valid outcome line followed by an answer. */
+    /**
+     * Whether the reply had a valid outcome line followed by an answer.
+     */
     boolean hasFinalAnswer() {
         return outcome != null && hasAnswerText;
     }
@@ -72,10 +80,12 @@ final class FinalAnswerReader {
         }
 
         String answerStart = text.stripLeading();
+
         if (answerStart.isEmpty()) {
             return "";
         }
         hasAnswerText = true;
+
         if (limitNotice != null) {
             return limitNotice + answerStart;
         }

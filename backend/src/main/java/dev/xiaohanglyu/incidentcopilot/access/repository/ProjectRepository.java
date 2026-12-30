@@ -16,7 +16,9 @@ import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** Projects and their members, who are the users holding at least one role in them. */
+/**
+ * Projects and their members, who are the users holding at least one role in them.
+ */
 @Repository
 public class ProjectRepository {
 
@@ -76,7 +78,6 @@ public class ProjectRepository {
                 .update();
     }
 
-    /** Every project, newest first. */
     public PageResponse<ProjectView> listAll(PageQuery page) {
         long total = jdbcClient.sql("SELECT count(*) FROM project").query(Long.class).single();
         List<ProjectView> projects = jdbcClient.sql("""
@@ -89,7 +90,9 @@ public class ProjectRepository {
         return PageResponse.of(projects, page, total);
     }
 
-    /** The active projects this user holds a role in, newest first. */
+    /**
+     * The active projects this user holds a role in, newest first.
+     */
     public PageResponse<ProjectView> listActiveMemberships(UUID userId, PageQuery page) {
         String where = """
                  WHERE p.status = 'ACTIVE'
@@ -109,7 +112,9 @@ public class ProjectRepository {
         return PageResponse.of(projects, page, total);
     }
 
-    /** This project's members with their roles here only, by user ID. */
+    /**
+     * This project's members with their roles here only, by user ID.
+     */
     public PageResponse<MemberView> listMembers(UUID projectId, PageQuery page) {
         long total = jdbcClient.sql("SELECT count(DISTINCT user_id) FROM project_user_role WHERE project_id = :projectId")
                 .param("projectId", projectId)
@@ -133,7 +138,6 @@ public class ProjectRepository {
         return PageResponse.of(members, page, total);
     }
 
-    /** One member with their roles in this project, as {@link #listMembers} shows them. */
     public Optional<MemberView> findMember(UUID projectId, UUID userId) {
         return jdbcClient.sql("""
                 SELECT u.id, u.display_name, u.email, u.status,
@@ -162,7 +166,9 @@ public class ProjectRepository {
                 .toList());
     }
 
-    /** Makes the member's roles in this project exactly these; repeating it changes nothing. */
+    /**
+     * Makes the member's roles in this project exactly these; repeating it changes nothing.
+     */
     public void replaceMemberRoles(UUID projectId, UUID userId, Set<Role> roles) {
         jdbcClient.sql("""
                 DELETE FROM project_user_role

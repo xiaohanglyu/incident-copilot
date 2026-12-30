@@ -17,7 +17,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
-/** The working copies of documents that are not deleted, at most one per document. */
+/**
+ * The working copies of documents that are not deleted, at most one per document.
+ */
 @Repository
 public class DocumentDraftRepository {
 
@@ -64,12 +66,16 @@ public class DocumentDraftRepository {
                 .optional();
     }
 
-    /** Inserts a new document's draft at revision 1. */
+    /**
+     * Inserts a new document's draft at revision 1.
+     */
     public void insert(UUID projectId, UUID documentId, DocumentContent content, UUID actorId) {
         insert(projectId, documentId, content, 1, actorId);
     }
 
-    /** Inserts a published document's draft at the revision after the one it started from. */
+    /**
+     * Inserts a published document's draft at the revision after the one it started from.
+     */
     public void insertAfter(UUID projectId, UUID documentId, long startingRevision, DocumentContent content,
             UUID actorId) {
         insert(projectId, documentId, content, startingRevision + 1, actorId);
@@ -90,7 +96,9 @@ public class DocumentDraftRepository {
                 .update();
     }
 
-    /** Replaces the content if the draft is still at this revision, raising it by one. */
+    /**
+     * Replaces the content if the draft is still at this revision, raising it by one.
+     */
     public boolean update(UUID projectId, UUID documentId, long expectedRevision, DocumentContent content,
             UUID actorId) {
         return jdbcClient.sql("""

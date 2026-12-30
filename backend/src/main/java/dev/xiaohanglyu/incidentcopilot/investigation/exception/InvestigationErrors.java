@@ -3,7 +3,9 @@ package dev.xiaohanglyu.incidentcopilot.investigation.exception;
 import dev.xiaohanglyu.incidentcopilot.common.exception.ApiException;
 import org.springframework.http.HttpStatus;
 
-/** Investigation chat's own errors. Model and incident errors keep their own codes. */
+/**
+ * Investigation chat's own errors. Model and incident errors keep their own codes.
+ */
 public final class InvestigationErrors {
 
     private static final String REPLY_INTERRUPTED = "REPLY_INTERRUPTED";

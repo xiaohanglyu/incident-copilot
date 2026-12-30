@@ -25,6 +25,7 @@ class ToolTime {
 
     static String format(Instant instant, String timeZone) {
         String zone = timeZone == null ? "UTC" : timeZone;
+
         if (!ZONES.contains(zone)) {
             throw new DateTimeException("Invalid zone");
         }

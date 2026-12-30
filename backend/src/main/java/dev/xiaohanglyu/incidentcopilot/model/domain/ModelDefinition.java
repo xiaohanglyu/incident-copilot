@@ -10,7 +10,9 @@ package dev.xiaohanglyu.incidentcopilot.model.domain;
 public record ModelDefinition(String id, ModelProvider provider, String name, String displayName, int contextWindow,
         int maxOutputTokens, String tokenizer, boolean enabled) {
 
-    /** The model and its provider are enabled and no key it needs is missing. */
+    /**
+     * The model and its provider are enabled and no key it needs is missing.
+     */
     public boolean isAvailable() {
         return enabled && provider.isAvailable();
     }

@@ -20,7 +20,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.json.JsonMapper;
 
-/** MCP templates and their versions. Every query leaves deleted templates out. */
+/**
+ * MCP templates and their versions. Every query leaves deleted templates out.
+ */
 @Repository
 public class McpTemplateRepository {
 
@@ -65,7 +67,6 @@ public class McpTemplateRepository {
                 .optional();
     }
 
-    /** A page of templates by name. */
     public PageResponse<McpTemplate> list(PageQuery page) {
         long total = jdbcClient.sql("SELECT count(*) FROM mcp_template WHERE deleted_at IS NULL")
                 .query(Long.class)
@@ -79,7 +80,6 @@ public class McpTemplateRepository {
         return PageResponse.of(templates, page, total);
     }
 
-    /** A page of one template's versions, newest first. */
     public PageResponse<McpTemplateVersion> listVersions(UUID templateId, PageQuery page) {
         long total = jdbcClient.sql("SELECT count(*) FROM mcp_template_version WHERE template_id = :templateId")
                 .param("templateId", templateId)
@@ -99,7 +99,9 @@ public class McpTemplateRepository {
         return PageResponse.of(versions, page, total);
     }
 
-    /** Inserts an enabled template without a version and returns its ID. */
+    /**
+     * Inserts an enabled template without a version and returns its ID.
+     */
     public UUID insert(String name) {
         return jdbcClient.sql("""
                 INSERT INTO mcp_template (name, enabled, created_at, updated_at) VALUES (:name, TRUE, now(), now())
@@ -142,7 +144,9 @@ public class McpTemplateRepository {
                 .update();
     }
 
-    /** Records the deletion. The versions stay for whatever is pinned to them. */
+    /**
+     * Records the deletion. The versions stay for whatever is pinned to them.
+     */
     public void softDelete(UUID templateId) {
         jdbcClient.sql("UPDATE mcp_template SET deleted_at = now(), updated_at = now() WHERE id = :id")
                 .param("id", templateId)

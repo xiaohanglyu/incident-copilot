@@ -7,7 +7,6 @@ import dev.xiaohanglyu.incidentcopilot.investigation.domain.InvestigationMessage
 import dev.xiaohanglyu.incidentcopilot.investigation.domain.MessageRole;
 import dev.xiaohanglyu.incidentcopilot.investigation.domain.MessageStatus;
 
-/** An investigation message as the API returns it. */
 public record InvestigationMessageView(UUID id, long sequence, MessageRole role, String content,
         MessageStatus status, String modelId, Instant createdAt) {
 

@@ -171,7 +171,7 @@ class IncidentSafeguardsIT {
         assertThat(reopened.statusCode()).isEqualTo(200);
     }
 
-    /** A different UUID whose lowest 60 bits, and so whose number, match the incident's. */
+    // A different UUID whose lowest 60 bits, and so whose number, match the incident's.
     private static UUID sameNumberAs(JsonNode incident) {
         UUID id = UUID.fromString(incident.get("id").asString());
         return new UUID(id.getMostSignificantBits() ^ 1, id.getLeastSignificantBits());

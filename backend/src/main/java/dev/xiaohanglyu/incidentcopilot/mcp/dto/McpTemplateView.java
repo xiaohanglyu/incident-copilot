@@ -5,7 +5,9 @@ import java.util.UUID;
 
 import dev.xiaohanglyu.incidentcopilot.mcp.domain.McpTemplate;
 
-/** A template with the settings of its latest version. */
+/**
+ * A template with the settings of its latest version.
+ */
 public record McpTemplateView(UUID id, String name, boolean enabled, Instant createdAt, Instant updatedAt,
         McpTemplateVersionView latestVersion) {
 

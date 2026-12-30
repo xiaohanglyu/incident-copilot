@@ -38,6 +38,7 @@ class ModelController {
     PageResponse<ModelView> listModels(@RequestParam Map<String, String> parameters) {
         PageQuery page = PageQuery.from(parameters, Set.of(PROVIDER_FILTER));
         String providerId = parameters.get(PROVIDER_FILTER);
+
         if (providerId != null && providerId.isBlank()) {
             throw ApiException.invalidRequest("providerId must not be blank.");
         }

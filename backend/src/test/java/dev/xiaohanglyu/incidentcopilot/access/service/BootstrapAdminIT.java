@@ -80,9 +80,9 @@ class BootstrapAdminIT {
     void grantsExactlyOneAdminForConcurrentMatchingSignIns() throws Exception {
         int signIns = 8;
         CountDownLatch start = new CountDownLatch(1);
-        List<Future<UUID>> results;
+        List<Future<UUID>> signInFutures;
         try (ExecutorService executor = Executors.newFixedThreadPool(signIns)) {
-            results = IntStream.range(0, signIns)
+            signInFutures = IntStream.range(0, signIns)
                     .mapToObj(attempt -> executor.submit(() -> {
                         start.await();
                         return accountSignIn.signIn(profile(issuer, BOOTSTRAP_SUBJECT, "alice@example.com")).id();
@@ -91,7 +91,7 @@ class BootstrapAdminIT {
             start.countDown();
         }
 
-        assertThat(results.stream().map(BootstrapAdminIT::resultOf).distinct()).hasSize(1);
+        assertThat(signInFutures.stream().map(BootstrapAdminIT::resultOf).distinct()).hasSize(1);
         assertThat(adminIds()).hasSize(1);
         assertThat(jdbcClient.sql("SELECT count(*) FROM system_initialization").query(Long.class).single())
                 .isEqualTo(1);

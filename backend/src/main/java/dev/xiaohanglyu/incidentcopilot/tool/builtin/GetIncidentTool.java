@@ -11,7 +11,6 @@ import dev.xiaohanglyu.incidentcopilot.tool.domain.ToolContext;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.stereotype.Component;
 
-/** Reads one incident of the current project. */
 @Component
 class GetIncidentTool implements CopilotTool<GetIncidentTool.Input, IncidentView> {
 

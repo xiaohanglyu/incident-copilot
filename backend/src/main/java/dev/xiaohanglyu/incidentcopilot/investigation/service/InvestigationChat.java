@@ -85,7 +85,9 @@ public class InvestigationChat {
         this.clock = clock;
     }
 
-    /** A page of the session's messages, newest first. An abandoned pending reply is expired first. */
+    /**
+     * A page of the session's messages, newest first. An abandoned pending reply is expired first.
+     */
     public PageResponse<InvestigationMessageView> listMessages(UUID actorId, UUID projectId, UUID incidentId,
             UUID sessionId, PageQuery page) {
         investigationAccess.requireReadable(actorId, projectId, incidentId);
@@ -115,14 +117,18 @@ public class InvestigationChat {
         return investigationReplies.streamReply(admitFirstMessage(actorId, projectId, incidentId, body));
     }
 
-    /** Sends a message in an existing session, with the session's own model. */
+    /**
+     * Sends a message in an existing session, with the session's own model.
+     */
     public InvestigationMessageView sendMessage(UUID actorId, UUID projectId, UUID incidentId, UUID sessionId,
             JsonNode body) {
         AgentTurn turn = admitMessage(actorId, projectId, incidentId, sessionId, body);
         return InvestigationMessageView.from(investigationReplies.replyTo(turn));
     }
 
-    /** As {@link #sendMessage}, but the reply arrives as text pieces after the message is admitted. */
+    /**
+     * As {@link #sendMessage}, but the reply arrives as text pieces after the message is admitted.
+     */
     public Flux<String> streamMessage(UUID actorId, UUID projectId, UUID incidentId, UUID sessionId,
             JsonNode body) {
         return investigationReplies.streamReply(admitMessage(actorId, projectId, incidentId, sessionId, body));
@@ -137,9 +143,11 @@ public class InvestigationChat {
 
             IncidentRecord incident = investigationAccess.lockForNewSession(actorId, projectId, incidentId);
             requireActiveInvestigation(incident);
+
             if (incident.version() != request.incidentVersion()) {
                 throw IncidentErrors.staleVersion();
             }
+
             if (sessionRepository.findDefault(incidentId).isPresent()) {
                 throw InvestigationErrors.defaultSessionExists();
             }
@@ -174,6 +182,7 @@ public class InvestigationChat {
             InvestigationSession session = sessionRepository.find(incidentId, sessionId)
                     .orElseThrow(InvestigationErrors::sessionNotFound);
             investigationAccess.requireInvestigating(incident);
+
             if (session.version() != request.version()) {
                 throw InvestigationErrors.sessionVersionConflict();
             }
@@ -188,14 +197,13 @@ public class InvestigationChat {
         });
     }
 
-    /**
-     * Commits the message pair and builds the call from the incident as it stands and the
-     * turns completed before it.
-     */
+    // Commits the message pair and builds the call from the incident as it stands and the
+    // turns completed before it.
     private AgentTurn admit(UUID actorId, IncidentRecord incident, UUID sessionId, ModelDefinition model,
             String prompt) {
         Instant admittedAt = clock.instant();
         investigationReplies.expireAbandonedReplies(sessionId);
+
         if (messageRepository.hasPendingReply(sessionId)) {
             throw InvestigationErrors.replyPending();
         }
@@ -211,7 +219,7 @@ public class InvestigationChat {
     }
 
     private static void requireActiveInvestigation(IncidentRecord incident) {
-        if (!incident.status().acceptsInvestigationMessages()) {
+        if (!incident.status().canAcceptInvestigationMessages()) {
             throw InvestigationErrors.investigationNotActive();
         }
     }

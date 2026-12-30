@@ -3,7 +3,9 @@ package dev.xiaohanglyu.incidentcopilot.incident.exception;
 import dev.xiaohanglyu.incidentcopilot.common.exception.ApiException;
 import org.springframework.http.HttpStatus;
 
-/** The incident management failures of spec 008, with their status and code. */
+/**
+ * The incident management failures of spec 008, with their status and code.
+ */
 public final class IncidentErrors {
 
     public static final String POSTMORTEM_REVIEW_REQUIRED = "POSTMORTEM_REVIEW_REQUIRED";

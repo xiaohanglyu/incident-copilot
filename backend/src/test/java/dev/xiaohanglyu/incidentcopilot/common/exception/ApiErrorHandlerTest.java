@@ -119,9 +119,9 @@ class ApiErrorHandlerTest {
 
     @Test
     void keepsExceptionDetailOutOfTheErrorResponse() throws Exception {
-        MvcResult result = mockMvc.perform(get("/test-support/failure")).andReturn();
+        MvcResult mvcResult = mockMvc.perform(get("/test-support/failure")).andReturn();
 
-        assertThat(result.getResponse().getContentAsString())
+        assertThat(mvcResult.getResponse().getContentAsString())
                 .doesNotContain("hunter2")
                 .doesNotContain("IllegalStateException")
                 .doesNotContain("java.lang")
@@ -156,15 +156,15 @@ class ApiErrorHandlerTest {
 
     @Test
     void reportsTheSameRequestIdInTheHeaderTheBodyAndTheLogs() throws Exception {
-        MvcResult result = mockMvc.perform(get("/test-support/failure")).andReturn();
+        MvcResult mvcResult = mockMvc.perform(get("/test-support/failure")).andReturn();
 
-        String requestId = requestIdOf(result);
-        assertThat(result.getResponse().getContentAsString()).contains("\"requestId\":\"" + requestId + "\"");
+        String requestId = requestIdOf(mvcResult);
+        assertThat(mvcResult.getResponse().getContentAsString()).contains("\"requestId\":\"" + requestId + "\"");
         assertThat(mdcRequestIdsOf(logAppender.list)).contains(requestId);
     }
 
-    private static String requestIdOf(MvcResult result) {
-        MockHttpServletResponse response = result.getResponse();
+    private static String requestIdOf(MvcResult mvcResult) {
+        MockHttpServletResponse response = mvcResult.getResponse();
         return response.getHeader(RequestId.HEADER);
     }
 

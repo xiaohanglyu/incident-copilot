@@ -39,13 +39,14 @@ class ProviderConnectionTestsTest {
         when(modelLists.isSupported(registry.findProvider("local").orElseThrow())).thenReturn(true);
         when(modelLists.fetch("local")).thenReturn(new ProviderAnswer(ConnectionOutcome.CONNECTED, Set.of("a.gguf"), null));
 
-        ConnectionTestResult result = tests.test("local");
+        ConnectionTestResult connectionTestResult = tests.test("local");
 
-        assertThat(result.providerId()).isEqualTo("local");
-        assertThat(result.outcome()).isEqualTo(ConnectionOutcome.CONNECTED);
-        assertThat(result.checkedAt()).isNotNull();
-        assertThat(result.durationMs()).isNotNegative();
-        assertThat(result.models()).containsExactly(new ModelListing("local-a", true), new ModelListing("local-b", false));
+        assertThat(connectionTestResult.providerId()).isEqualTo("local");
+        assertThat(connectionTestResult.outcome()).isEqualTo(ConnectionOutcome.CONNECTED);
+        assertThat(connectionTestResult.checkedAt()).isNotNull();
+        assertThat(connectionTestResult.durationMs()).isNotNegative();
+        assertThat(connectionTestResult.models())
+                .containsExactly(new ModelListing("local-a", true), new ModelListing("local-b", false));
     }
 
     @Test
@@ -53,10 +54,11 @@ class ProviderConnectionTestsTest {
         when(modelLists.isSupported(registry.findProvider("local").orElseThrow())).thenReturn(true);
         when(modelLists.fetch("local")).thenReturn(new ProviderAnswer(ConnectionOutcome.TIMEOUT, Set.of(), "deadline"));
 
-        ConnectionTestResult result = tests.test("local");
+        ConnectionTestResult connectionTestResult = tests.test("local");
 
-        assertThat(result.outcome()).isEqualTo(ConnectionOutcome.TIMEOUT);
-        assertThat(result.models()).containsExactly(new ModelListing("local-a", null), new ModelListing("local-b", null));
+        assertThat(connectionTestResult.outcome()).isEqualTo(ConnectionOutcome.TIMEOUT);
+        assertThat(connectionTestResult.models())
+                .containsExactly(new ModelListing("local-a", null), new ModelListing("local-b", null));
     }
 
     @Test

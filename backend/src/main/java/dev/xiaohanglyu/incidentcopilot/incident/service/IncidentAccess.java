@@ -37,22 +37,34 @@ public class IncidentAccess {
         this.grantRepository = grantRepository;
     }
 
-    /** Which incidents of a project the actor may read. */
+    /**
+     * Which incidents of a project the actor may read.
+     */
     public enum Visibility {
-        /** Every incident in the project. */
+        /**
+         * Every incident in the project.
+         */
         PROJECT,
-        /** Only incidents explicitly shared with the actor. */
+
+        /**
+         * Only incidents explicitly shared with the actor.
+         */
         SHARED_ONLY
     }
 
-    /** The actor and the project, as one request sees them. */
+    /**
+     * The actor and the project, as one request sees them.
+     */
     public record ProjectAccess(Grants grants, UUID projectId, AccountStatus projectStatus) {
     }
 
-    /** Reads the actor's grants and the project's status, or refuses an unknown project. */
+    /**
+     * Reads the actor's grants and the project's status, or refuses an unknown project.
+     */
     public ProjectAccess load(UUID actorId, UUID projectId) {
         Grants grants = accessGuard.grantsOf(actorId);
         AccountStatus projectStatus = projectStatus(projectId);
+
         if (projectStatus == null) {
             if (AccessPolicy.isAllowedEverywhere(grants, Permission.VIEW_INCIDENT)) {
                 throw AccessErrors.projectNotFound();
@@ -70,22 +82,28 @@ public class IncidentAccess {
      */
     public ProjectAccess requireProjectWideReadable(UUID actorId, UUID projectId) {
         ProjectAccess access = load(actorId, projectId);
+
         if (requireReadable(access) != Visibility.PROJECT) {
             throw denied();
         }
         return access;
     }
 
-    /** Which incidents the actor may read, for a list; single incidents need {@link #requireProjectWideReadable}. */
+    /**
+     * Which incidents the actor may read, for a list; single incidents need {@link #requireProjectWideReadable}.
+     */
     public Visibility requireReadable(ProjectAccess access) {
         ResourceFacts project = ResourceFacts.project(access.projectId(), access.projectStatus());
+
         if (AccessPolicy.isAllowed(access.grants(), Permission.VIEW_INCIDENT, project)) {
             return Visibility.PROJECT;
         }
+
         if (access.projectStatus() == AccountStatus.DISABLED
                 && AccessPolicy.isAllowedEverywhere(access.grants(), Permission.VIEW_INCIDENT)) {
             return Visibility.PROJECT;
         }
+
         if (access.projectStatus() == AccountStatus.ACTIVE && hasSharedReadIn(access)) {
             return Visibility.SHARED_ONLY;
         }
@@ -94,12 +112,15 @@ public class IncidentAccess {
 
     void requireCreatable(ProjectAccess access) {
         ResourceFacts project = ResourceFacts.project(access.projectId(), access.projectStatus());
+
         if (!AccessPolicy.isAllowed(access.grants(), Permission.CREATE_INCIDENT, project)) {
             throw denied();
         }
     }
 
-    /** Whether the actor may edit the incident's details or change its status. */
+    /**
+     * Whether the actor may edit the incident's details or change its status.
+     */
     public boolean canManage(ProjectAccess access, IncidentRecord incident) {
         return isAllowed(access, Permission.MANAGE_INCIDENT_STATUS, incident);
     }
@@ -123,13 +144,16 @@ public class IncidentAccess {
     public boolean canSendFirstMessage(ProjectAccess access, IncidentRecord incident) {
         boolean canStart = isAllowed(access, Permission.START_INVESTIGATION, incident)
                 && canContinueInvestigation(access, incident);
+
         if (incident.status() == IncidentStatus.OPEN) {
             return canStart && canManage(access, incident);
         }
         return canStart;
     }
 
-    /** Whether the actor may send in an existing session: only the assigned investigator. */
+    /**
+     * Whether the actor may send in an existing session: only the assigned investigator.
+     */
     public boolean canContinueInvestigation(ProjectAccess access, IncidentRecord incident) {
         return isAllowed(access, Permission.CONTINUE_INVESTIGATION, incident);
     }
@@ -146,7 +170,7 @@ public class IncidentAccess {
         }
     }
 
-    /** A project role that may read incidents shared with its holder, such as a stakeholder's. */
+    // A project role that may read incidents shared with its holder, such as a stakeholder's.
     private static boolean hasSharedReadIn(ProjectAccess access) {
         return access.grants().rolesIn(access.projectId()).stream()
                 .anyMatch(role -> PermissionMatrix.scopeOf(role, Permission.VIEW_INCIDENT)

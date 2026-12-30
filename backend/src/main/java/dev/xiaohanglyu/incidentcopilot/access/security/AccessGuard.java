@@ -32,7 +32,9 @@ public class AccessGuard {
         this.grantRepository = grantRepository;
     }
 
-    /** For a permission that is not about any one project. */
+    /**
+     * For a permission that is not about any one project.
+     */
     public boolean hasPermission(Authentication authentication, String permission) {
         return isAllowed(actorId(authentication), Permission.valueOf(permission), null);
     }
@@ -59,7 +61,9 @@ public class AccessGuard {
         return isAllowed(actorId, Permission.valueOf(permission), projectId);
     }
 
-    /** Throws unless the actor holds the permission, read again from the database. */
+    /**
+     * Throws unless the actor holds the permission, read again from the database.
+     */
     public void require(UUID actorId, Permission permission, UUID projectId) {
         if (!isAllowed(actorId, permission, projectId)) {
             throw new AccessDeniedException("Not allowed");
@@ -81,10 +85,13 @@ public class AccessGuard {
         throw new AccessDeniedException("No signed-in user");
     }
 
-    /** Whether the actor holds the permission, read again from the database. */
+    /**
+     * Whether the actor holds the permission, read again from the database.
+     */
     public boolean isAllowed(UUID actorId, Permission permission, UUID projectId) {
         try {
             Grants grants = grantRepository.findGrants(actorId);
+
             if (permission.isPlatformWide()) {
                 return AccessPolicy.isAllowed(grants, permission, ResourceFacts.platform());
             }

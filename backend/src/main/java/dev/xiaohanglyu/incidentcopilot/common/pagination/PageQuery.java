@@ -19,6 +19,7 @@ public record PageQuery(int page, int size) {
         if (page < 0) {
             throw ApiException.invalidRequest("page must be 0 or greater.");
         }
+
         if (size < 1 || size > MAX_SIZE) {
             throw ApiException.invalidRequest("size must be between 1 and " + MAX_SIZE + ".");
         }

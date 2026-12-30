@@ -31,7 +31,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** The rules for changing a project's knowledge bases. */
 class KnowledgeBaseManagementTest {
 
     private static final UUID ACTOR = UUID.randomUUID();

@@ -16,11 +16,11 @@ import dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers;
 import dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers.Team;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.Answer;
-import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.Decide;
+import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.ScriptedAnswer;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.FakeModel;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.Reply;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.Request;
-import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.StallAfter;
+import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.StalledReply;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.ToolRequest;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.ToolRequests;
 import dev.xiaohanglyu.incidentcopilot.support.FakeOidcProvider;
@@ -92,7 +92,9 @@ class AgentLoopIT {
 
     private IncidentTestUsers users;
 
-    /** A tool that waits until the test lets it finish or the loop cancels it. */
+    /**
+     * A tool that waits until the test lets it finish or the loop cancels it.
+     */
     static class HeldTool implements CopilotTool<HeldTool.Input, String> {
 
         record Input() {
@@ -197,7 +199,7 @@ class AgentLoopIT {
         JsonNode related = reportIncident(team, RELATED_REPORT);
         JsonNode whole = reportIncident(team, REPORT);
         JsonNode streamed = reportIncident(team, REPORT);
-        modelProvider.answer(new Decide(AgentLoopIT::searchThenReadTimeline));
+        modelProvider.answer(new ScriptedAnswer(AgentLoopIT::searchThenReadTimeline));
 
         HttpResponse<String> wholeReply = send(team, whole);
         HttpResponse<String> streamedReply = stream(team, streamed);
@@ -223,12 +225,13 @@ class AgentLoopIT {
     void leavesTheToolExchangesOfACompletedTurnOutOfTheNextOne() {
         Team team = users.team();
         JsonNode incident = reportIncident(team, REPORT);
-        modelProvider.answer(new Decide(request -> resultsIn(request).isEmpty()
+        modelProvider.answer(new ScriptedAnswer(request -> resultsIn(request).isEmpty()
                 ? new ToolRequests(List.of(new ToolRequest("sum", "calculate", "{\"expression\":\"2+3\"}"),
                         new ToolRequest("clock", "get_current_time", "{}")))
                 : text("The sum is " + resultOf(request, "sum").get("data") + ".")));
         stream(team, incident);
-        assertThat(resultsIn(modelProvider.requests().getLast())).extracting(result -> result.get("tool_call_id")
+        assertThat(resultsIn(modelProvider.requests().getLast()))
+                .extracting(toolResult -> toolResult.get("tool_call_id")
                 .asString()).containsExactly("sum", "clock");
         modelProvider.reset();
 
@@ -243,15 +246,15 @@ class AgentLoopIT {
     void savesAnInconclusiveAnswerWithItsGapsAfterAnEmptySearch() {
         Team team = users.team();
         JsonNode incident = reportIncident(team, REPORT);
-        modelProvider.answer(new Decide(request -> resultsIn(request).isEmpty()
+        modelProvider.answer(new ScriptedAnswer(request -> resultsIn(request).isEmpty()
                 ? new ToolRequests(List.of(new ToolRequest("search", "search_incidents", "{\"query\":\"no such title\"}")))
                 : text("OUTCOME: INCONCLUSIVE\nMissing: gateway logs. Next check: read them.")));
 
         stream(team, incident);
 
-        JsonNode result = resultOf(modelProvider.requests().getLast(), "search");
-        assertThat(result.get("status").asString()).isEqualTo("SUCCEEDED");
-        assertThat(result.at("/data/totalElements").asInt()).isZero();
+        JsonNode toolResult = resultOf(modelProvider.requests().getLast(), "search");
+        assertThat(toolResult.get("status").asString()).isEqualTo("SUCCEEDED");
+        assertThat(toolResult.at("/data/totalElements").asInt()).isZero();
         JsonNode reply = latestReply(team, incident);
         assertThat(reply.get("status").asString()).isEqualTo("COMPLETE");
         assertThat(reply.get("content").asString()).startsWith("**Inconclusive:**").doesNotContain("OUTCOME")
@@ -262,7 +265,7 @@ class AgentLoopIT {
     void givesTheModelASafeErrorItCanRecoverFrom() {
         Team team = users.team();
         JsonNode incident = reportIncident(team, REPORT);
-        modelProvider.answer(new Decide(request -> resultsIn(request).isEmpty()
+        modelProvider.answer(new ScriptedAnswer(request -> resultsIn(request).isEmpty()
                 ? new ToolRequests(List.of(new ToolRequest("bad", "calculate", "{\"expression\":\"1/0\"}"),
                         new ToolRequest("unknown", "drop_database", "{}")))
                 : text("Neither check worked.")));
@@ -318,9 +321,9 @@ class AgentLoopIT {
     void failsTheReplyOnceWhenTheOverallDeadlinePassesInALaterRound() {
         Team team = users.team();
         JsonNode incident = reportIncident(team, REPORT);
-        modelProvider.answer(new Decide(request -> resultsIn(request).isEmpty()
+        modelProvider.answer(new ScriptedAnswer(request -> resultsIn(request).isEmpty()
                 ? new ToolRequests(List.of(new ToolRequest("clock", "get_current_time", "{}")))
-                : new StallAfter(List.of())));
+                : new StalledReply(List.of())));
 
         assertError(send(team, incident), 504, "MODEL_TIMEOUT");
 
@@ -333,11 +336,13 @@ class AgentLoopIT {
 
     private static Answer searchThenReadTimeline(Request request) {
         List<JsonNode> results = resultsIn(request);
+
         if (results.isEmpty()) {
             return new ToolRequests(List.of(new ToolRequest("search", "search_incidents",
                     "{\"query\":\"payment gateway\"}")));
         }
         String found = resultOf(request, "search").at("/data/content/0/incidentId").asString();
+
         if (results.size() == 1) {
             return new ToolRequests(List.of(new ToolRequest("timeline", "get_incident_timeline",
                     "{\"incidentId\":\"" + found + "\"}")));
@@ -362,8 +367,8 @@ class AgentLoopIT {
 
     private static JsonNode resultOf(Request request, String callId) {
         return resultsIn(request).stream()
-                .filter(result -> result.get("tool_call_id").asString().equals(callId))
-                .map(result -> JSON.readTree(result.get("content").asString()))
+                .filter(toolResult -> toolResult.get("tool_call_id").asString().equals(callId))
+                .map(toolResult -> JSON.readTree(toolResult.get("content").asString()))
                 .findFirst().orElseThrow();
     }
 
@@ -382,7 +387,7 @@ class AgentLoopIT {
                 .get("content").get(0);
     }
 
-    /** The incident's tool executions as {@code name:status}, oldest first. */
+    // The incident's tool executions as name:status, oldest first.
     private List<String> toolExecutions(JsonNode incident) {
         return jdbcClient.sql("""
                 SELECT coalesce(tool_name, 'null') || ':' || status FROM tool_execution

@@ -205,7 +205,7 @@ class ConfigurableOidcProviderIT {
         return browser.postForm("/logout", "", csrf.get("headerName").asString(), csrf.get("token").asString());
     }
 
-    /** Another backend on the same database and Redis, pointed at the given provider. */
+    // Another backend on the same database and Redis, pointed at the given provider.
     private static ConfigurableApplicationContext startInstance(FakeOidcProvider instanceProvider,
             String... extraArguments) {
         List<String> arguments = new ArrayList<>(List.of("--server.port=0",

@@ -89,7 +89,7 @@ class InvestigationContextIT {
         modelProperties().forEach((name, value) -> registry.add(name, () -> value));
     }
 
-    /** One provider with two enabled models, shared by this context and any extra instance. */
+    // One provider with two enabled models, shared by this context and any extra instance.
     private static Map<String, String> modelProperties() {
         return modelProvider.properties(new FakeModel(MODEL, "fake-chat-v1", true),
                 new FakeModel(OTHER_MODEL, "fake-chat-v2", true));
@@ -370,7 +370,7 @@ class InvestigationContextIT {
         assertThat(sent.body()).as(sent.body()).contains("event:done");
     }
 
-    /** Every message the provider received, as {@code role:content}, in order. */
+    // Every message the provider received, as role:content, in order.
     private static List<String> messagesOf(JsonNode providerBody) {
         List<String> messages = new ArrayList<>();
         providerBody.get("messages").forEach(message -> messages.add(message.get("role").asString() + ":"
@@ -378,7 +378,7 @@ class InvestigationContextIT {
         return messages;
     }
 
-    /** The JSON data inside the incident block, the second message. */
+    // The JSON data inside the incident block, the second message.
     private static JsonNode incidentBlock(JsonNode providerBody) {
         String content = providerBody.get("messages").get(1).get("content").asString();
         String start = "<incident>\n";
@@ -388,7 +388,7 @@ class InvestigationContextIT {
                 - end.length()));
     }
 
-    /** The messages with the incident's own number replaced, so two incidents can be compared. */
+    // The messages with the incident's own number replaced, so two incidents can be compared.
     private static List<String> withoutNumber(JsonNode providerBody, JsonNode incident) {
         String number = incident.get("incidentNumber").asString();
         return messagesOf(providerBody).stream().map(message -> message.replace(number, "INC-NUMBER")).toList();
@@ -399,13 +399,13 @@ class InvestigationContextIT {
                 .getContentAsString(StandardCharsets.UTF_8).stripTrailing());
     }
 
-    /** The agent loop's rules follow whichever system prompt is configured. */
+    // The agent loop's rules follow whichever system prompt is configured.
     private static String withLoopRules(String systemPrompt) throws IOException {
         return systemPrompt + "\n\n"
                 + new ClassPathResource("prompts/agent-loop.md").getContentAsString(StandardCharsets.UTF_8);
     }
 
-    /** Another backend on the same database and Redis, with the given system prompt. */
+    // Another backend on the same database and Redis, with the given system prompt.
     private static ConfigurableApplicationContext startInstance(String systemPrompt) {
         List<String> arguments = new ArrayList<>(List.of("--server.port=0",
                 "--spring.datasource.url=" + SharedSessionContainers.postgres.getJdbcUrl(),

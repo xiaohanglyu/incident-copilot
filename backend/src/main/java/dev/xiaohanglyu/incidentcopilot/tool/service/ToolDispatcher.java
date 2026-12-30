@@ -38,6 +38,7 @@ class ToolDispatcher {
         var task = new FutureTask<JsonNode>(() -> {
             JsonNode output = mapper.valueToTree(tool.execute(context, input));
             byte[] json = mapper.writeValueAsBytes(output);
+
             if (json.length > limits.maxResultBytes()) {
                 throw ToolErrors.tooLarge();
             }
@@ -50,6 +51,7 @@ class ToolDispatcher {
         Thread.startVirtualThread(task);
         try {
             JsonNode output = task.get(budget - (System.nanoTime() - started), TimeUnit.NANOSECONDS);
+
             if (System.nanoTime() - started >= budget) {
                 throw ToolErrors.timeout();
             }

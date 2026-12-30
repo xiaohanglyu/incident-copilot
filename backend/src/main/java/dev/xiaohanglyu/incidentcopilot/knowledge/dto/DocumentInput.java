@@ -14,7 +14,9 @@ import static dev.xiaohanglyu.incidentcopilot.knowledge.dto.KnowledgeBaseInput.D
 import static dev.xiaohanglyu.incidentcopilot.knowledge.dto.KnowledgeBaseInput.ENABLED;
 import static dev.xiaohanglyu.incidentcopilot.knowledge.dto.KnowledgeBaseInput.REVISION;
 
-/** Reads document request bodies and the list's knowledge base filter. */
+/**
+ * Reads document request bodies and the list's knowledge base filter.
+ */
 public final class DocumentInput {
 
     static final int MAX_TITLE_LENGTH = 200;
@@ -36,19 +38,24 @@ public final class DocumentInput {
     private DocumentInput() {
     }
 
-    /** A validated new document. */
     public record NewDocument(UUID knowledgeBaseId, DocumentContent content) {
     }
 
-    /** A validated draft save, which replaces the whole working copy. */
+    /**
+     * A validated draft save, which replaces the whole working copy.
+     */
     public record DraftChange(long expectedRevision, DocumentContent content) {
     }
 
-    /** A validated settings change. An omitted setting is null. */
+    /**
+     * A validated settings change. An omitted setting is null.
+     */
     public record SettingsChange(long expectedRevision, UUID knowledgeBaseId, Boolean enabled) {
     }
 
-    /** A new document. The type is General unless the body names one. */
+    /**
+     * A new document. The type is General unless the body names one.
+     */
     public static NewDocument newDocument(JsonNode body) {
         KnowledgeBaseInput.requireOnly(body, NEW_FIELDS);
 
@@ -56,18 +63,23 @@ public final class DocumentInput {
         return new NewDocument(requireKnowledgeBaseId(body), contentOf(body, type));
     }
 
-    /** A draft save. It replaces everything, so it must name the type. */
+    /**
+     * A draft save. It replaces everything, so it must name the type.
+     */
     public static DraftChange draftChange(JsonNode body) {
         KnowledgeBaseInput.requireOnly(body, DRAFT_FIELDS);
 
         return new DraftChange(KnowledgeBaseInput.requireRevision(body), contentOf(body, requireType(body)));
     }
 
-    /** A settings change: the expected revision, and a move, the AI Retrieval flag, or both. */
+    /**
+     * A settings change: the expected revision, and a move, the AI Retrieval flag, or both.
+     */
     public static SettingsChange settingsChange(JsonNode body) {
         KnowledgeBaseInput.requireOnly(body, SETTINGS_FIELDS);
 
         long revision = KnowledgeBaseInput.requireRevision(body);
+
         if (body.size() == 1) {
             throw ApiException.invalidRequest("Send at least one setting to change.");
         }
@@ -75,14 +87,18 @@ public final class DocumentInput {
                 body.has(ENABLED) ? KnowledgeBaseInput.requireBoolean(body, ENABLED) : null);
     }
 
-    /** The revision a publication or rollback expects: the draft's or the document's. */
+    /**
+     * The revision a publication or rollback expects: the draft's or the document's.
+     */
     public static long expectedRevision(JsonNode body) {
         KnowledgeBaseInput.requireOnly(body, REVISION_FIELDS);
 
         return KnowledgeBaseInput.requireRevision(body);
     }
 
-    /** The base to list, or null for every base in the project. */
+    /**
+     * The base to list, or null for every base in the project.
+     */
     public static UUID knowledgeBaseFilter(String value) {
         return value == null ? null : parseKnowledgeBaseId(value);
     }
@@ -92,9 +108,10 @@ public final class DocumentInput {
                 KnowledgeBaseInput.optionalDescription(body), type, tags(body.get(TAGS)), requireBody(body));
     }
 
-    /** The Markdown exactly as written. It may be empty but not absent, so a save never clears it by omission. */
+    // The Markdown exactly as written. It may be empty but not absent, so a save never clears it by omission.
     private static String requireBody(JsonNode body) {
         JsonNode value = body.get(BODY);
+
         if (value == null || !value.isString()) {
             throw ApiException.invalidRequest("body must be a string.");
         }
@@ -103,6 +120,7 @@ public final class DocumentInput {
 
     private static DocumentType requireType(JsonNode body) {
         JsonNode value = body.get(TYPE);
+
         if (value != null && value.isString()) {
             for (DocumentType type : DocumentType.values()) {
                 if (type.name().equals(value.stringValue())) {
@@ -113,11 +131,12 @@ public final class DocumentInput {
         throw ApiException.invalidRequest("type must be a document type, such as RUNBOOK or GENERAL.");
     }
 
-    /** Distinct, trimmed tags in the order given. Absent or null means none. */
+    // Distinct, trimmed tags in the order given. Absent or null means none.
     private static List<String> tags(JsonNode value) {
         if (value == null || value.isNull()) {
             return List.of();
         }
+
         if (!value.isArray()) {
             throw ApiException.invalidRequest("tags must be an array of strings.");
         }
@@ -128,6 +147,7 @@ public final class DocumentInput {
             }
             tags.add(KnowledgeBaseInput.requireStorable(element.stringValue().strip(), "Each tag", MAX_TAG_LENGTH));
         }
+
         if (tags.size() > MAX_TAGS) {
             throw ApiException.invalidRequest("A document can have at most " + MAX_TAGS + " tags.");
         }

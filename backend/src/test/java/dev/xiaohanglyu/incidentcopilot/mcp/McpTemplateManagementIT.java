@@ -30,7 +30,9 @@ import static dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers.assertE
 import static dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Global MCP templates over real sessions and a real database. */
+/**
+ * Global MCP templates over real sessions and a real database.
+ */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @ImportTestcontainers(SharedSessionContainers.class)

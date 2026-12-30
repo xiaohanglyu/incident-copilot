@@ -24,7 +24,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** The project-wide read decision that single incidents and their investigations share. */
+/**
+ * The project-wide read decision that single incidents and their investigations share.
+ */
 class IncidentAccessTest {
 
     private static final UUID ACTOR = UUID.randomUUID();

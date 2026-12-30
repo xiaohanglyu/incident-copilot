@@ -23,7 +23,9 @@ public record Grants(UUID userId, Set<Role> globalRoles, Map<UUID, Set<Role>> pr
         return projectRoles.getOrDefault(projectId, Set.of());
     }
 
-    /** The same actor with its project roles left out. */
+    /**
+     * The same actor with its project roles left out.
+     */
     Grants globalOnly() {
         return new Grants(userId, globalRoles, Map.of());
     }

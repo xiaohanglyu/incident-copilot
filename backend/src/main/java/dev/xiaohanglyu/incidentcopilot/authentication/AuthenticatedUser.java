@@ -42,7 +42,9 @@ public class AuthenticatedUser extends DefaultOidcUser {
         return userId;
     }
 
-    /** The session version stored at sign-in, or null for a session older than versions. */
+    /**
+     * The session version stored at sign-in, or null for a session older than versions.
+     */
     public Long sessionVersion() {
         return sessionVersion;
     }

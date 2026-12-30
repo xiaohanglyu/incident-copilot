@@ -25,7 +25,7 @@ import org.springframework.stereotype.Component;
  * {@code Authorization} header and stops Spring AI from falling back to an
  * {@code OPENAI_API_KEY} environment variable. Observations are off, so no prompt or
  * reply reaches a trace. Stopping a reply hangs up on the provider: see
- * {@link CancelOnClose}.
+ * {@link CallCancellingInterceptor}.
  *
  * <p>The OpenAI client prints every request and response, prompts, replies, and keys
  * included, when {@code OPENAI_LOG} is set. The backend refuses to start with it.
@@ -55,7 +55,9 @@ public class ProviderChatModels {
         }
     }
 
-    /** Whether the backend knows how to call the model's provider. */
+    /**
+     * Whether the backend knows how to call the model's provider.
+     */
     public boolean isSupported(ModelDefinition model) {
         return OPENAI_COMPATIBLE.equals(model.provider().type());
     }
@@ -69,7 +71,7 @@ public class ProviderChatModels {
 
     private ChatModel build(ModelDefinition model) {
         ModelProperties.Provider provider = providersById.get(model.provider().id());
-        String apiKey = provider.declaresApiKey() ? provider.apiKey() : "";
+        String apiKey = provider.hasDeclaredApiKey() ? provider.apiKey() : "";
 
         OpenAiChatOptions options = OpenAiChatOptions.builder()
                 .baseUrl(provider.baseUrl())
@@ -83,8 +85,8 @@ public class ProviderChatModels {
         return OpenAiChatModel.builder()
                 .options(options)
                 .observationRegistry(ObservationRegistry.NOOP)
-                .httpClientBuilderCustomizer(http -> http.interceptor(new HideAddressInThreadName())
-                        .interceptor(new CancelOnClose()))
+                .httpClientBuilderCustomizer(http -> http.interceptor(new ThreadNameMaskingInterceptor())
+                        .interceptor(new CallCancellingInterceptor()))
                 .build();
     }
 }

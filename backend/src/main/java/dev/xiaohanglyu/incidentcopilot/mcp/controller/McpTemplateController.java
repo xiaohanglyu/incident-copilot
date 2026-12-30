@@ -28,7 +28,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import tools.jackson.databind.JsonNode;
 
-/** Admin-only management of the global MCP templates and their version history. */
 @RestController
 @RequestMapping("/api/v1/mcp-templates")
 @PreAuthorize("@accessGuard.hasPermission(authentication, 'MANAGE_TOOL_INTEGRATIONS')")

@@ -23,7 +23,9 @@ import org.springframework.context.annotation.Import;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Binding models.yml-style settings at startup, as Spring does. */
+/**
+ * Binding models.yml-style settings at startup, as Spring does.
+ */
 @ExtendWith(OutputCaptureExtension.class)
 class ModelPropertiesTest {
 

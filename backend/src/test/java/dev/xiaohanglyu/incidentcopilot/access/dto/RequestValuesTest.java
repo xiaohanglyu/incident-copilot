@@ -16,7 +16,9 @@ import org.springframework.http.HttpStatus;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Role, status, name, and sort values, with the 400 codes of spec 003. */
+/**
+ * Role, status, name, and sort values, with the 400 codes of spec 003.
+ */
 class RequestValuesTest {
 
     @Test

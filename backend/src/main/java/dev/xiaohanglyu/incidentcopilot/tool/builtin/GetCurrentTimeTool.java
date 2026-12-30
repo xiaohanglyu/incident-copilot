@@ -11,7 +11,6 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.stereotype.Component;
 
-/** Tells the model the current time. */
 @Component
 class GetCurrentTimeTool implements CopilotTool<GetCurrentTimeTool.Input, String> {
 

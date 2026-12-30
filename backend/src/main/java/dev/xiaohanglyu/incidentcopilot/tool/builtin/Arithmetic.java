@@ -3,7 +3,9 @@ package dev.xiaohanglyu.incidentcopilot.tool.builtin;
 import java.math.BigDecimal;
 import java.math.MathContext;
 
-/** Recursive descent over the length-limited expression. Only parentheses recurse. */
+/**
+ * Recursive descent over the length-limited expression. Only parentheses recurse.
+ */
 final class Arithmetic {
     private static final int MAX_DEPTH = 32;
     private static final MathContext PRECISION = MathContext.DECIMAL128;
@@ -22,15 +24,18 @@ final class Arithmetic {
             } else if (token == ')') {
                 depth--;
             }
+
             if (depth > MAX_DEPTH || depth < 0) {
                 throw new IllegalArgumentException();
             }
         }
+
         if (depth != 0) {
             throw new IllegalArgumentException();
         }
 
         BigDecimal value = sum();
+
         if (position != expression.length()) {
             throw new IllegalArgumentException();
         }
@@ -65,12 +70,15 @@ final class Arithmetic {
 
     private BigDecimal factor() {
         boolean negative = consume('-');
+
         if (!negative) {
             consume('+');
         }
         BigDecimal value;
+
         if (consume('(')) {
             value = sum();
+
             if (!consume(')')) {
                 throw new IllegalArgumentException();
             }
@@ -78,6 +86,7 @@ final class Arithmetic {
             int start = position;
             while (position < expression.length()) {
                 char token = expression.charAt(position);
+
                 if (token != '.' && !Character.isDigit(token)) {
                     break;
                 }
@@ -92,6 +101,7 @@ final class Arithmetic {
         while (position < expression.length() && expression.charAt(position) == ' ') {
             position++;
         }
+
         if (position == expression.length() || expression.charAt(position) != token) {
             return false;
         }

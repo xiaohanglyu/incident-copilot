@@ -46,7 +46,9 @@ public class IncidentRepository {
         this.jdbcClient = jdbcClient;
     }
 
-    /** A new UUID v7 from PostgreSQL, for the incident about to be inserted. */
+    /**
+     * A new UUID v7 from PostgreSQL, for the incident about to be inserted.
+     */
     public UUID generateId() {
         return jdbcClient.sql("SELECT uuidv7()").query(UUID.class).single();
     }
@@ -94,7 +96,9 @@ public class IncidentRepository {
                 .optional();
     }
 
-    /** Replaces the details if the incident is still at this version and still editable. */
+    /**
+     * Replaces the details if the incident is still at this version and still editable.
+     */
     public boolean updateDetails(UUID projectId, UUID incidentId, long expectedVersion, IncidentDetails details) {
         return jdbcClient.sql("""
                 UPDATE incident
@@ -111,7 +115,9 @@ public class IncidentRepository {
                 .update() == 1;
     }
 
-    /** Moves the incident on if it is still at this version and in this status. */
+    /**
+     * Moves the incident on if it is still at this version and in this status.
+     */
     public boolean updateStatus(UUID projectId, UUID incidentId, long expectedVersion, IncidentStatus from,
             IncidentStatus to) {
         return jdbcClient.sql("""
@@ -126,7 +132,9 @@ public class IncidentRepository {
                 .update() == 1;
     }
 
-    /** The project's incidents that match the filter, newest first, with the matching total. */
+    /**
+     * The project's incidents that match the filter, newest first, with the matching total.
+     */
     public PageResponse<IncidentSummary> list(UUID projectId, IncidentFilter filter, PageQuery page) {
         StringBuilder where = new StringBuilder(" WHERE i.project_id = :projectId");
         Map<String, Object> parameters = new HashMap<>();
@@ -137,14 +145,17 @@ public class IncidentRepository {
             parameters.put("number", filter.queryAsNumber());
             parameters.put("titlePattern", "%" + likeEscaped(filter.query()) + "%");
         }
+
         if (filter.status() != null) {
             where.append(" AND i.status = :status");
             parameters.put("status", filter.status().name());
         }
+
         if (filter.severity() != null) {
             where.append(" AND i.severity = :severity");
             parameters.put("severity", filter.severity().name());
         }
+
         if (filter.investigatorId() != null) {
             where.append(" AND i.investigator_id = :investigatorId");
             parameters.put("investigatorId", filter.investigatorId());
@@ -177,7 +188,7 @@ public class IncidentRepository {
         return parameters;
     }
 
-    /** A PostgreSQL text[]; passing a Java array would expand it into a value list. */
+    // A PostgreSQL text[]; passing a Java array would expand it into a value list.
     private static AbstractSqlTypeValue textArray(List<String> values) {
         return new AbstractSqlTypeValue() {
             @Override
@@ -188,7 +199,7 @@ public class IncidentRepository {
         };
     }
 
-    /** Escapes LIKE wildcards, so the query matches its own characters. */
+    // Escapes LIKE wildcards, so the query matches its own characters.
     private static String likeEscaped(String text) {
         return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }

@@ -44,7 +44,6 @@ public class DocumentVersionRepository {
                 .optional();
     }
 
-    /** The document's versions, newest first. */
     public PageResponse<DocumentVersionSummary> list(UUID projectId, UUID documentId, PageQuery page) {
         long total = jdbcClient.sql("""
                 SELECT count(*) FROM document_version WHERE project_id = :projectId AND document_id = :documentId

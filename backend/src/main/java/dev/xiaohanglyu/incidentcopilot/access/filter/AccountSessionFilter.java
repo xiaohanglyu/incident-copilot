@@ -58,6 +58,7 @@ public class AccountSessionFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
             FilterChain filterChain) throws ServletException, IOException {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+
         if (authentication == null || !(authentication.getPrincipal() instanceof AuthenticatedUser user)) {
             filterChain.doFilter(request, response);
             return;
@@ -71,11 +72,13 @@ public class AccountSessionFilter extends OncePerRequestFilter {
             apiErrorWriter.write(response, unavailable.status(), unavailable.code(), unavailable.getMessage());
             return;
         }
+
         if (account != null && account.status() == AccountStatus.DISABLED) {
             endSession(request);
             apiErrorWriter.write(response, HttpStatus.FORBIDDEN, AccessErrors.USER_DISABLED, "This account is disabled.");
             return;
         }
+
         if (account == null || user.sessionVersion() == null || user.sessionVersion() != account.sessionVersion()) {
             endSession(request);
             apiErrorWriter.write(response, HttpStatus.UNAUTHORIZED, ApiErrorHandler.UNAUTHENTICATED,
@@ -88,6 +91,7 @@ public class AccountSessionFilter extends OncePerRequestFilter {
     private static void endSession(HttpServletRequest request) {
         SecurityContextHolder.clearContext();
         HttpSession session = request.getSession(false);
+
         if (session != null) {
             session.invalidate();
         }

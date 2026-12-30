@@ -14,7 +14,6 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.stereotype.Component;
 
-/** Reads the timeline of one incident of the current project. */
 @Component
 class GetIncidentTimelineTool implements CopilotTool<GetIncidentTimelineTool.Input, PageResponse<IncidentEventView>> {
 

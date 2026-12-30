@@ -37,7 +37,9 @@ import static dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers.json;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Incident management over real sessions: spec 008's API, access rules, and lifecycle. */
+/**
+ * Incident management over real sessions: spec 008's API, access rules, and lifecycle.
+ */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @ImportTestcontainers(SharedSessionContainers.class)

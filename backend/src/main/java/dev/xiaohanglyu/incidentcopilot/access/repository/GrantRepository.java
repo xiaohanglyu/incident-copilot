@@ -15,7 +15,6 @@ import dev.xiaohanglyu.incidentcopilot.access.dto.RoleAssignment;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** Reads an actor's role assignments and a project's status, as access decisions need them. */
 @Repository
 public class GrantRepository {
 
@@ -45,7 +44,9 @@ public class GrantRepository {
         return new Grants(userId, globalRoles, projectRoles);
     }
 
-    /** Global roles, plus project roles in active projects only, as discovery shows them. */
+    /**
+     * Global roles, plus project roles in active projects only, as discovery shows them.
+     */
     public List<RoleAssignment> findDiscoverableRoles(UUID userId) {
         return jdbcClient.sql("""
                 SELECT role_code, NULL::uuid AS project_id FROM user_role WHERE user_id = :userId

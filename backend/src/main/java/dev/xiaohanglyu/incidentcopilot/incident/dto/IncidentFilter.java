@@ -25,7 +25,9 @@ public record IncidentFilter(String query, IncidentStatus status, Severity sever
                 severity(parameters.get("severity")), investigatorId(parameters.get("investigatorId")));
     }
 
-    /** The query as an incident number would be written, for the exact-number match. */
+    /**
+     * The query as an incident number would be written, for the exact-number match.
+     */
     public String queryAsNumber() {
         return query == null ? null : query.toUpperCase(Locale.ROOT);
     }
@@ -35,6 +37,7 @@ public record IncidentFilter(String query, IncidentStatus status, Severity sever
             return null;
         }
         String query = value.strip();
+
         if (query.length() > MAX_QUERY_LENGTH) {
             throw ApiException.invalidRequest("query must be at most " + MAX_QUERY_LENGTH + " characters.");
         }

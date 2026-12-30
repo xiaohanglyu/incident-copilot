@@ -31,7 +31,9 @@ import static dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers.assertE
 import static dev.xiaohanglyu.incidentcopilot.incident.IncidentTestUsers.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Knowledge bases and drafts over real sessions: spec 016's API and access rules. */
+/**
+ * Knowledge bases and drafts over real sessions: spec 016's API and access rules.
+ */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @ImportTestcontainers(SharedSessionContainers.class)

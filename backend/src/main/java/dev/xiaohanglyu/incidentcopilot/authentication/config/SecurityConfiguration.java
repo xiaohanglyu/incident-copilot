@@ -119,7 +119,9 @@ class SecurityConfiguration {
         return new InMemoryClientRegistrationRepository(registration);
     }
 
-    /** Sits outside Spring Session's filter so it sees the session store fail. */
+    /**
+     * Sits outside Spring Session's filter so it sees the session store fail.
+     */
     @Bean
     FilterRegistrationBean<SessionStoreFailureFilter> sessionStoreFailureFilter(ApiErrorWriter apiErrorWriter) {
         FilterRegistrationBean<SessionStoreFailureFilter> registration = new FilterRegistrationBean<>(
@@ -128,17 +130,15 @@ class SecurityConfiguration {
         return registration;
     }
 
-    /** Uses the same key set as the ID token check, from the same configured URL. */
+    // Uses the same key set as the ID token check, from the same configured URL.
     private static AccessTokenVerifier accessTokenVerifier(AuthenticationProperties properties)
             throws MalformedURLException {
         return new AccessTokenVerifier(JWKSourceBuilder.create(properties.jwkSetUri().toURL()).build(),
                 properties.issuerUri().toString(), properties.accessTokenAudience());
     }
 
-    /**
-     * Sends a failed or cancelled sign-in to the error page. The reason goes to the log,
-     * never into the redirect.
-     */
+    // Sends a failed or cancelled sign-in to the error page. The reason goes to the log,
+    // never into the redirect.
     private static AuthenticationFailureHandler signInFailureHandler(AuthenticationProperties properties) {
         DefaultRedirectStrategy redirectStrategy = new DefaultRedirectStrategy();
         return (request, response, exception) -> {
@@ -151,11 +151,9 @@ class SecurityConfiguration {
         };
     }
 
-    /**
-     * Sends the browser to the provider's end-session endpoint once the local session is
-     * already gone, so the local logout holds whether or not the browser ever reaches the
-     * provider.
-     */
+    // Sends the browser to the provider's end-session endpoint once the local session is
+    // already gone, so the local logout holds whether or not the browser ever reaches the
+    // provider.
     private static OidcClientInitiatedLogoutSuccessHandler providerLogoutHandler(
             ClientRegistrationRepository clientRegistrationRepository, AuthenticationProperties properties) {
         OidcClientInitiatedLogoutSuccessHandler handler = new OidcClientInitiatedLogoutSuccessHandler(

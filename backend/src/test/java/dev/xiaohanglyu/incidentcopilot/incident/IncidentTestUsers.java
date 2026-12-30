@@ -32,7 +32,6 @@ public final class IncidentTestUsers {
         this.jdbcClient = jdbcClient;
     }
 
-    /** One signed-in user. */
     public record Actor(UUID id, String name, TestBrowser browser, String csrfHeader, String csrfToken) {
 
         public HttpResponse<String> get(String path) {
@@ -43,7 +42,9 @@ public final class IncidentTestUsers {
             return browser.sendJson("POST", path, jsonBody, csrfHeader, csrfToken);
         }
 
-        /** Posts asking for a server-sent event stream, and returns once the stream ends. */
+        /**
+         * Posts asking for a server-sent event stream, and returns once the stream ends.
+         */
         public HttpResponse<String> stream(String path, String jsonBody) {
             return browser.sendJson("POST", path, jsonBody, "Accept", "text/event-stream", csrfHeader, csrfToken);
         }
@@ -109,6 +110,7 @@ public final class IncidentTestUsers {
         assertThat(location(browser.signInWithoutForm())).doesNotContain("sign-in-error");
 
         UUID id = UUID.fromString(json(browser.get("/api/v1/me")).get("id").asString());
+
         if (isAdmin) {
             jdbcClient.sql("INSERT INTO user_role (user_id, role_code) VALUES (:id, 'ADMIN')").param("id", id).update();
         }

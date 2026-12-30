@@ -11,7 +11,9 @@ import org.springframework.http.HttpStatus;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** The identifier of a member to add, spec 003-001: exactly one of email and user ID. */
+/**
+ * The identifier of a member to add, spec 003-001: exactly one of email and user ID.
+ */
 class MemberIdentifierTest {
 
     private static final String USER_ID = "550e8400-e29b-41d4-a716-446655440000";
@@ -19,19 +21,19 @@ class MemberIdentifierTest {
     @Test
     void acceptsAUserId() {
         assertThat(MemberIdentifier.of(null, USER_ID))
-                .isEqualTo(new MemberIdentifier.ByUserId(UUID.fromString(USER_ID)));
+                .isEqualTo(new MemberIdentifier.UserIdIdentifier(UUID.fromString(USER_ID)));
     }
 
     @Test
     void acceptsAnUppercaseUserIdWithSurroundingSpaces() {
         assertThat(MemberIdentifier.of(null, "  " + USER_ID.toUpperCase() + " "))
-                .isEqualTo(new MemberIdentifier.ByUserId(UUID.fromString(USER_ID)));
+                .isEqualTo(new MemberIdentifier.UserIdIdentifier(UUID.fromString(USER_ID)));
     }
 
     @Test
     void trimsAnEmailAndKeepsItsCaseForTheLookup() {
         assertThat(MemberIdentifier.of("  Alex@Example.COM\t", null))
-                .isEqualTo(new MemberIdentifier.ByEmail("Alex@Example.COM"));
+                .isEqualTo(new MemberIdentifier.EmailIdentifier("Alex@Example.COM"));
     }
 
     @Test
@@ -39,7 +41,7 @@ class MemberIdentifierTest {
         String email = "a".repeat(308) + "@example.com";
 
         assertThat(email).hasSize(320);
-        assertThat(MemberIdentifier.of(email, null)).isEqualTo(new MemberIdentifier.ByEmail(email));
+        assertThat(MemberIdentifier.of(email, null)).isEqualTo(new MemberIdentifier.EmailIdentifier(email));
     }
 
     @Test

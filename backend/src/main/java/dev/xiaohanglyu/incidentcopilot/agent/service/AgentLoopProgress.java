@@ -45,20 +45,26 @@ final class AgentLoopProgress {
         toolExchanges.add(results);
     }
 
-    /** The limit that forbids another tool call, failures before calls, or null. */
+    /**
+     * The limit that forbids another tool call, failures before calls, or null.
+     */
     StopReason findReachedToolLimit() {
         if (consecutiveToolFailures >= limits.maxConsecutiveToolFailures()) {
             return StopReason.MAX_CONSECUTIVE_FAILURES;
         }
+
         if (toolCalls >= limits.maxToolCalls()) {
             return StopReason.MAX_TOOL_CALLS;
         }
         return null;
     }
 
-    /** The limit that forbids another decision round, tool limits before rounds, or null. */
+    /**
+     * The limit that forbids another decision round, tool limits before rounds, or null.
+     */
     StopReason findReachedLimit() {
         StopReason toolLimit = findReachedToolLimit();
+
         if (toolLimit != null) {
             return toolLimit;
         }
@@ -69,7 +75,9 @@ final class AgentLoopProgress {
         stopReason = reason;
     }
 
-    /** Keeps work already under way from starting anything new. */
+    /**
+     * Keeps work already under way from starting anything new.
+     */
     void cancel() {
         isCancelled = true;
     }

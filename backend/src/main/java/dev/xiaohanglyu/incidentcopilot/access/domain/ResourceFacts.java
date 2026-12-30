@@ -18,7 +18,9 @@ import java.util.UUID;
 public record ResourceFacts(UUID projectId, AccountStatus projectStatus, UUID investigatorId,
         boolean isSharedWithActor, boolean isPublished) {
 
-    /** For a permission that is not about any one project. */
+    /**
+     * For a permission that is not about any one project.
+     */
     public static ResourceFacts platform() {
         return new ResourceFacts(null, null, null, false, false);
     }

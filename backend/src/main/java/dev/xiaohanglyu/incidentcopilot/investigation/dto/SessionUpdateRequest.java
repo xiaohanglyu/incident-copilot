@@ -18,6 +18,7 @@ public record SessionUpdateRequest(long version, String title, String modelId) {
     public static SessionUpdateRequest from(JsonNode body) {
         MessageInput.requireOnly(body, FIELDS);
         long version = MessageInput.requireVersion(body, "version");
+
         if (body.has("title") == body.has("modelId")) {
             throw ApiException.invalidRequest("Give exactly one of title or modelId.");
         }

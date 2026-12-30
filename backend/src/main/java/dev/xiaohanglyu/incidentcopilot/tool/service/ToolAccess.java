@@ -40,11 +40,13 @@ class ToolAccess {
         }
 
         var incident = incidents.find(scope.projectId(), scope.incidentId()).orElseThrow(ToolErrors::denied);
+
         if (project.projectStatus() != AccountStatus.ACTIVE || !actor.equals(incident.investigator().id())
                 || !access.canContinueInvestigation(project, incident)
                 || sessions.find(scope.incidentId(), scope.sessionId()).isEmpty()) {
             throw ToolErrors.denied();
         }
+
         if (incident.status() != IncidentStatus.INVESTIGATING) {
             throw ToolErrors.inactive();
         }
@@ -66,6 +68,7 @@ class ToolAccess {
                 // Already checked against the assigned investigator before lookup.
                 continue;
             }
+
             if (!requirement.equals(CopilotToolDefinition.VIEW)) {
                 throw ToolErrors.denied();
             }

@@ -29,7 +29,9 @@ final class ModelFailures {
         return ModelErrors.providerError();
     }
 
-    /** The exception types along the cause chain, plus the provider's HTTP status if any. */
+    /**
+     * The exception types along the cause chain, plus the provider's HTTP status if any.
+     */
     static String describe(Throwable failure) {
         StringBuilder description = new StringBuilder();
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
@@ -37,9 +39,11 @@ final class ModelFailures {
                 description.append(" <- ");
             }
             description.append(cause.getClass().getName());
+
             if (cause instanceof OpenAIServiceException serviceException) {
                 description.append(" (status ").append(serviceException.statusCode()).append(')');
             }
+
             if (cause.getCause() == cause) {
                 break;
             }
@@ -52,6 +56,7 @@ final class ModelFailures {
             if (cause instanceof TimeoutException || cause instanceof InterruptedIOException) {
                 return true;
             }
+
             if (cause.getCause() == cause) {
                 return false;
             }

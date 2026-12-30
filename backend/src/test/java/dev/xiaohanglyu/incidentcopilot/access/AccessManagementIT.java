@@ -150,6 +150,7 @@ class AccessManagementIT {
             Method method = handler.getMethod();
             boolean hasRule = method.isAnnotationPresent(PreAuthorize.class)
                     || method.getDeclaringClass().isAnnotationPresent(PreAuthorize.class);
+
             if (isApi && !hasRule) {
                 handlersWithoutRule.add(method.toString());
             }
@@ -1032,7 +1033,6 @@ class AccessManagementIT {
         }
     }
 
-    /** A signed-in user with their CSRF token. */
     private record Actor(UUID id, String name, String email, TestBrowser browser, String csrfHeader, String csrfToken) {
 
         HttpResponse<String> get(String path) {
@@ -1055,7 +1055,7 @@ class AccessManagementIT {
                 csrf.get("headerName").asString(), csrf.get("token").asString());
     }
 
-    /** A user whose row predates V4, so its key is a UUID v4, signed in through the provider. */
+    // A user whose row predates V4, so its key is a UUID v4, signed in through the provider.
     private Actor signInWithUuidV4(String namePrefix) {
         String suffix = UUID.randomUUID().toString();
         Identity identity = new Identity("subject-" + suffix, namePrefix + " " + suffix, "user-" + suffix + "@example.com");
@@ -1074,7 +1074,7 @@ class AccessManagementIT {
                 csrf.get("token").asString());
     }
 
-    /** A project whose row predates V4, with a UUID v4 key and one owner. */
+    // A project whose row predates V4, with a UUID v4 key and one owner.
     private UUID insertUuidV4Project(String namePrefix, UUID createdBy, UUID ownerId, Instant createdAt) {
         UUID projectId = jdbcClient.sql("""
                 INSERT INTO project (id, name, status, created_by, created_at, updated_at)
@@ -1087,7 +1087,7 @@ class AccessManagementIT {
         return projectId;
     }
 
-    /** Every ID of a list, read one page of size 1 at a time. */
+    // Every ID of a list, read one page of size 1 at a time.
     private static List<UUID> pagesOfOne(Actor actor, String path) {
         String separator = path.endsWith("?") ? "" : "&";
         List<UUID> collected = new ArrayList<>();

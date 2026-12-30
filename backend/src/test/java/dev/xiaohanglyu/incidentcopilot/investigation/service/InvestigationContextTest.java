@@ -35,7 +35,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class InvestigationContextTest {
 
-    /** Follows every system prompt, so an external one cannot drop the outcome line. */
+    // Follows every system prompt, so an external one cannot drop the outcome line.
     private static final String AGENT_LOOP_RULES = InvestigationContext
             .readSystemPrompt(new ClassPathResource("prompts/agent-loop.md"));
 
@@ -100,19 +100,19 @@ class InvestigationContextTest {
         String block = InvestigationContext.formatIncident(incident(fullDetails("Payments fail.")));
 
         assertThat(block).startsWith(InvestigationContext.INCIDENT_LABEL + "\n<incident>\n").endsWith("\n</incident>");
-        JsonNode data = dataOf(block);
-        assertThat(data.propertyNames()).containsExactly("incidentNumber", "title", "status", "severity",
+        JsonNode incidentFields = parseIncidentBlock(block);
+        assertThat(incidentFields.propertyNames()).containsExactly("incidentNumber", "title", "status", "severity",
                 "description", "affectedServices", "symptoms", "occurredAt", "additionalContext");
-        assertThat(data.get("incidentNumber").asString()).isEqualTo("INC-0000-0000-0001");
-        assertThat(data.get("title").asString()).isEqualTo("Checkout requests time out");
-        assertThat(data.get("status").asString()).isEqualTo("INVESTIGATING");
-        assertThat(data.get("severity").asString()).isEqualTo("SEV2");
-        assertThat(data.get("description").asString()).isEqualTo("Payments fail.");
-        assertThat(data.get("affectedServices").valueStream().map(JsonNode::asString))
+        assertThat(incidentFields.get("incidentNumber").asString()).isEqualTo("INC-0000-0000-0001");
+        assertThat(incidentFields.get("title").asString()).isEqualTo("Checkout requests time out");
+        assertThat(incidentFields.get("status").asString()).isEqualTo("INVESTIGATING");
+        assertThat(incidentFields.get("severity").asString()).isEqualTo("SEV2");
+        assertThat(incidentFields.get("description").asString()).isEqualTo("Payments fail.");
+        assertThat(incidentFields.get("affectedServices").valueStream().map(JsonNode::asString))
                 .containsExactly("checkout", "payments");
-        assertThat(data.get("symptoms").asString()).isEqualTo("HTTP 504");
-        assertThat(data.get("occurredAt").asString()).isEqualTo("2026-12-01T09:12:00Z");
-        assertThat(data.get("additionalContext").asString()).isEqualTo("Deploy at 09:00");
+        assertThat(incidentFields.get("symptoms").asString()).isEqualTo("HTTP 504");
+        assertThat(incidentFields.get("occurredAt").asString()).isEqualTo("2026-12-01T09:12:00Z");
+        assertThat(incidentFields.get("additionalContext").asString()).isEqualTo("Deploy at 09:00");
     }
 
     @Test
@@ -120,9 +120,9 @@ class InvestigationContextTest {
         IncidentDetails details = new IncidentDetails("Checkout requests time out", "Payments fail.", Severity.SEV2,
                 List.of(), " ", null, null);
 
-        JsonNode data = dataOf(InvestigationContext.formatIncident(incident(details)));
+        JsonNode incidentFields = parseIncidentBlock(InvestigationContext.formatIncident(incident(details)));
 
-        assertThat(data.propertyNames()).containsExactly("incidentNumber", "title", "status", "severity",
+        assertThat(incidentFields.propertyNames()).containsExactly("incidentNumber", "title", "status", "severity",
                 "description");
     }
 
@@ -134,7 +134,7 @@ class InvestigationContextTest {
 
         assertThat(block.indexOf("</incident>")).isEqualTo(block.length() - "</incident>".length());
         assertThat(block).containsOnlyOnce("<incident>").doesNotContain("\nsystem:");
-        assertThat(dataOf(block).get("description").asString()).isEqualTo(forged);
+        assertThat(parseIncidentBlock(block).get("description").asString()).isEqualTo(forged);
     }
 
     // The system prompt
@@ -186,10 +186,10 @@ class InvestigationContextTest {
         return new InvestigationProperties(location);
     }
 
-    private static JsonNode dataOf(String block) {
-        String data = block.substring(block.indexOf("<incident>\n") + "<incident>\n".length(),
+    private static JsonNode parseIncidentBlock(String block) {
+        String incidentJson = block.substring(block.indexOf("<incident>\n") + "<incident>\n".length(),
                 block.lastIndexOf("\n</incident>"));
-        return JSON.readTree(data);
+        return JSON.readTree(incidentJson);
     }
 
     private static IncidentDetails fullDetails(String description) {

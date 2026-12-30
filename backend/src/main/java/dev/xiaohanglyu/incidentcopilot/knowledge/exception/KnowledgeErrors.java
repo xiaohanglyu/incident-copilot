@@ -3,7 +3,9 @@ package dev.xiaohanglyu.incidentcopilot.knowledge.exception;
 import dev.xiaohanglyu.incidentcopilot.common.exception.ApiException;
 import org.springframework.http.HttpStatus;
 
-/** The knowledge base and document failures of spec 016, with their status and code. */
+/**
+ * The knowledge base and document failures of spec 016, with their status and code.
+ */
 public final class KnowledgeErrors {
 
     private KnowledgeErrors() {

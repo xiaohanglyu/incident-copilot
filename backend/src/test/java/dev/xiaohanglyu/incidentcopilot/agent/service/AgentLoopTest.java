@@ -49,7 +49,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** The loop's decisions and limits, against scripted model replies and a clock the test sets. */
+/**
+ * The loop's decisions and limits, against scripted model replies and a clock the test sets.
+ */
 class AgentLoopTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -430,13 +432,13 @@ class AgentLoopTest {
         return new ToolExecutionView(UUID.randomUUID(), "probe", "SUCCEEDED", JSON.valueToTree(fact), 1);
     }
 
-    /** The results of the last batch in these messages. */
+    // The results of the last batch in these messages.
     private static List<ToolResponse> responsesIn(List<Message> followUpMessages) {
         return followUpMessages.stream().filter(ToolResponseMessage.class::isInstance)
                 .map(ToolResponseMessage.class::cast).toList().getLast().getResponses();
     }
 
-    /** The error code of each result in the last batch this invocation was sent; empty for a success. */
+    // The error code of each result in the last batch this invocation was sent; empty for a success.
     private List<String> errorCodes(int invocation) {
         return responsesIn(invocations.get(invocation).followUpMessages()).stream()
                 .map(response -> JSON.readTree(response.responseData()).path("errorCode").asString("")).toList();

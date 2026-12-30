@@ -125,6 +125,7 @@ class ToolCatalogIT {
                     .map(permission -> permission.get("permission").asString() + "@"
                             + permission.get("target").asString())
                     .toList();
+
             if (tool.get("name").asString().contains("incident")) {
                 assertThat(permissions).as(tool.get("name").asString()).containsExactly(
                         "CONTINUE_INVESTIGATION@CURRENT_INCIDENT", "VIEW_INCIDENT@RETURNED_INCIDENTS");

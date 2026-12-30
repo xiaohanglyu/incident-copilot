@@ -49,12 +49,12 @@ class ToolExecutionTest {
     private final InvestigationScope scope = new InvestigationScope(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
     private final ToolExecutions executions = mock(ToolExecutions.class);
     private final ToolAccess access = mock(ToolAccess.class);
-    record Empty() {}
-    private final CopilotTool<Empty, String> probe = mock();
+    record EmptyInput() {}
+    private final CopilotTool<EmptyInput, String> probe = mock();
     private final ToolExecutionProperties defaults = new ToolExecutionProperties(Duration.ofSeconds(5), 32768);
 
     private ToolExecution service(ToolExecutionProperties limits, RiskLevel risk, boolean available) {
-        when(probe.inputType()).thenReturn(Empty.class);
+        when(probe.inputType()).thenReturn(EmptyInput.class);
         when(probe.definition()).thenReturn(new CopilotToolDefinition("probe", "Test", ToolSource.BUILT_IN,
                 risk, CopilotToolDefinition.GENERAL, available));
         var registry = new ToolRegistry(List.of(probe), new ToolProperties(List.of()), new ToolSchemas());

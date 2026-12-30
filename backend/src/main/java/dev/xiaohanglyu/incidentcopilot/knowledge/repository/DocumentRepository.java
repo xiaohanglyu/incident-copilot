@@ -26,7 +26,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class DocumentRepository {
 
-    /** Without drafts, a document that was never published is not there at all. */
+    // Without drafts, a document that was never published is not there at all.
     private static final String VISIBLE_DOCUMENTS = """
              FROM document d
              LEFT JOIN document_version version ON version.id = d.current_version_id
@@ -63,22 +63,30 @@ public class DocumentRepository {
         this.jdbcClient = jdbcClient;
     }
 
-    /** The document as its managers see it. */
+    /**
+     * The document as its managers see it.
+     */
     public Optional<DocumentView> find(UUID projectId, UUID documentId) {
         return find(projectId, documentId, true);
     }
 
-    /** The document as readers see it, if it is published. */
+    /**
+     * The document as readers see it, if it is published.
+     */
     public Optional<DocumentView> findPublished(UUID projectId, UUID documentId) {
         return find(projectId, documentId, false);
     }
 
-    /** The project's documents, most recently changed first; one base's when it is not null. */
+    /**
+     * The project's documents, most recently changed first; one base's when it is not null.
+     */
     public PageResponse<DocumentSummary> list(UUID projectId, UUID knowledgeBaseId, PageQuery page) {
         return list(projectId, knowledgeBaseId, page, true);
     }
 
-    /** The same list as readers see it: published documents, most recently published first. */
+    /**
+     * The same list as readers see it: published documents, most recently published first.
+     */
     public PageResponse<DocumentSummary> listPublished(UUID projectId, UUID knowledgeBaseId, PageQuery page) {
         return list(projectId, knowledgeBaseId, page, false);
     }
@@ -123,7 +131,9 @@ public class DocumentRepository {
         return PageResponse.of(documents, page, total);
     }
 
-    /** Whether any document in the base uses the title, ignoring case, in its current version or draft. */
+    /**
+     * Whether any document in the base uses the title, ignoring case, in its current version or draft.
+     */
     public boolean isTitleTaken(UUID knowledgeBaseId, String title) {
         return jdbcClient.sql("SELECT EXISTS (" + DOCUMENTS_WITH_TITLE + ")")
                 .param("knowledgeBaseId", knowledgeBaseId)
@@ -132,7 +142,9 @@ public class DocumentRepository {
                 .single();
     }
 
-    /** Whether a document other than this one uses the title in the base. */
+    /**
+     * Whether a document other than this one uses the title in the base.
+     */
     public boolean isTitleTakenByAnother(UUID knowledgeBaseId, String title, UUID documentId) {
         return jdbcClient.sql("SELECT EXISTS (" + DOCUMENTS_WITH_TITLE + " AND d.id <> :documentId)")
                 .param("knowledgeBaseId", knowledgeBaseId)
@@ -142,7 +154,9 @@ public class DocumentRepository {
                 .single();
     }
 
-    /** Inserts an enabled document at revision 1 and returns its ID. Its draft is inserted separately. */
+    /**
+     * Inserts an enabled document at revision 1 and returns its ID. Its draft is inserted separately.
+     */
     public UUID insert(UUID projectId, UUID knowledgeBaseId, DocumentSource source, UUID actorId) {
         return jdbcClient.sql("""
                 INSERT INTO document (project_id, knowledge_base_id, source, enabled, revision, created_by, updated_by,
@@ -158,7 +172,9 @@ public class DocumentRepository {
                 .single();
     }
 
-    /** Replaces the settings if the document is still at this revision, raising it by one. */
+    /**
+     * Replaces the settings if the document is still at this revision, raising it by one.
+     */
     public boolean update(UUID projectId, UUID documentId, long expectedRevision, UUID knowledgeBaseId,
             boolean enabled, UUID actorId) {
         return jdbcClient.sql("""
@@ -176,7 +192,9 @@ public class DocumentRepository {
                 .update() == 1;
     }
 
-    /** Makes a version the one readers see, raising the document's revision by one. */
+    /**
+     * Makes a version the one readers see, raising the document's revision by one.
+     */
     public void changeCurrentVersion(UUID projectId, UUID documentId, UUID versionId, UUID actorId) {
         jdbcClient.sql("""
                 UPDATE document
@@ -202,7 +220,6 @@ public class DocumentRepository {
                 .update() == 1;
     }
 
-    /** Marks every document in the base deleted. */
     public void markAllDeleted(UUID projectId, UUID knowledgeBaseId, UUID actorId) {
         jdbcClient.sql("""
                 UPDATE document

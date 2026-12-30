@@ -25,7 +25,9 @@ public final class KnowledgeBaseInput {
     private KnowledgeBaseInput() {
     }
 
-    /** A validated new knowledge base. The description is null when none was given. */
+    /**
+     * A validated new knowledge base. The description is null when none was given.
+     */
     public record NewKnowledgeBase(String name, String description, boolean enabled) {
     }
 
@@ -37,7 +39,9 @@ public final class KnowledgeBaseInput {
             Boolean enabled) {
     }
 
-    /** A new base: the name required, AI Retrieval on unless the body turns it off. */
+    /**
+     * A new base: the name required, AI Retrieval on unless the body turns it off.
+     */
     public static NewKnowledgeBase newKnowledgeBase(JsonNode body) {
         requireOnly(body, NEW_FIELDS);
 
@@ -45,11 +49,14 @@ public final class KnowledgeBaseInput {
                 !body.has(ENABLED) || requireBoolean(body, ENABLED));
     }
 
-    /** A settings change: the expected revision and at least one setting. */
+    /**
+     * A settings change: the expected revision and at least one setting.
+     */
     public static SettingsChange settingsChange(JsonNode body) {
         requireOnly(body, SETTINGS_FIELDS);
 
         long revision = requireRevision(body);
+
         if (body.size() == 1) {
             throw ApiException.invalidRequest("Send at least one setting to change.");
         }
@@ -69,21 +76,28 @@ public final class KnowledgeBaseInput {
         }
     }
 
-    /** Trimmed, nonblank text of at most this many characters. */
+    /**
+     * Trimmed, nonblank text of at most this many characters.
+     */
     static String requireText(JsonNode body, String field, int maxLength) {
         JsonNode value = body.get(field);
+
         if (value == null || !value.isString() || value.stringValue().isBlank()) {
             throw ApiException.invalidRequest(field + " is required.");
         }
         return requireStorable(value.stringValue().strip(), field, maxLength);
     }
 
-    /** The description, trimmed. Absent, null, and blank all mean none. */
+    /**
+     * The description, trimmed. Absent, null, and blank all mean none.
+     */
     static String optionalDescription(JsonNode body) {
         JsonNode value = body.get(DESCRIPTION);
+
         if (value == null || value.isNull()) {
             return null;
         }
+
         if (!value.isString()) {
             throw ApiException.invalidRequest("description must be a string or null.");
         }
@@ -93,6 +107,7 @@ public final class KnowledgeBaseInput {
 
     static boolean requireBoolean(JsonNode body, String field) {
         JsonNode value = body.get(field);
+
         if (!value.isBoolean()) {
             throw ApiException.invalidRequest(field + " must be true or false.");
         }
@@ -101,17 +116,21 @@ public final class KnowledgeBaseInput {
 
     static long requireRevision(JsonNode body) {
         JsonNode value = body.get(REVISION);
+
         if (value == null || !value.isIntegralNumber() || !value.canConvertToLong() || value.longValue() < 1) {
             throw ApiException.invalidRequest("revision must be a positive whole number.");
         }
         return value.longValue();
     }
 
-    /** Text PostgreSQL can hold: within the limit and without the NUL character. */
+    /**
+     * Text PostgreSQL can hold: within the limit and without the NUL character.
+     */
     static String requireStorable(String text, String field, int maxLength) {
         if (text.length() > maxLength) {
             throw ApiException.invalidRequest(field + " must be at most " + maxLength + " characters.");
         }
+
         if (text.indexOf('\0') >= 0) {
             throw ApiException.invalidRequest(field + " contains a character that cannot be saved.");
         }

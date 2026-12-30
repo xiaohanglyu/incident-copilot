@@ -44,7 +44,9 @@ public final class AuthenticationContainers {
         return keycloak.getAuthServerUrl() + "/realms/" + REALM;
     }
 
-    /** Points the backend at this Keycloak. */
+    /**
+     * Points the backend at this Keycloak.
+     */
     public static void registerAuthenticationProperties(DynamicPropertyRegistry registry,
             KeycloakContainer keycloak) {
         registry.add("incident-copilot.authentication.issuer-uri", () -> issuerUri(keycloak));

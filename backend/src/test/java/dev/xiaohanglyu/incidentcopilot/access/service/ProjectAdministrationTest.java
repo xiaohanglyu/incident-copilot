@@ -27,7 +27,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** The rule that an active project always keeps an active owner. */
+/**
+ * The rule that an active project always keeps an active owner.
+ */
 class ProjectAdministrationTest {
 
     private static final UUID ACTOR = UUID.randomUUID();

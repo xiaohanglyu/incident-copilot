@@ -54,7 +54,9 @@ public class DocumentPublication {
         this.accessGuard = accessGuard;
     }
 
-    /** Publishes the draft and clears it, unless someone changed it after the actor read it. */
+    /**
+     * Publishes the draft and clears it, unless someone changed it after the actor read it.
+     */
     @Transactional
     public DocumentVersionView publish(UUID actorId, UUID projectId, UUID documentId, long expectedDraftRevision) {
         logStartAndCompletion(log, "Document publication", "actorId={} projectId={} documentId={}",
@@ -82,7 +84,9 @@ public class DocumentPublication {
         return published;
     }
 
-    /** Publishes an earlier version's content again as the next version. */
+    /**
+     * Publishes an earlier version's content again as the next version.
+     */
     @Transactional
     public DocumentVersionView rollBack(UUID actorId, UUID projectId, UUID documentId, UUID versionId,
             long expectedRevision) {
@@ -120,7 +124,9 @@ public class DocumentPublication {
         return published;
     }
 
-    /** The history of a document the actor can read. A draft that was never published has none. */
+    /**
+     * The history of a document the actor can read. A draft that was never published has none.
+     */
     public PageResponse<DocumentVersionSummary> listVersions(UUID actorId, UUID projectId, UUID documentId,
             PageQuery page) {
         documentManagement.get(actorId, projectId, documentId);

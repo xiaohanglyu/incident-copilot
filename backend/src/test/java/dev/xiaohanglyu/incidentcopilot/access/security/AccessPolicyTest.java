@@ -30,7 +30,9 @@ class AccessPolicyTest {
     private static final UUID COMMERCE = UUID.fromString("00000000-0000-0000-0000-0000000000c1");
     private static final UUID BILLING = UUID.fromString("00000000-0000-0000-0000-0000000000b1");
 
-    /** One row per permission, columns as in the spec: admin, owner, on-call, stakeholder. */
+    /**
+     * One row per permission, columns as in the spec: admin, owner, on-call, stakeholder.
+     */
     @ParameterizedTest
     @CsvSource(nullValues = "-", value = {
             "MANAGE_USERS_AND_ROLES,     ALL, -,       -,       -",

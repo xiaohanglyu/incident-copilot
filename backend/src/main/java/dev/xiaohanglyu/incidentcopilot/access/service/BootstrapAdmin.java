@@ -42,16 +42,20 @@ public class BootstrapAdmin {
         this.configuredIssuer = authenticationProperties.issuerUri().toString();
     }
 
-    /** Called on every successful sign-in of an active user. */
+    /**
+     * Called on every successful sign-in of an active user.
+     */
     @Transactional
     public void grantIfEligible(VerifiedProfile profile, UUID userId) {
         if (!isConfiguredIdentity(profile) || isCompleted()) {
             return;
         }
         accessLock.acquire();
+
         if (isCompleted() || !isActive(userId)) {
             return;
         }
+
         if (hasActiveAdmin()) {
             log.info("Bootstrap admin skipped: an active admin already exists");
         } else {

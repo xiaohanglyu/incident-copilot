@@ -42,6 +42,7 @@ public class AccessTokenVerifier {
      */
     void verify(String accessToken, String idTokenSubject) {
         Jwt jwt = decode(accessToken);
+
         if (!jwt.getSubject().equals(idTokenSubject)) {
             throw invalidToken("The access token and the ID token identify different subjects");
         }
@@ -50,6 +51,7 @@ public class AccessTokenVerifier {
     private Jwt decode(String accessToken) {
         try {
             Jwt jwt = decoder.decode(accessToken);
+
             if (jwt.getSubject() == null) {
                 throw invalidToken("The access token has no subject");
             }

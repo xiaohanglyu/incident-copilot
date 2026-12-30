@@ -20,7 +20,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** The active-project check Project Chat uses on top of the permission matrix. */
+/**
+ * The active-project check Project Chat uses on top of the permission matrix.
+ */
 class AccessGuardTest {
 
     private static final UUID ACTOR = UUID.randomUUID();

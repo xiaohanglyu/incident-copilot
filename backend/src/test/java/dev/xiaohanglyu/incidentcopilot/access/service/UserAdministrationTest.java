@@ -25,7 +25,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** The rules that keep an active admin, and an active owner in every active project. */
+/**
+ * The rules that keep an active admin, and an active owner in every active project.
+ */
 class UserAdministrationTest {
 
     private static final UUID ACTOR = UUID.randomUUID();

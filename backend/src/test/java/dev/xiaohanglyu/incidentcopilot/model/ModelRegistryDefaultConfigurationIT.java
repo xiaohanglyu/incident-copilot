@@ -16,7 +16,9 @@ import org.springframework.test.context.ActiveProfiles;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The packaged models.yml, imported by application.yml, starts without any environment variable. */
+/**
+ * The packaged models.yml, imported by application.yml, starts without any environment variable.
+ */
 @SpringBootTest
 @ActiveProfiles("test")
 @ImportTestcontainers(SharedSessionContainers.class)

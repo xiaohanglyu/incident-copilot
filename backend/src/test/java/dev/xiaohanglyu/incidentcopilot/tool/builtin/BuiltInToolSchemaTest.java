@@ -28,7 +28,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
-/** The six built-in tools' definitions, and what their input schemas accept. */
+/**
+ * The six built-in tools' definitions, and what their input schemas accept.
+ */
 class BuiltInToolSchemaTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -36,7 +38,8 @@ class BuiltInToolSchemaTest {
             ToolPermissionTarget.CURRENT_INCIDENT);
     private static final ToolPermission VIEW = new ToolPermission(Permission.VIEW_INCIDENT,
             ToolPermissionTarget.RETURNED_INCIDENTS);
-    /** A UUID v7, as the database gives an incident and search_incidents returns it. */
+
+    // A UUID v7, as the database gives an incident and search_incidents returns it.
     private static final String INCIDENT_ID = "019b2a4c-7e1f-7c3a-9d2e-4f5a6b7c8d9e";
 
     private final IncidentManagement incidents = mock(IncidentManagement.class);

@@ -10,7 +10,6 @@ import org.keycloak.admin.client.resource.RealmResource;
 import org.keycloak.representations.idm.CredentialRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 
-/** Creates and edits users in the test realm through Keycloak's admin API. */
 public final class KeycloakUsers {
 
     public static final String PASSWORD = "user-password";
@@ -21,7 +20,9 @@ public final class KeycloakUsers {
         this.realm = keycloak.getKeycloakAdminClient().realm(AuthenticationContainers.REALM);
     }
 
-    /** Creates a user with a unique username and {@link #PASSWORD}; returns the username. */
+    /**
+     * Creates a user with a unique username and {@link #PASSWORD}; returns the username.
+     */
     public String create(String firstName, String lastName, String email) {
         String username = "user-" + UUID.randomUUID();
         UserRepresentation user = new UserRepresentation();
@@ -50,7 +51,9 @@ public final class KeycloakUsers {
         realm.users().get(user.getId()).update(user);
     }
 
-    /** Shortens how long Keycloak's access tokens live, for tests that outlive one. */
+    /**
+     * Shortens how long Keycloak's access tokens live, for tests that outlive one.
+     */
     public void setAccessTokenLifespanSeconds(int seconds) {
         var representation = realm.toRepresentation();
         representation.setAccessTokenLifespan(seconds);

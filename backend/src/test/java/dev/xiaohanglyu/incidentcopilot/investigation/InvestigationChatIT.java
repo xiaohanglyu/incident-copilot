@@ -17,7 +17,7 @@ import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.FakeModel;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.Failure;
 import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.Reply;
-import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.StallAfter;
+import dev.xiaohanglyu.incidentcopilot.support.FakeModelProvider.StalledReply;
 import dev.xiaohanglyu.incidentcopilot.support.FakeOidcProvider;
 import dev.xiaohanglyu.incidentcopilot.support.LogCapture;
 import dev.xiaohanglyu.incidentcopilot.support.SharedSessionContainers;
@@ -248,7 +248,7 @@ class InvestigationChatIT {
     void keepsTheInvestigationAndDropsAFailedTurnFromTheNextPrompt() {
         Team team = users.team();
         JsonNode incident = reportIncident(team, REPORT);
-        modelProvider.answer(new StallAfter(List.of()));
+        modelProvider.answer(new StalledReply(List.of()));
 
         assertError(sendFirst(team.onCall(), team, incident, MODEL, FIRST_PROMPT, 1), 504, "MODEL_TIMEOUT");
 

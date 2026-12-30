@@ -13,7 +13,6 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.stereotype.Component;
 
-/** Converts between Unix seconds and ISO 8601 timestamps. */
 @Component
 class ConvertTimestampTool implements CopilotTool<ConvertTimestampTool.Input, ConvertTimestampTool.Timestamp> {
 

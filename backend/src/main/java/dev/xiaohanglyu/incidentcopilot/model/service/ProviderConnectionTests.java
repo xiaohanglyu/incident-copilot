@@ -33,9 +33,11 @@ public class ProviderConnectionTests {
 
     public ConnectionTestResult test(String providerId) {
         ModelProvider provider = modelRegistry.findProvider(providerId).orElseThrow(ModelErrors::providerNotFound);
+
         if (!provider.isAvailable()) {
             throw ModelErrors.providerUnavailable();
         }
+
         if (!providerModelLists.isSupported(provider)) {
             throw ModelErrors.connectionTestNotSupported();
         }

@@ -23,7 +23,7 @@ import static org.mockito.Mockito.when;
 
 class ToolRegistryTest {
 
-    record Empty() {}
+    record EmptyInput() {}
 
     private final ProjectAdministration projectAdministration = mock(ProjectAdministration.class);
 
@@ -116,8 +116,8 @@ class ToolRegistryTest {
     private ToolRegistry registry(List<String> disabled, String... names) {
         List<CopilotTool<?, ?>> tools = new ArrayList<>();
         for (String name : names) {
-            CopilotTool<Empty, String> tool = mock();
-            when(tool.inputType()).thenReturn(Empty.class);
+            CopilotTool<EmptyInput, String> tool = mock();
+            when(tool.inputType()).thenReturn(EmptyInput.class);
             when(tool.definition()).thenReturn(definition(name));
             tools.add(tool);
         }
