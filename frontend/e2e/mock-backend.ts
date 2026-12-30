@@ -36,6 +36,7 @@ const ADMIN_PERMISSIONS = [
   'MANAGE_USERS_AND_ROLES',
   'MANAGE_PROJECTS',
   'MANAGE_MODEL_CONFIGURATION',
+  'MANAGE_TOOL_INTEGRATIONS',
   'VIEW_TOOL_REGISTRY',
   ...OWNER_PERMISSIONS,
 ]
@@ -198,6 +199,21 @@ export type MockTool = {
   requiredPermissions: { permission: string; target: string }[]
 }
 
+/** One saved version of an MCP template's settings. */
+export type MockMcpTemplateVersion = {
+  versionNumber: number
+  description: string | null
+  transport: string
+  defaultUrl: string | null
+  authenticationType: string
+  headers: { name: string; defaultValue: string | null; isSecret: boolean }[]
+  createdBy: { id: string; displayName: string | null } | null
+  createdAt: string
+}
+
+/** An MCP template with its versions, newest first. */
+export type MockMcpTemplate = { id: string; name: string; enabled: boolean; versions: MockMcpTemplateVersion[] }
+
 type Reply = { status: number; body?: unknown; eventStream?: string }
 
 /** How the mock answers a chat prompt: the reply text, and how a stream of it ends. */
@@ -223,6 +239,7 @@ export class MockBackend {
   readonly models: MockModel[] = []
   /** The tool registry. Read-only; an unavailable tool shows only in the global catalog. */
   readonly tools: MockTool[] = []
+  readonly mcpTemplates: MockMcpTemplate[] = []
   chatAnswer: MockChatAnswer = { text: 'Requests are back to their usual speed.', ending: 'done' }
   readonly chatRequests: MockChatRequest[] = []
   readonly incidents: MockIncident[] = []
@@ -244,6 +261,31 @@ export class MockBackend {
     this.projects.push(value)
     this.members.set(value.id, new Map(Object.entries(roles)))
     return this
+  }
+
+  /** An enabled template at version 1, as a migration or an admin would create it. */
+  addMcpTemplate(name: string, settings: Partial<MockMcpTemplateVersion>, createdBy: MockMcpTemplateVersion['createdBy'] = null) {
+    const template: MockMcpTemplate = { id: crypto.randomUUID(), name, enabled: true, versions: [] }
+    this.addMcpTemplateVersion(template, settings, createdBy)
+    this.mcpTemplates.push(template)
+    return template
+  }
+
+  private addMcpTemplateVersion(
+    template: MockMcpTemplate,
+    settings: Partial<MockMcpTemplateVersion>,
+    createdBy: MockMcpTemplateVersion['createdBy'],
+  ) {
+    template.versions.unshift({
+      description: settings.description ?? null,
+      transport: 'STREAMABLE_HTTP',
+      defaultUrl: settings.defaultUrl ?? null,
+      authenticationType: settings.authenticationType ?? 'NONE',
+      headers: settings.headers ?? [],
+      versionNumber: template.versions.length + 1,
+      createdBy,
+      createdAt: new Date().toISOString(),
+    })
   }
 
   signIn(account: MockUser) {
@@ -516,6 +558,8 @@ export class MockBackend {
       if (!this.can(me, 'VIEW_TOOL_REGISTRY', null)) return error(403, 'FORBIDDEN')
       return this.page(this.toolsByName(), search)
     }
+    const templateMatch = path.match(/^\/api\/v1\/mcp-templates(?:\/([^/]+)(\/enabled|\/versions)?)?$/)
+    if (templateMatch) return this.answerMcpTemplates(me, templateMatch[1], templateMatch[2], method, search, input)
     const toolsMatch = path.match(/^\/api\/v1\/projects\/([^/]+)\/tools$/)
     if (toolsMatch && method === 'GET') return this.answerProjectTools(me, toolsMatch[1]!, search)
 
@@ -734,6 +778,47 @@ export class MockBackend {
 
   private toolsByName() {
     return [...this.tools].sort((left, right) => left.name.localeCompare(right.name))
+  }
+
+  /** Global MCP templates (spec 015): admins only. The real backend also checks the settings. */
+  private answerMcpTemplates(
+    me: MockUser,
+    templateId: string | undefined,
+    action: string | undefined,
+    method: string,
+    search: URLSearchParams,
+    input: Record<string, unknown>,
+  ): Reply {
+    if (!this.can(me, 'MANAGE_TOOL_INTEGRATIONS', null)) return error(403, 'FORBIDDEN')
+    const author = { id: me.id, displayName: me.displayName }
+    const settings = input as Partial<MockMcpTemplateVersion>
+    const view = ({ versions, ...template }: MockMcpTemplate) => ({
+      ...template,
+      createdAt: versions.at(-1)!.createdAt,
+      updatedAt: versions[0]!.createdAt,
+      latestVersion: versions[0]!,
+    })
+
+    if (!templateId) {
+      if (method === 'POST') return { status: 201, body: view(this.addMcpTemplate(String(input.name), settings, author)) }
+      const templates = [...this.mcpTemplates].sort((left, right) => left.name.localeCompare(right.name)).map(view)
+      return this.page(templates.map(({ latestVersion, ...template }) => ({ ...latestVersion, ...template })), search)
+    }
+
+    const template = this.mcpTemplates.find((candidate) => candidate.id === templateId)
+    if (!template) return error(404, 'MCP_TEMPLATE_NOT_FOUND')
+    if (action === '/versions') return this.page(template.versions, search)
+    if (action === '/enabled' && method === 'PATCH') template.enabled = input.enabled === true
+    if (!action && method === 'DELETE') {
+      this.mcpTemplates.splice(this.mcpTemplates.indexOf(template), 1)
+      return { status: 204 }
+    }
+    if (!action && method === 'PUT') {
+      if (input.versionNumber !== template.versions[0]!.versionNumber) return error(409, 'MCP_TEMPLATE_VERSION_CONFLICT')
+      template.name = String(input.name)
+      this.addMcpTemplateVersion(template, settings, author)
+    }
+    return { status: 200, body: view(template) }
   }
 
   /** Owners and on-call engineers of an active project, and admins of any project. */

@@ -5,6 +5,7 @@ import {
   House,
   LayoutDashboard,
   MessagesSquare,
+  Plug,
   Siren,
   Users,
   UsersRound,
@@ -52,6 +53,7 @@ export function navigationSections(
   if (access.can('MANAGE_PROJECTS')) admin.push({ to: '/admin/projects', label: 'Projects', icon: FolderKanban })
   if (access.can('MANAGE_MODEL_CONFIGURATION')) admin.push({ to: '/admin/models', label: 'Model Registry', icon: Cpu })
   if (access.can('VIEW_TOOL_REGISTRY')) admin.push({ to: '/admin/tools', label: 'Tools', icon: Wrench })
+  if (access.can('MANAGE_TOOL_INTEGRATIONS')) admin.push({ to: '/admin/mcp-templates', label: 'MCP Templates', icon: Plug })
   if (admin.length > 0) sections.push({ label: 'Administration', items: admin })
   return sections
 }

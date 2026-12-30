@@ -1,0 +1,29 @@
+$kind: http-request
+method: PUT
+url: '{{baseUrl}}/api/v1/mcp-templates/{{templateId}}'
+order: 26000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+body:
+  type: json
+  content: |-
+    {
+      "versionNumber": 2,
+      "name": "{{templateName}}",
+      "authenticationType": "NONE",
+      "description": "Edited settings"
+    }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('An edit without MANAGE_TOOL_INTEGRATIONS returns 403 FORBIDDEN', () => {
+        pm.response.to.have.status(403);
+        pm.expect(pm.response.json().code).to.equal('FORBIDDEN');
+      });

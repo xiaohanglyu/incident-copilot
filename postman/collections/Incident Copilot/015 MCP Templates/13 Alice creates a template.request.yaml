@@ -1,0 +1,50 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/mcp-templates'
+order: 13000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+  - key: '{{adminCsrfHeader}}'
+    value: '{{adminCsrfToken}}'
+body:
+  type: json
+  content: |-
+    {
+      "name": "{{templateName}}",
+      "description": "Original settings",
+      "defaultUrl": "https://mcp.example.com/mcp",
+      "authenticationType": "API_KEY",
+      "headers": [
+        { "name": "X-Org", "defaultValue": "main", "isSecret": false },
+        { "name": "X-Team-Key", "isSecret": true }
+      ]
+    }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Template creation returns 201 with its location', () => {
+        pm.response.to.have.status(201);
+        pm.expect(pm.response.headers.get('Location')).to.include('/api/v1/mcp-templates/' + pm.response.json().id);
+      });
+
+      const template = pm.response.json();
+
+      pm.test('It starts enabled at version 1 over Streamable HTTP', () => {
+        pm.expect(template.enabled).to.equal(true);
+        pm.expect(template.latestVersion.versionNumber).to.equal(1);
+        pm.expect(template.latestVersion.transport).to.equal('STREAMABLE_HTTP');
+      });
+
+      pm.test('The secret header has no default value', () => {
+        pm.expect(template.latestVersion.headers).to.eql([
+          { name: 'X-Org', defaultValue: 'main', isSecret: false },
+          { name: 'X-Team-Key', defaultValue: null, isSecret: true },
+        ]);
+      });
+
+      pm.variables.set('templateId', template.id);

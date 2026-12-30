@@ -54,6 +54,8 @@ erDiagram
     app_user ||--o{ document : "creates, updates"
     document ||--|| document_draft : "is edited in"
     app_user ||--o{ document_draft : "creates, updates"
+    mcp_template ||--|{ mcp_template_version : records
+    app_user o|--o{ mcp_template_version : saves
 ```
 
 | Table | Primary key | Purpose |
@@ -72,6 +74,8 @@ erDiagram
 | `knowledge_base` | `id` | Groups a project’s documents under a name and holds their shared AI Retrieval setting. |
 | `document` | `id` | Stores a document’s knowledge base, source, and AI Retrieval setting. |
 | `document_draft` | `document_id` | Stores the editable title, description, type, tags, and Markdown body of a document. |
+| `mcp_template` | `id` | Stores a global MCP template’s name, enabled flag, and deletion time. |
+| `mcp_template_version` | `id` | Records one saved version of an MCP template’s connection settings. |
 
 - **Identity.** `(issuer, subject)` is unique. Multiple accounts can share an email address.
 - **Roles.** Both assignment tables reference `role(code, scope)` through `(role_code, role_scope)`.
@@ -101,6 +105,12 @@ erDiagram
   rows. Titles are in `document_draft` and their knowledge base in `document`, so no index
   can enforce that rule: every knowledge write locks the project row first. A document and
   its draft have separate `revision` numbers, which work like `version`.
+- **MCP templates.** Names are unique regardless of case among templates that are not
+  deleted. Soft deletion keeps every version.
+- **MCP template versions.** `(template_id, version_number)` is unique. A trigger rejects
+  updates and deletes. `headers` is an ordered JSON array of names, default values, and
+  secret flags, and a check rejects a default for a secret header. `created_by` is null
+  only for the seeded GitHub version.
 
 ## Schema Changes
 

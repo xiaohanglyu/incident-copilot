@@ -64,7 +64,7 @@ class DatabaseMigrationIT {
         List<String> versions = jdbcTemplate.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class);
 
-        assertThat(versions).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
+        assertThat(versions).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
         assertThat(jdbcTemplate.queryForObject("SHOW server_version", String.class)).startsWith("18.7");
     }
 
@@ -83,7 +83,8 @@ class DatabaseMigrationIT {
                 """, String.class);
 
         assertThat(tables).containsExactly("app_user", "document", "document_draft", "incident", "incident_event",
-                "investigation_message", "investigation_session", "knowledge_base", "project", "project_user_role", "role", "system_initialization",
+                "investigation_message", "investigation_session", "knowledge_base", "mcp_template",
+                "mcp_template_version", "project", "project_user_role", "role", "system_initialization",
                 "tool_execution", "user_role");
         assertThat(constraintsAndIndexes).isNotEmpty().allSatisfy(name -> assertThat(tables)
                 .anySatisfy(table -> assertThat(name).startsWith(table + "_")));
@@ -132,8 +133,9 @@ class DatabaseMigrationIT {
         assertThat(jdbcTemplate.queryForList("""
                 SELECT column_default FROM information_schema.columns
                 WHERE table_name IN ('app_user', 'project', 'incident', 'incident_event', 'investigation_session',
-                                     'investigation_message', 'tool_execution', 'knowledge_base', 'document') AND column_name = 'id'
-                """, String.class)).containsOnly("uuidv7()").hasSize(9);
+                                     'investigation_message', 'tool_execution', 'knowledge_base', 'document',
+                                     'mcp_template', 'mcp_template_version') AND column_name = 'id'
+                """, String.class)).containsOnly("uuidv7()").hasSize(11);
     }
 
     @Test
@@ -201,7 +203,7 @@ class DatabaseMigrationIT {
         UUID project = database.queryForObject(insertProject, UUID.class, "Commerce", actor);
         UUID otherProject = database.queryForObject(insertProject, UUID.class, "Billing", actor);
 
-        assertThat(Flyway.configure().dataSource(source).load().migrate().migrationsExecuted).isOne();
+        assertThat(Flyway.configure().dataSource(source).target("11").load().migrate().migrationsExecuted).isOne();
 
         assertThat(database.queryForObject("SELECT count(*) FROM knowledge_base", Long.class)).isZero();
         String insertBase = """
@@ -233,6 +235,60 @@ class DatabaseMigrationIT {
         assertThatThrownBy(() -> database.update(insertDraft, document, project, "MEMO", actor, actor))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThat(database.update(insertDraft, document, project, "RUNBOOK", actor, actor)).isOne();
+    }
+
+    @Test
+    void seedsTheGitHubTemplateOnceIntoAnExistingDatabase() {
+        DataSource source = dataSourceFor(freshDatabase("mcp_template_upgrade"));
+        Flyway.configure().dataSource(source).target("11").load().migrate();
+        JdbcTemplate database = new JdbcTemplate(source);
+        Flyway latest = Flyway.configure().dataSource(source).load();
+
+        assertThat(latest.migrate().migrationsExecuted).isOne();
+        assertThat(database.queryForMap("""
+                SELECT t.name, t.enabled, v.version_number, v.transport, v.default_url, v.authentication_type,
+                       v.headers::text AS headers, v.created_by
+                FROM mcp_template t JOIN mcp_template_version v ON v.template_id = t.id
+                """))
+                .containsEntry("name", "GitHub")
+                .containsEntry("enabled", true)
+                .containsEntry("version_number", 1L)
+                .containsEntry("transport", "STREAMABLE_HTTP")
+                .containsEntry("default_url", "https://api.githubcopilot.com/mcp/readonly")
+                .containsEntry("authentication_type", "BEARER_TOKEN")
+                .containsEntry("headers", "[]")
+                .containsEntry("created_by", null);
+
+        database.update("UPDATE mcp_template SET deleted_at = now()");
+        assertThat(latest.migrate().migrationsExecuted).isZero();
+        assertThat(database.queryForObject("SELECT count(*) FROM mcp_template", Long.class)).isOne();
+    }
+
+    @Test
+    void keepsMcpTemplateVersionsImmutableAndFreeOfSecrets() {
+        DataSource source = dataSourceFor(freshDatabase("mcp_template_rules"));
+        Flyway.configure().dataSource(source).load().migrate();
+        JdbcTemplate database = new JdbcTemplate(source);
+        UUID template = database.queryForObject("SELECT id FROM mcp_template", UUID.class);
+        String insert = """
+                INSERT INTO mcp_template_version (template_id, version_number, transport, authentication_type, headers,
+                                                  created_at)
+                VALUES (?, ?, 'STREAMABLE_HTTP', ?, ?::jsonb, now())
+                """;
+
+        assertThatThrownBy(() -> database.update("UPDATE mcp_template_version SET description = 'Changed'"))
+                .hasMessageContaining("append-only");
+        assertThatThrownBy(() -> database.update("DELETE FROM mcp_template_version"))
+                .hasMessageContaining("append-only");
+        assertThatThrownBy(() -> database.update(insert, template, 1, "NONE", "[]"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> database.update(insert, template, 2, "OAUTH", "[]"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> database.update(insert, template, 2, "NONE",
+                "[{\"name\": \"X-Key\", \"defaultValue\": \"secret\", \"isSecret\": true}]"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(database.update(insert, template, 2, "NONE",
+                "[{\"name\": \"X-Key\", \"defaultValue\": null, \"isSecret\": true}]")).isOne();
     }
 
     @Test

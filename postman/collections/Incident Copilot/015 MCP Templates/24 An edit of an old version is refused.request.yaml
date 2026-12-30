@@ -1,0 +1,29 @@
+$kind: http-request
+method: PUT
+url: '{{baseUrl}}/api/v1/mcp-templates/{{templateId}}'
+order: 24000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+  - key: '{{adminCsrfHeader}}'
+    value: '{{adminCsrfToken}}'
+body:
+  type: json
+  content: |-
+    {
+      "versionNumber": 1,
+      "name": "{{templateName}}",
+      "authenticationType": "NONE",
+      "description": "Edited settings"
+    }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('An edit based on version 1 returns 409 MCP_TEMPLATE_VERSION_CONFLICT', () => {
+        pm.response.to.have.status(409);
+        pm.expect(pm.response.json().code).to.equal('MCP_TEMPLATE_VERSION_CONFLICT');
+      });

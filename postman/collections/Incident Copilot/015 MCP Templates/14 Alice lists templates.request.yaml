@@ -1,0 +1,23 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/mcp-templates?size=100'
+order: 14000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('The template list returns 200', () => {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test('The new template is listed with exactly the documented fields', () => {
+        const template = pm.response.json().content.find((item) => item.id === pm.variables.get('templateId'));
+        pm.expect(Object.keys(template).sort()).to.eql(['authenticationType', 'createdAt', 'description', 'enabled',
+          'id', 'name', 'updatedAt', 'versionNumber']);
+      });

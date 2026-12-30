@@ -7,7 +7,7 @@ description: |-
   a draft, moves it, and deletes its base; the refused changes leave everything as it
   was. Alice disables the project at the end and can still read its knowledge bases,
   but Bob cannot. No model is needed.
-order: 9000
+order: 10000
 scripts:
   - type: 'http:afterResponse'
     language: text/javascript

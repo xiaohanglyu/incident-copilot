@@ -1,0 +1,21 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/mcp-templates/{{templateId}}'
+order: 15000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('The template returns 200 with its latest version', () => {
+        pm.response.to.have.status(200);
+        const template = pm.response.json();
+        pm.expect(template.id).to.equal(pm.variables.get('templateId'));
+        pm.expect(template.latestVersion.description).to.equal('Original settings');
+        pm.expect(template.latestVersion.authenticationType).to.equal('API_KEY');
+      });
