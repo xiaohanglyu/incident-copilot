@@ -14,6 +14,7 @@ import { useRefreshGrants } from '@/features/access/use-access'
 import { CopyButton } from '@/features/session/copy-button'
 import { personLabel } from '@/features/session/profile'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
+import { logDebug } from '@/lib/logger'
 import { changeUserStatus, fetchUser, formatTime, replaceGlobalRoles, userKeys, type UserDetail } from './user-api'
 
 export function UserDetailPage() {
@@ -116,6 +117,12 @@ function GlobalRolesForm({ user }: { user: UserDetail }) {
     'Global roles saved',
   )
   const isChanged = isAdmin !== user.globalRoles.includes('ADMIN')
+
+  function submit() {
+    logDebug('user.action', { action: 'change-global-roles', userId: user.id })
+    save.mutate(isAdmin ? ['ADMIN'] : [])
+  }
+
   return (
     <section className="flex flex-col gap-3 rounded-lg border bg-white p-4">
       <h3 className="font-semibold">Global roles</h3>
@@ -131,7 +138,7 @@ function GlobalRolesForm({ user }: { user: UserDetail }) {
           {describeError(save.error)}
         </p>
       )}
-      <Button className="self-start" disabled={!isChanged || save.isPending} onClick={() => save.mutate(isAdmin ? ['ADMIN'] : [])}>
+      <Button className="self-start" disabled={!isChanged || save.isPending} onClick={submit}>
         Save roles
       </Button>
     </section>
@@ -148,6 +155,12 @@ function StatusControl({ user }: { user: UserDetail }) {
     next === 'DISABLED' ? 'Account disabled' : 'Account enabled',
     () => setOpen(false),
   )
+
+  function submit() {
+    logDebug('user.action', { action: 'change-user-status', userId: user.id, toStatus: next })
+    change.mutate(undefined)
+  }
+
   return (
     <section className="flex flex-col items-start gap-3 rounded-lg border bg-white p-4">
       <h3 className="font-semibold">Account status</h3>
@@ -183,7 +196,7 @@ function StatusControl({ user }: { user: UserDetail }) {
             <Button
               variant={next === 'DISABLED' ? 'destructive' : 'default'}
               disabled={change.isPending}
-              onClick={() => change.mutate(undefined)}
+              onClick={submit}
             >
               {verb}
             </Button>

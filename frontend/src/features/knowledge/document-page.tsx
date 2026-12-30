@@ -5,7 +5,7 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import { toRequestError } from '@/api/request-error'
 import { FormField } from '@/components/form-field'
-import { LoadingState } from '@/components/states'
+import { LoadingState, ServerError } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -13,10 +13,10 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { RequirePermission } from '@/features/access/access-denied'
 import { useAccess } from '@/features/access/use-access'
-import { formatDateTime, userLabel } from '@/features/incidents/incident-labels'
-import { ServerError } from '@/features/incidents/new-incident-page'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
+import { userLabel } from '@/features/users/user-api'
 import { logDebug } from '@/lib/logger'
+import { formatDateTime } from '@/lib/utils'
 import { DocumentContentView } from './document-content-view'
 import { contentOf, DocumentDraftForm, isSameContent } from './document-draft-form'
 import { DocumentLoadFailure } from './document-load-failure'
@@ -71,6 +71,7 @@ function DocumentWorkspace({
   const documentPath = `/projects/${projectId}/knowledge/documents/${documentId}`
 
   if (isDeleted) return <Navigate replace to={`/projects/${projectId}/knowledge`} />
+
   // Once the document is shown, a failed refresh keeps the page, and what was typed in it, on screen.
   if (!document.data) {
     if (document.status !== 'error') return <LoadingState label="Loading document…" />
@@ -82,6 +83,7 @@ function DocumentWorkspace({
       />
     )
   }
+
   if (!isEditing && canManage && document.data.status === 'DRAFT') return <Navigate replace to={`${documentPath}/edit`} />
 
   return (
@@ -136,6 +138,7 @@ function DraftSection({ projectId, document }: { projectId: string; document: Kn
   })
 
   if (draft.data) return <DraftEditor projectId={projectId} document={document} draft={draft.data} />
+
   if (draft.status !== 'error') return <LoadingState label="Loading draft…" />
   return (
     <DocumentLoadFailure
@@ -469,6 +472,7 @@ function DraftEditor({
 
 function draftStatus(document: KnowledgeDocument, saved: DocumentDraft, hasUnsavedChanges: boolean) {
   if (hasUnsavedChanges) return 'Unsaved changes'
+
   if (!document.hasDraft) return 'No changes since the published version'
   return `Saved by ${userLabel(saved.updatedBy)} on ${formatDateTime(saved.updatedAt)}`
 }

@@ -35,6 +35,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Flux;
 import tools.jackson.databind.JsonNode;
 
+import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logAfterCommit;
+import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logStartAndCompletion;
+
 /**
  * Investigation chat (spec 009): the messages of a session, and sends, the first of
  * which creates the incident's default session.
@@ -129,6 +132,9 @@ public class InvestigationChat {
         FirstMessageRequest request = FirstMessageRequest.from(body);
 
         return transactionTemplate.execute(transaction -> {
+            logStartAndCompletion(log, "Investigation message acceptance", "actorId={} projectId={} incidentId={}",
+                    actorId, projectId, incidentId);
+
             IncidentRecord incident = investigationAccess.lockForNewSession(actorId, projectId, incidentId);
             requireActiveInvestigation(incident);
             if (incident.version() != request.incidentVersion()) {
@@ -148,8 +154,9 @@ public class InvestigationChat {
             }
             UUID sessionId = sessionRepository.insert(incidentId, true, InvestigationSessionRepository.DEFAULT_TITLE,
                     model.id(), actorId);
-            log.info("Investigation session created: sessionId={} incidentId={} userId={} modelId={}", sessionId,
-                    incidentId, actorId, model.id());
+            logAfterCommit(() -> log.info(
+                    "Investigation session created: sessionId={} incidentId={} userId={} modelId={}", sessionId,
+                    incidentId, actorId, model.id()));
 
             return admit(actorId, incident, sessionId, model, request.prompt());
         });
@@ -160,6 +167,9 @@ public class InvestigationChat {
         FollowUpMessageRequest request = FollowUpMessageRequest.from(body);
 
         return transactionTemplate.execute(transaction -> {
+            logStartAndCompletion(log, "Investigation message acceptance",
+                    "actorId={} projectId={} incidentId={} sessionId={}", actorId, projectId, incidentId, sessionId);
+
             IncidentRecord incident = investigationAccess.lockForExistingSession(actorId, projectId, incidentId);
             InvestigationSession session = sessionRepository.find(incidentId, sessionId)
                     .orElseThrow(InvestigationErrors::sessionNotFound);
@@ -192,7 +202,8 @@ public class InvestigationChat {
 
         List<InvestigationMessage> history = messageRepository.listAll(sessionId);
         UUID replyId = messageRepository.insertPair(sessionId, prompt, model.id());
-        log.info("Investigation message accepted: sessionId={} messageId={} userId={}", sessionId, replyId, actorId);
+        logAfterCommit(() -> log.info("Investigation message accepted: sessionId={} messageId={} userId={}",
+                sessionId, replyId, actorId));
 
         ModelCall call = investigationContext.buildCall(model, incident, history, prompt, actorId);
         return new AgentTurn(UUID.fromString(RequestId.current()), replyId,

@@ -3,10 +3,11 @@ import { asObject, invalidResponse, nullableString, pageOf, requiredString, type
 import { MAX_PAGE_SIZE } from '@/api/pagination'
 import type { ListResource } from '@/api/queries'
 import { fetchAllPages } from '@/features/access/grants'
-import { incidentKeys, type UserReference } from '@/features/incidents/incident-api'
+import { incidentKeys } from '@/features/incidents/incident-api'
 import { readStreamedReply } from '@/features/project-chat/chat-api'
 import { projectPath } from '@/features/projects/project-api'
 import type { Session } from '@/features/session/session'
+import type { UserReference } from '@/features/users/user-api'
 
 export const MESSAGE_ROLES = ['USER', 'ASSISTANT'] as const
 export const MESSAGE_STATUSES = ['PENDING', 'COMPLETE', 'FAILED', 'INTERRUPTED'] as const

@@ -4,16 +4,16 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import { toRequestError } from '@/api/request-error'
-import { LoadingState } from '@/components/states'
+import { LoadingState, ServerError } from '@/components/states'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { RequirePermission } from '@/features/access/access-denied'
 import { useAccess } from '@/features/access/use-access'
-import { formatDateTime, userLabel } from '@/features/incidents/incident-labels'
-import { ServerError } from '@/features/incidents/new-incident-page'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
+import { userLabel } from '@/features/users/user-api'
 import { logDebug } from '@/lib/logger'
+import { formatDateTime } from '@/lib/utils'
 import { DocumentContentView } from './document-content-view'
 import { DocumentLoadFailure } from './document-load-failure'
 import { fetchVersion, knowledgeKeys, rollBack, type DocumentVersion, type KnowledgeDocument } from './knowledge-api'
@@ -40,6 +40,7 @@ function VersionDetails({ projectId, documentId, versionId }: { projectId: strin
   })
 
   const failed = [document, version].find((query) => query.status === 'error')
+
   if (failed) {
     return (
       <DocumentLoadFailure
@@ -49,6 +50,7 @@ function VersionDetails({ projectId, documentId, versionId }: { projectId: strin
       />
     )
   }
+
   if (!document.data || !version.data) return <LoadingState label="Loading version…" />
 
   const isCurrent = document.data.currentVersionId === versionId
@@ -104,6 +106,7 @@ function RollBack({
 
   function close() {
     setIsConfirming(false)
+
     // The refusal may mean the document changed: read it again before another attempt.
     if (failure) void queryClient.invalidateQueries({ queryKey: documentKey })
     change.reset()

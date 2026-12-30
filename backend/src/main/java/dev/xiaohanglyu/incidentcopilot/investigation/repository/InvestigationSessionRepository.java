@@ -7,9 +7,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import dev.xiaohanglyu.incidentcopilot.access.dto.UserReference;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
-import dev.xiaohanglyu.incidentcopilot.incident.dto.UserReference;
 import dev.xiaohanglyu.incidentcopilot.investigation.domain.InvestigationSession;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;

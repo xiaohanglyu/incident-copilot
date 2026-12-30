@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-import dev.xiaohanglyu.incidentcopilot.incident.dto.UserReference;
+import dev.xiaohanglyu.incidentcopilot.access.dto.UserReference;
 import dev.xiaohanglyu.incidentcopilot.knowledge.domain.DocumentSource;
 import dev.xiaohanglyu.incidentcopilot.knowledge.domain.DocumentStatus;
 import dev.xiaohanglyu.incidentcopilot.knowledge.domain.DocumentType;

@@ -64,6 +64,7 @@ public class DocumentPublication {
         requireDocument(projectId, documentId);
         DocumentDraftView draft = draftRepository.find(projectId, documentId)
                 .orElseThrow(KnowledgeErrors::draftAlreadyPublished);
+
         if (draft.revision() != expectedDraftRevision) {
             throw KnowledgeErrors.staleDraftRevision();
         }
@@ -91,12 +92,15 @@ public class DocumentPublication {
         lockAndAuthorize(actorId, projectId);
         DocumentView document = requireDocument(projectId, documentId);
         DocumentVersionView earlier = requireVersion(projectId, documentId, versionId);
+
         if (document.hasDraft()) {
             throw KnowledgeErrors.draftExists();
         }
+
         if (document.revision() != expectedRevision) {
             throw KnowledgeErrors.staleDocumentRevision();
         }
+
         if (documentRepository.isTitleTakenByAnother(document.knowledgeBaseId(), earlier.title(), documentId)) {
             throw KnowledgeErrors.documentTitleExists();
         }

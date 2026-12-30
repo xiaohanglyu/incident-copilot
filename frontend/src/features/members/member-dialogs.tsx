@@ -9,6 +9,7 @@ import type { ProjectRole } from '@/features/access/roles'
 import { useRefreshGrants } from '@/features/access/use-access'
 import { personLabel } from '@/features/session/profile'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
+import { logDebug } from '@/lib/logger'
 import { memberKeys, removeMember, replaceMemberRoles, type Member } from './member-api'
 import { RoleCheckboxes } from './role-checkboxes'
 
@@ -57,6 +58,7 @@ export function MemberRolesDialog({ projectId, member, open, onOpenChange }: Mem
       return
     }
     setRolesError(undefined)
+    logDebug('user.action', { action: 'change-member-roles', projectId, userId: member.userId })
     save.mutate(roles)
   }
 
@@ -107,6 +109,12 @@ export function RemoveMemberDialog({ projectId, member, open, onOpenChange }: Me
     `${name} was removed from the project`,
     () => onOpenChange(false),
   )
+
+  function submit() {
+    logDebug('user.action', { action: 'remove-member', projectId, userId: member.userId })
+    remove.mutate()
+  }
+
   return (
     <Dialog
       open={open}
@@ -131,7 +139,7 @@ export function RemoveMemberDialog({ projectId, member, open, onOpenChange }: Me
           <DialogClose asChild>
             <Button variant="outline">Cancel</Button>
           </DialogClose>
-          <Button variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate()}>
+          <Button variant="destructive" disabled={remove.isPending} onClick={submit}>
             Remove
           </Button>
         </DialogFooter>

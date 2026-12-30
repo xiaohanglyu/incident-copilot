@@ -1,5 +1,5 @@
 import { StatusBadge, type StatusTone } from '@/components/status-badge'
-import type { IncidentEvent, IncidentStatus, Severity, TransitionName, UserReference } from './incident-api'
+import type { IncidentEvent, IncidentStatus, Severity, TransitionName } from './incident-api'
 
 const STATUS: Record<IncidentStatus, { label: string; tone: StatusTone }> = {
   OPEN: { label: 'Open', tone: 'info' },
@@ -49,21 +49,11 @@ export function SeverityBadge({ severity }: { severity: Severity }) {
   )
 }
 
-export function userLabel(user: UserReference) {
-  return user.displayName?.trim() || user.id
-}
-
 /** One line saying what an event recorded. */
 export function describeEvent(event: IncidentEvent) {
   if (event.eventType === 'CREATED') return 'Reported the incident'
   if (event.eventType === 'DETAILS_UPDATED') return 'Updated the details'
   return `Changed status from ${statusLabel(event.previousStatus!)} to ${statusLabel(event.newStatus!)}`
-}
-
-export function formatDateTime(value: string | null) {
-  if (!value) return 'Unknown'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
 }
 
 /** Why an action is unavailable, in words. */

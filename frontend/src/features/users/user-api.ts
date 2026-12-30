@@ -6,6 +6,9 @@ import { userQueryKey } from '@/features/session/session-context'
 
 export type AccountStatus = ProjectStatus
 
+/** A user named on another record, such as who reported an incident. */
+export type UserReference = { id: string; displayName: string | null }
+
 export type UserSummary = {
   id: string
   displayName: string | null
@@ -81,6 +84,10 @@ export function replaceGlobalRoles(requester: Requester, userId: string, roles: 
 
 export function changeUserStatus(requester: Requester, userId: string, status: AccountStatus) {
   return requester.request(`${userPath(userId)}/status`, { method: 'PATCH', body: { status } })
+}
+
+export function userLabel(user: UserReference) {
+  return user.displayName?.trim() || user.id
 }
 
 export function formatTime(value: string | null): string {

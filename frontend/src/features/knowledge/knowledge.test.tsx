@@ -176,6 +176,7 @@ function knowledgeBackend({ isEmpty = false, handlers = {} as Handlers, permissi
       [`POST ${versionsPath}`]: (request) => {
         writes.push(request)
         const body = request.body as { revision: number }
+
         if (!state.hasDraft || body.revision !== state.draft.revision) {
           return apiError(409, 'DOCUMENT_DRAFT_REVISION_CONFLICT', 'Someone else saved this draft.')
         }
@@ -186,6 +187,7 @@ function knowledgeBackend({ isEmpty = false, handlers = {} as Handlers, permissi
       [`POST ${versionsPath}/version-1/rollback`]: (request) => {
         writes.push(request)
         const body = request.body as { revision: number }
+
         if (body.revision !== state.document.revision) return apiError(409, 'DOCUMENT_REVISION_CONFLICT', 'The document changed.')
         return addVersion(state.versions[0]!)
       },
@@ -404,7 +406,9 @@ describe('Published document', () => {
     await actor.click(publish)
 
     await waitFor(() => expect(router.state.location.pathname).toBe(documentPage))
-    expect(await screen.findByRole('heading', { name: 'Steps done' })).toBeInTheDocument()
+    // The editor's preview has the same heading, so look only in the published content.
+    const published = await screen.findByRole('article', { name: 'Document content' })
+    expect(within(published).getByRole('heading', { name: 'Steps done' })).toBeInTheDocument()
     expect(screen.getByText(/Published v1/)).toBeInTheDocument()
     expect(backend.writes[1]!.body).toEqual({ revision: 2 })
   })
@@ -456,8 +460,9 @@ describe('Published document', () => {
     await actor.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Roll back' }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe(documentPage))
-    expect(await screen.findByRole('heading', { name: 'Published 1' })).toBeInTheDocument()
     expect(await screen.findByText(/Published v3/)).toBeInTheDocument()
+    const published = screen.getByRole('article', { name: 'Document content' })
+    expect(within(published).getByRole('heading', { name: 'Published 1' })).toBeInTheDocument()
     expect(backend.writes[0]!.body).toEqual({ revision: 1 })
   })
 

@@ -6,8 +6,9 @@ import { listQueryOptions } from '@/api/queries'
 import { toRequestError } from '@/api/request-error'
 import { PaginationControls } from '@/components/pagination-controls'
 import { ErrorState, LoadingState } from '@/components/states'
-import { formatDateTime, userLabel } from '@/features/incidents/incident-labels'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
+import { userLabel } from '@/features/users/user-api'
+import { formatDateTime } from '@/lib/utils'
 import { versionList, type KnowledgeDocument } from './knowledge-api'
 
 /** Every publication of the document, newest first. */

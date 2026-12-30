@@ -13,6 +13,7 @@ import { incidentKeys, incidentList, type IncidentFilters } from '@/features/inc
 import { fetchSessions, investigationKeys } from '@/features/investigation/investigation-api'
 import { useProject } from '@/features/projects/use-projects'
 import { useCurrentUser, useSession } from '@/features/session/session-context'
+import { logDebug } from '@/lib/logger'
 import { executeTool, type Tool, type ToolScope } from './tool-api'
 
 type Props = { projectId: string; tool: Tool }
@@ -108,12 +109,6 @@ function ExecutionForm({ scope, tool }: { scope: ToolScope; tool: Tool }) {
     mutationFn: (inputs: Record<string, string | number>) => executeTool(session, scope, tool.name, inputs),
     retry: false,
     gcTime: 0,
-    onMutate: () => console.debug('Tool test started', { tool: tool.name }),
-    onSuccess: ({ executionId, durationMs }) => console.debug('Tool test succeeded', { executionId, durationMs }),
-    onError: (failure) => {
-      const error = toRequestError(failure)
-      console.debug('Tool test failed', { kind: error.kind, requestId: error.requestId })
-    },
   })
 
   return (
@@ -128,6 +123,8 @@ function ExecutionForm({ scope, tool }: { scope: ToolScope; tool: Tool }) {
         inputs[field.name] = field.types.includes('integer') && /^[+-]?\d+$/.test(value) && Number.isSafeInteger(Number(value))
           ? Number(value) : value
       }
+
+      logDebug('user.action', { action: 'test-tool', ...scope, toolName: tool.name })
       execution.mutate(inputs)
     }}>
       {tool.inputs.map((field) => (

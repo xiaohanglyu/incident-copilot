@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
+import { captureLogs } from '@/test/capture-logs'
 import { renderApp } from '@/test/render-app'
 import { adminGrants, apiError, deferred, json, page, testBackend } from '@/test/test-backend'
 import { formatDuration } from './connection-test'
@@ -74,6 +75,16 @@ describe('Provider connection test', () => {
     expect(within(listings).getByText('local-b display').closest('li')).toHaveTextContent('Not listed')
     expect(screen.getByRole('button', { name: 'Test again' })).toBeEnabled()
     expect(server.calls('POST', '/api/v1/model-providers/local/connection-tests')).toHaveLength(1)
+  })
+
+  it('logs each test with its provider', async () => {
+    const logs = captureLogs()
+    await renderApp('/admin/model-providers/local', backend(() => json(result('CONNECTED'))))
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Test connection' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Test again' }))
+
+    expect(logs.find('user.action', { action: 'test-provider-connection', providerId: 'local' })).toHaveLength(2)
   })
 
   it('says what to check when the provider does not answer, and leaves listing unknown', async () => {

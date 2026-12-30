@@ -559,17 +559,21 @@ export class MockBackend {
 
     const knowledgeMatch = path.match(/^\/api\/v1\/projects\/([^/]+)\/(knowledge-bases|documents)(?:\/([^/]+)(\/draft)?)?$/)
     const versionMatch = path.match(/^\/api\/v1\/projects\/([^/]+)\/documents\/([^/]+)\/versions(?:\/([^/]+)(\/rollback)?)?$/)
+
     if (knowledgeMatch || versionMatch) {
       const projectId = (knowledgeMatch ?? versionMatch)![1]!
       const isRead = method === 'GET' && !knowledgeMatch?.[4]
+
       if (!this.can(me, isRead ? 'VIEW_DOCUMENTS' : 'MANAGE_DOCUMENTS', projectId)) return error(403, 'FORBIDDEN')
     }
+
     if (versionMatch) {
       const [, projectId, id, versionId] = versionMatch
       return this.answerVersions(me, projectId!, id!, versionId, method, search, input)
     }
     if (knowledgeMatch) {
       const [, projectId, collection, id, draft] = knowledgeMatch
+
       if (collection === 'knowledge-bases') return this.answerKnowledgeBases(me, projectId!, id, method, search, input)
       return this.answerDocuments(me, projectId!, id, draft !== undefined, method, search, input)
     }
@@ -1147,18 +1151,25 @@ export class MockBackend {
     input: Record<string, unknown>,
   ): Reply {
     const document = this.visibleDocuments(me, projectId).find(({ id }) => id === documentId)
+
     if (!document) return error(404, 'DOCUMENT_NOT_FOUND')
     const versions = (document.versions ??= [])
     const view = (version: MockVersion) => ({ ...version, publishedBy: this.person(version.publishedBy) })
+
     if (method === 'GET' && !versionId) return this.page([...versions].reverse().map(view), search)
 
     const earlier = versions.find(({ id }) => id === versionId)
+
     if (versionId && !earlier) return error(404, 'DOCUMENT_VERSION_NOT_FOUND')
+
     if (method === 'GET') return { status: 200, body: view(earlier!) }
 
     const hasDraft = versions.length === 0 || Boolean(document.hasDraft)
+
     if (earlier && hasDraft) return error(409, 'DOCUMENT_DRAFT_EXISTS', 'This document has unpublished changes.')
+
     if (earlier && input.revision !== document.revision) return error(409, 'DOCUMENT_REVISION_CONFLICT', 'The document changed.')
+
     if (!earlier && (!hasDraft || input.revision !== document.draft.revision)) {
       return error(409, 'DOCUMENT_DRAFT_REVISION_CONFLICT', 'Someone else saved this draft.')
     }

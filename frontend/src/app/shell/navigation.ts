@@ -36,6 +36,7 @@ export function navigationSections(
       items.push({ to: `/projects/${projectId}/incidents`, label: 'Incidents', icon: Siren })
     }
     if (isProjectActive) items.push({ to: `/projects/${projectId}/chat`, label: 'Project Chat', icon: MessagesSquare })
+
     if (access.can('VIEW_DOCUMENTS', projectId)) {
       items.push({ to: `/projects/${projectId}/knowledge`, label: 'Knowledge', icon: BookOpen })
     }

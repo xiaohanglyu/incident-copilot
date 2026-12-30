@@ -23,6 +23,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
+import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logAfterCommit;
+import static dev.xiaohanglyu.incidentcopilot.common.logging.TransactionLogging.logStartAndCompletion;
+
 /**
  * Session management (spec 010): listing, opening, New Chat, renaming, and changing the
  * model. None of it calls a model, and none of it changes the incident or its version.
@@ -88,6 +91,9 @@ public class InvestigationSessions {
         NewSessionRequest request = NewSessionRequest.from(body);
 
         UUID sessionId = transactionTemplate.execute(transaction -> {
+            logStartAndCompletion(log, "Investigation session creation", "actorId={} projectId={} incidentId={}",
+                    actorId, projectId, incidentId);
+
             IncidentRecord incident = investigationAccess.lockForNewSession(actorId, projectId, incidentId);
             investigationAccess.requireInvestigating(incident);
             ModelDefinition model = modelRegistry.findModel(request.modelId())
@@ -97,8 +103,9 @@ public class InvestigationSessions {
             boolean isDefault = sessionRepository.findDefault(incident.id()).isEmpty();
             String title = request.title() == null ? InvestigationSessionRepository.NEW_CHAT_TITLE : request.title();
             UUID created = sessionRepository.insert(incident.id(), isDefault, title, model.id(), actorId);
-            log.info("Investigation session created: sessionId={} incidentId={} userId={} modelId={}", created,
-                    incident.id(), actorId, model.id());
+            logAfterCommit(() -> log.info(
+                    "Investigation session created: sessionId={} incidentId={} userId={} modelId={}", created,
+                    incident.id(), actorId, model.id()));
             return created;
         });
 
@@ -114,6 +121,9 @@ public class InvestigationSessions {
         SessionUpdateRequest request = SessionUpdateRequest.from(body);
 
         transactionTemplate.executeWithoutResult(transaction -> {
+            logStartAndCompletion(log, "Investigation session update",
+                    "actorId={} projectId={} incidentId={} sessionId={}", actorId, projectId, incidentId, sessionId);
+
             IncidentRecord incident = investigationAccess.lockForExistingSession(actorId, projectId, incidentId);
             investigationAccess.requireInvestigating(incident);
             InvestigationSession session = sessionRepository.find(incident.id(), sessionId)
@@ -138,8 +148,8 @@ public class InvestigationSessions {
             if (!updated) {
                 throw InvestigationErrors.sessionVersionConflict();
             }
-            log.info("Investigation session updated: sessionId={} userId={} change={}", session.id(), actorId,
-                    request.title() != null ? "TITLE" : "MODEL");
+            logAfterCommit(() -> log.info("Investigation session updated: sessionId={} userId={} change={}",
+                    session.id(), actorId, request.title() != null ? "TITLE" : "MODEL"));
         });
 
         return get(actorId, projectId, incidentId, sessionId);

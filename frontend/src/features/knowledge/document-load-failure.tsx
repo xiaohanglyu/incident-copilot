@@ -14,6 +14,7 @@ export function DocumentLoadFailure({
   onRetry: () => void
 }) {
   if (error.kind === 'forbidden') return <AccessDenied />
+
   if (error.status === 404) {
     return (
       <EmptyState title="Document not found">

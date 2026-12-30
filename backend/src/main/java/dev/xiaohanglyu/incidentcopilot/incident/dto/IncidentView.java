@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import dev.xiaohanglyu.incidentcopilot.access.dto.UserReference;
 import dev.xiaohanglyu.incidentcopilot.incident.domain.IncidentStatus;
 import dev.xiaohanglyu.incidentcopilot.incident.domain.Severity;
 

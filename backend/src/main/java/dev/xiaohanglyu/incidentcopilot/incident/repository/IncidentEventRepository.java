@@ -3,12 +3,12 @@ package dev.xiaohanglyu.incidentcopilot.incident.repository;
 import java.util.List;
 import java.util.UUID;
 
+import dev.xiaohanglyu.incidentcopilot.access.dto.UserReference;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import dev.xiaohanglyu.incidentcopilot.incident.domain.IncidentEventType;
 import dev.xiaohanglyu.incidentcopilot.incident.domain.IncidentStatus;
 import dev.xiaohanglyu.incidentcopilot.incident.dto.IncidentEventView;
-import dev.xiaohanglyu.incidentcopilot.incident.dto.UserReference;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 

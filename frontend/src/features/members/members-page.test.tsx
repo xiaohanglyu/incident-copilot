@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
+import { captureLogs } from '@/test/capture-logs'
 import { renderApp } from '@/test/render-app'
 import { alice, apiError, json, ownerOf, page, testBackend, type TestRequest } from '@/test/test-backend'
 import type { Member } from './member-api'
@@ -130,6 +131,40 @@ describe('Members page', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save roles' }))
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('at least one active owner')
+  })
+
+  it('logs adding, changing and removing a member without personal details', async () => {
+    const logs = captureLogs()
+    const backend = testBackend({
+      grants: ownerOf(PROJECT),
+      handlers: {
+        'GET /api/v1/projects': ({ search }) => page([project], search),
+        [`GET /api/v1/projects/${PROJECT}/members`]: ({ search }) => page([self, bob], search),
+        [`POST /api/v1/projects/${PROJECT}/members`]: () => json(bob, 201),
+        [`PUT /api/v1/projects/${PROJECT}/members/${BOB}/roles`]: () => new Response(null, { status: 204 }),
+        [`DELETE /api/v1/projects/${PROJECT}/members/${BOB}`]: () => new Response(null, { status: 204 }),
+      },
+    })
+    await renderApp(`/projects/${PROJECT}/members`, backend)
+    await screen.findByRole('table', { name: 'Members' })
+
+    await userEvent.type(screen.getByLabelText('Email or user ID'), 'bob@example.com')
+    await chooseRole('Stakeholder')
+    await userEvent.click(screen.getByRole('button', { name: 'Add member' }))
+    await waitFor(() => expect(screen.getByLabelText('Email or user ID')).toHaveValue(''))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit roles of Bob Li' }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save roles' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Bob Li' }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    expect(logs.find('user.action', { action: 'add-member', projectId: PROJECT })).toHaveLength(1)
+    expect(logs.find('user.action', { action: 'change-member-roles', projectId: PROJECT, userId: BOB })).toHaveLength(1)
+    expect(logs.find('user.action', { action: 'remove-member', projectId: PROJECT, userId: BOB })).toHaveLength(1)
+    for (const personal of ['Bob Li', 'bob@example.com']) expect(logs.text()).not.toContain(personal)
   })
 
   it('hides the members on a 403 and keeps the session', async () => {
