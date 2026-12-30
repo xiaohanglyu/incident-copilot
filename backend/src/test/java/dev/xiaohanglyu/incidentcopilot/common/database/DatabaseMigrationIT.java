@@ -64,7 +64,7 @@ class DatabaseMigrationIT {
         List<String> versions = jdbcTemplate.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class);
 
-        assertThat(versions).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "11");
+        assertThat(versions).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
         assertThat(jdbcTemplate.queryForObject("SHOW server_version", String.class)).startsWith("18.7");
     }
 
@@ -173,12 +173,22 @@ class DatabaseMigrationIT {
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> database.update("UPDATE tool_execution SET status = 'FAILED'"))
                 .isInstanceOf(DataIntegrityViolationException.class);
+
+        // V10 keeps the existing records and lets one request run several tools.
+        assertThat(Flyway.configure().dataSource(source).target("10").load().migrate().migrationsExecuted).isOne();
+        String insertForSameRequest = """
+                INSERT INTO tool_execution (request_id, executed_by, project_id, incident_id, session_id, tool_name, status)
+                SELECT request_id, executed_by, project_id, incident_id, session_id, 'get_incident', 'RUNNING'
+                FROM tool_execution
+                """;
+        assertThat(database.update(insertForSameRequest)).isOne();
+        assertThat(database.queryForObject("SELECT count(*) FROM tool_execution", Integer.class)).isEqualTo(2);
     }
 
     @Test
     void addsKnowledgeBasesToAnExistingProjectAndKeepsReferencesInsideIt() {
         DataSource source = dataSourceFor(freshDatabase("knowledge_base_upgrade"));
-        Flyway.configure().dataSource(source).target("9").load().migrate();
+        Flyway.configure().dataSource(source).target("10").load().migrate();
         JdbcTemplate database = new JdbcTemplate(source);
         UUID actor = database.queryForObject("""
                 INSERT INTO app_user (issuer, subject, created_at, updated_at, last_login_at)

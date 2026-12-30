@@ -35,6 +35,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class InvestigationContextTest {
 
+    /** Follows every system prompt, so an external one cannot drop the outcome line. */
+    private static final String AGENT_LOOP_RULES = InvestigationContext
+            .readSystemPrompt(new ClassPathResource("prompts/agent-loop.md"));
+
     private static final UUID SESSION = UUID.randomUUID();
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final ModelDefinition MODEL = new ModelDefinition("primary-chat",
@@ -81,7 +85,7 @@ class InvestigationContextTest {
                 List.of(user(1, "Why slow?"), reply(2, MessageStatus.COMPLETE, "The database.")), "What next?",
                 userId);
 
-        assertThat(call.systemPrompt()).isEqualTo("Investigate carefully.");
+        assertThat(call.systemPrompt()).isEqualTo("Investigate carefully.\n\n" + AGENT_LOOP_RULES);
         assertThat(call.earlierTurns()).extracting(turn -> turn.role() + ":" + turn.content()).containsExactly(
                 "USER:" + InvestigationContext.formatIncident(incident), "USER:Why slow?", "ASSISTANT:The database.");
         assertThat(call.prompt()).isEqualTo("What next?");
@@ -140,6 +144,7 @@ class InvestigationContextTest {
         String prompt = InvestigationContext.readSystemPrompt(new ClassPathResource("prompts/investigation.md"));
 
         assertThat(prompt).isNotBlank().contains("<incident>");
+        assertThat(AGENT_LOOP_RULES).contains("OUTCOME: COMPLETED", "OUTCOME: INCONCLUSIVE");
     }
 
     @Test
@@ -151,9 +156,9 @@ class InvestigationContextTest {
         Files.writeString(file, "Second instructions.");
         InvestigationContext afterRestart = new InvestigationContext(properties(new FileSystemResource(file)));
 
-        assertThat(callOf(before).systemPrompt()).isEqualTo("First instructions.");
+        assertThat(callOf(before).systemPrompt()).isEqualTo("First instructions.\n\n" + AGENT_LOOP_RULES);
         assertThat(afterRestart.buildCall(MODEL, incident(fullDetails("x")), List.of(), "Hi", UUID.randomUUID())
-                .systemPrompt()).isEqualTo("Second instructions.");
+                .systemPrompt()).isEqualTo("Second instructions.\n\n" + AGENT_LOOP_RULES);
     }
 
     @Test

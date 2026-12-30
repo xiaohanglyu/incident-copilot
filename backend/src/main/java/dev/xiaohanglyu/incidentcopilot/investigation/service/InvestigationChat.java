@@ -1,8 +1,12 @@
 package dev.xiaohanglyu.incidentcopilot.investigation.service;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import dev.xiaohanglyu.incidentcopilot.agent.domain.AgentTurn;
+import dev.xiaohanglyu.incidentcopilot.common.filter.RequestId;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageQuery;
 import dev.xiaohanglyu.incidentcopilot.common.pagination.PageResponse;
 import dev.xiaohanglyu.incidentcopilot.incident.domain.IncidentStatus;
@@ -23,6 +27,7 @@ import dev.xiaohanglyu.incidentcopilot.model.domain.ModelDefinition;
 import dev.xiaohanglyu.incidentcopilot.model.exception.ModelErrors;
 import dev.xiaohanglyu.incidentcopilot.model.service.ModelCallability;
 import dev.xiaohanglyu.incidentcopilot.model.service.ModelRegistry;
+import dev.xiaohanglyu.incidentcopilot.tool.domain.InvestigationScope;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -40,7 +45,7 @@ import tools.jackson.databind.JsonNode;
  * <p>A send is admitted in one transaction that holds the incident's lock: it rechecks
  * access, status, version, and the model, and commits any start of investigation, the new
  * default session, and the message pair together. A rejected send changes nothing. The
- * model is called only after that commit, by {@link InvestigationReplies}.
+ * agent loop starts only after that commit, by {@link InvestigationReplies}.
  */
 @Service
 public class InvestigationChat {
@@ -57,12 +62,13 @@ public class InvestigationChat {
     private final ModelRegistry modelRegistry;
     private final ModelCallability modelCallability;
     private final TransactionTemplate transactionTemplate;
+    private final Clock clock;
 
     InvestigationChat(InvestigationAccess investigationAccess, IncidentRepository incidentRepository,
             IncidentManagement incidentManagement, InvestigationSessionRepository sessionRepository,
             InvestigationMessageRepository messageRepository, InvestigationReplies investigationReplies,
             InvestigationContext investigationContext, ModelRegistry modelRegistry,
-            ModelCallability modelCallability, TransactionTemplate transactionTemplate) {
+            ModelCallability modelCallability, TransactionTemplate transactionTemplate, Clock clock) {
         this.investigationAccess = investigationAccess;
         this.incidentRepository = incidentRepository;
         this.incidentManagement = incidentManagement;
@@ -73,6 +79,7 @@ public class InvestigationChat {
         this.modelRegistry = modelRegistry;
         this.modelCallability = modelCallability;
         this.transactionTemplate = transactionTemplate;
+        this.clock = clock;
     }
 
     /** A page of the session's messages, newest first. An abandoned pending reply is expired first. */
@@ -93,8 +100,8 @@ public class InvestigationChat {
      * OPEN this also starts the investigation, as the sender.
      */
     public InvestigationMessageView sendFirstMessage(UUID actorId, UUID projectId, UUID incidentId, JsonNode body) {
-        AdmittedMessage admitted = admitFirstMessage(actorId, projectId, incidentId, body);
-        return InvestigationMessageView.from(investigationReplies.replyTo(admitted));
+        AgentTurn turn = admitFirstMessage(actorId, projectId, incidentId, body);
+        return InvestigationMessageView.from(investigationReplies.replyTo(turn));
     }
 
     /**
@@ -108,8 +115,8 @@ public class InvestigationChat {
     /** Sends a message in an existing session, with the session's own model. */
     public InvestigationMessageView sendMessage(UUID actorId, UUID projectId, UUID incidentId, UUID sessionId,
             JsonNode body) {
-        AdmittedMessage admitted = admitMessage(actorId, projectId, incidentId, sessionId, body);
-        return InvestigationMessageView.from(investigationReplies.replyTo(admitted));
+        AgentTurn turn = admitMessage(actorId, projectId, incidentId, sessionId, body);
+        return InvestigationMessageView.from(investigationReplies.replyTo(turn));
     }
 
     /** As {@link #sendMessage}, but the reply arrives as text pieces after the message is admitted. */
@@ -118,7 +125,7 @@ public class InvestigationChat {
         return investigationReplies.streamReply(admitMessage(actorId, projectId, incidentId, sessionId, body));
     }
 
-    private AdmittedMessage admitFirstMessage(UUID actorId, UUID projectId, UUID incidentId, JsonNode body) {
+    private AgentTurn admitFirstMessage(UUID actorId, UUID projectId, UUID incidentId, JsonNode body) {
         FirstMessageRequest request = FirstMessageRequest.from(body);
 
         return transactionTemplate.execute(transaction -> {
@@ -148,7 +155,7 @@ public class InvestigationChat {
         });
     }
 
-    private AdmittedMessage admitMessage(UUID actorId, UUID projectId, UUID incidentId, UUID sessionId,
+    private AgentTurn admitMessage(UUID actorId, UUID projectId, UUID incidentId, UUID sessionId,
             JsonNode body) {
         FollowUpMessageRequest request = FollowUpMessageRequest.from(body);
 
@@ -175,8 +182,9 @@ public class InvestigationChat {
      * Commits the message pair and builds the call from the incident as it stands and the
      * turns completed before it.
      */
-    private AdmittedMessage admit(UUID actorId, IncidentRecord incident, UUID sessionId, ModelDefinition model,
+    private AgentTurn admit(UUID actorId, IncidentRecord incident, UUID sessionId, ModelDefinition model,
             String prompt) {
+        Instant admittedAt = clock.instant();
         investigationReplies.expireAbandonedReplies(sessionId);
         if (messageRepository.hasPendingReply(sessionId)) {
             throw InvestigationErrors.replyPending();
@@ -187,7 +195,8 @@ public class InvestigationChat {
         log.info("Investigation message accepted: sessionId={} messageId={} userId={}", sessionId, replyId, actorId);
 
         ModelCall call = investigationContext.buildCall(model, incident, history, prompt, actorId);
-        return new AdmittedMessage(incident.projectId(), incident.id(), sessionId, replyId, call);
+        return new AgentTurn(UUID.fromString(RequestId.current()), replyId,
+                new InvestigationScope(incident.projectId(), incident.id(), sessionId), call, admittedAt);
     }
 
     private static void requireActiveInvestigation(IncidentRecord incident) {

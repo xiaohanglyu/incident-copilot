@@ -43,6 +43,20 @@ describe('test model provider', () => {
     }
   })
 
+  it('starts an investigation reply with its outcome line', async () => {
+    const response = await fetch(`${provider.url}/v1/chat/completions`, {
+      method: 'POST',
+      body: JSON.stringify({
+        messages: [
+          { role: 'system', content: 'Investigate.' },
+          { role: 'user', content: 'hello' },
+        ],
+      }),
+    })
+
+    expect((await response.json()).choices[0].message.content).toBe('OUTCOME: COMPLETED\nEcho: hello')
+  })
+
   it('records a hang-up when the caller disconnects during a slow reply', async () => {
     const caller = new AbortController()
     const response = await streamReply('[slow] hello', caller.signal)

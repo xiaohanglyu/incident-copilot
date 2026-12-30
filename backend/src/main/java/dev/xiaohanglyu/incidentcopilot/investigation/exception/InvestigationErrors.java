@@ -6,6 +6,8 @@ import org.springframework.http.HttpStatus;
 /** Investigation chat's own errors. Model and incident errors keep their own codes. */
 public final class InvestigationErrors {
 
+    private static final String REPLY_INTERRUPTED = "REPLY_INTERRUPTED";
+
     private InvestigationErrors() {
     }
 
@@ -35,7 +37,11 @@ public final class InvestigationErrors {
     }
 
     public static ApiException replyInterrupted() {
-        return new ApiException(HttpStatus.CONFLICT, "REPLY_INTERRUPTED",
+        return new ApiException(HttpStatus.CONFLICT, REPLY_INTERRUPTED,
                 "The reply was not saved: the investigation ended or you can no longer send.");
+    }
+
+    public static boolean isReplyInterrupted(Throwable failure) {
+        return failure instanceof ApiException error && REPLY_INTERRUPTED.equals(error.code());
     }
 }

@@ -1,6 +1,7 @@
 package dev.xiaohanglyu.incidentcopilot.tool.service;
 
 import java.time.DateTimeException;
+import java.time.Duration;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -29,7 +30,8 @@ class ToolDispatcher {
         this.limits = limits;
     }
 
-    <I extends Record> JsonNode invoke(CopilotTool<I, ?> tool, ToolContext context, JsonNode arguments) {
+    <I extends Record> JsonNode invoke(CopilotTool<I, ?> tool, ToolContext context, JsonNode arguments,
+            Duration remainingTime) {
         I input = inputs.read(arguments, tool.inputType());
 
         // Only the waiting thread can publish a response or finalize the audit row.
@@ -43,7 +45,8 @@ class ToolDispatcher {
         });
 
         long started = System.nanoTime();
-        long budget = TimeUnit.NANOSECONDS.convert(limits.timeout());
+        Duration timeout = remainingTime.compareTo(limits.timeout()) < 0 ? remainingTime : limits.timeout();
+        long budget = TimeUnit.NANOSECONDS.convert(timeout);
         Thread.startVirtualThread(task);
         try {
             JsonNode output = task.get(budget - (System.nanoTime() - started), TimeUnit.NANOSECONDS);

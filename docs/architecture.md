@@ -28,6 +28,7 @@ groups code by domain, then by responsibility within each domain.
 | `authentication` | OIDC sign-in, user identity, session handling, logout, and CSRF protection |
 | `access` | Users, projects, memberships, role assignments, and permission checks |
 | `incident` | Incident reports, search, status transitions, investigator access, and event history |
+| `agent` | Agent loop: model decisions, tool calls, limits, and the final answer for one investigation question |
 | `investigation` | Incident conversations, message history, model context, and reply processing |
 | `knowledge` | Project knowledge bases, their documents, and Markdown drafts |
 | `chat` | Single-prompt Project Chat with a complete or streamed reply and no saved conversation, and the event stream format both chats use |
@@ -67,7 +68,7 @@ Paths are relative to [frontend/src/](../frontend/src/).
 | PostgreSQL and Spring JDBC | Explicit SQL and transactions keep incident changes and their audit events consistent. |
 | Flyway | Versioned migrations make schema changes reproducible across environments. |
 | Jackson, Jakarta Validation and Victools | Tool input records define how arguments are decoded, validated and published as JSON Schema. |
-| Spring AI | Both chat features use a shared interface to call OpenAI-compatible providers. |
+| Spring AI | Both chat features use a shared interface to call OpenAI-compatible providers. The backend runs the requested tools itself, so its limits and records always apply. |
 
 ### Frontend
 
@@ -118,9 +119,21 @@ A test sends no model request and writes no messages or incident events.
 ### Investigation messages
 
 The model call runs outside the database transaction. The server builds each
-call: the global system prompt, the incident as it stands, the completed
-exchanges from the same session, and the new prompt. Only the investigator's
-messages and the replies are saved.
+call: the global system prompt with the agent loop's rules, the incident as it
+stands, the completed exchanges from the same session, and the new prompt. Only
+the investigator's messages and the replies are saved.
+
+The agent loop then answers the question. In each round the model either gives a
+final answer or requests tools. The backend runs the requested tools one at a time
+and sends the results back for the next round. When a limit on rounds, tool calls, or
+consecutive failures is reached, the model gets one last call without tools to
+summarize. One deadline covers the whole question. Before each model call the server
+checks that the sender may still send. The model is offered the available read-only
+tools the sender may use, whatever their source. Tool requests and results stay in
+memory for that question and are never saved.
+
+Both reply modes run the same loop and stream from the provider. Only the final
+answer reaches the reader.
 
 A streamed reply uses the same pending row. About every 250 ms the server checks
 that the sender may still send, saves the text so far, and only then sends that
@@ -134,6 +147,7 @@ sequenceDiagram
     participant API as Spring Boot
     participant DB as PostgreSQL
     participant Model as Model provider
+    participant Tools as Tool execution
     UI->>API: Send a message
     API->>DB: Check project access and lock the incident
     API->>API: Check permissions, version, and model availability
@@ -144,7 +158,13 @@ sequenceDiagram
         API->>DB: Read session history
         API->>DB: Commit incident and session changes with the message pair
         API->>Model: Send system prompt, incident, completed turns, and current prompt
-        Model-->>API: Reply or failure
+        loop Until a final answer or a limit
+            Model-->>API: Tool requests
+            API->>Tools: Run each request and record its outcome
+            Tools-->>API: Results or safe errors
+            API->>Model: Send the results
+        end
+        Model-->>API: Final answer or failure
         API->>DB: Finalize the reply only if still pending
         API-->>UI: Return saved reply or error
     end

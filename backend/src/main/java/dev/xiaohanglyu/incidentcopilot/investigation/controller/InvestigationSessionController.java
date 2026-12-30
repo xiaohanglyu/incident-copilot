@@ -4,6 +4,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import dev.xiaohanglyu.incidentcopilot.agent.config.AgentLoopProperties;
 import dev.xiaohanglyu.incidentcopilot.authentication.AuthenticatedUser;
 import dev.xiaohanglyu.incidentcopilot.chat.controller.ChatEventStream;
 import dev.xiaohanglyu.incidentcopilot.common.filter.RequestId;
@@ -13,7 +14,6 @@ import dev.xiaohanglyu.incidentcopilot.investigation.dto.InvestigationMessageVie
 import dev.xiaohanglyu.incidentcopilot.investigation.dto.InvestigationSessionView;
 import dev.xiaohanglyu.incidentcopilot.investigation.service.InvestigationChat;
 import dev.xiaohanglyu.incidentcopilot.investigation.service.InvestigationSessions;
-import dev.xiaohanglyu.incidentcopilot.model.config.ModelInvocationProperties;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -47,13 +47,13 @@ class InvestigationSessionController {
 
     private final InvestigationChat investigationChat;
     private final InvestigationSessions investigationSessions;
-    private final ModelInvocationProperties invocation;
+    private final AgentLoopProperties agentLoop;
 
     InvestigationSessionController(InvestigationChat investigationChat, InvestigationSessions investigationSessions,
-            ModelInvocationProperties invocation) {
+            AgentLoopProperties agentLoop) {
         this.investigationChat = investigationChat;
         this.investigationSessions = investigationSessions;
-        this.invocation = invocation;
+        this.agentLoop = agentLoop;
     }
 
     @GetMapping
@@ -101,7 +101,7 @@ class InvestigationSessionController {
     SseEmitter streamFirstMessage(@AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID projectId,
             @PathVariable UUID incidentId, @RequestBody JsonNode body) {
         Flux<String> deltas = investigationChat.streamFirstMessage(actor.userId(), projectId, incidentId, body);
-        return ChatEventStream.open(deltas, invocation.timeout(), RequestId.current());
+        return ChatEventStream.open(deltas, agentLoop.timeout(), RequestId.current());
     }
 
     @GetMapping("/{sessionId}/messages")
@@ -123,6 +123,6 @@ class InvestigationSessionController {
     SseEmitter streamMessage(@AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID projectId,
             @PathVariable UUID incidentId, @PathVariable UUID sessionId, @RequestBody JsonNode body) {
         Flux<String> deltas = investigationChat.streamMessage(actor.userId(), projectId, incidentId, sessionId, body);
-        return ChatEventStream.open(deltas, invocation.timeout(), RequestId.current());
+        return ChatEventStream.open(deltas, agentLoop.timeout(), RequestId.current());
     }
 }

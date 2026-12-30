@@ -20,6 +20,7 @@ import dev.xiaohanglyu.incidentcopilot.model.domain.ModelProvider;
 import dev.xiaohanglyu.incidentcopilot.model.exception.ModelErrors;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -27,7 +28,10 @@ import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.tool.definition.DefaultToolDefinition;
 import reactor.core.publisher.Flux;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -152,6 +156,37 @@ class ModelInvokerTest {
         assertThat(isCancelled).isTrue();
     }
 
+    @Test
+    void declaresToolsForADecisionAndPassesOnTheRequestsWithoutRunningThem() {
+        ToolCall requested = new ToolCall("call-1", "function", "probe", "{}");
+        AssistantMessage request = AssistantMessage.builder().content("").toolCalls(List.of(requested)).build();
+        ModelInvoker invoker = invoker(prompt -> reply("", "STOP"), prompt -> Flux.just(new ChatResponse(List.of(
+                new Generation(request, ChatGenerationMetadata.builder().finishReason("TOOL_CALLS").build())))));
+
+        List<AssistantMessage> messages = invoker.streamDecision(CALL, List.of(new UserMessage("Evaluate.")),
+                List.of(new DefaultToolDefinition("probe", "Reads.", "{}"))).collectList().block();
+
+        assertThat(messages).hasSize(1);
+        assertThat(messages.getFirst().getToolCalls()).containsExactly(requested);
+        Prompt prompt = prompts.getFirst();
+        assertThat(prompt.getInstructions()).extracting(Message::getText).containsExactly("Explain\nthis", "Evaluate.");
+        ToolCallingChatOptions options = (ToolCallingChatOptions) prompt.getOptions();
+        assertThat(options.getModel()).as("the model's own options are kept").isEqualTo("provider-name");
+        assertThat(options.getToolCallbacks()).extracting(tool -> tool.getToolDefinition().name())
+                .containsExactly("probe");
+        assertThatThrownBy(() -> options.getToolCallbacks().getFirst().call("{}"))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void declaresNoToolsForASummary() {
+        ModelInvoker invoker = invoker(prompt -> reply("", "STOP"), prompt -> Flux.just(reply("Done.", "STOP")));
+
+        invoker.streamDecision(CALL, List.of(), List.of()).collectList().block();
+
+        assertThat(prompts.getFirst().getOptions()).as("null means the model's own options").isNull();
+    }
+
     private ModelInvoker invoker(Function<Prompt, ChatResponse> call, Function<Prompt, Flux<ChatResponse>> stream) {
         return invoker(Duration.ofSeconds(5), call, stream);
     }
@@ -160,6 +195,11 @@ class ModelInvokerTest {
             Function<Prompt, Flux<ChatResponse>> stream) {
         ModelInvocationProperties invocation = new ModelInvocationProperties(timeout);
         ChatModel chatModel = new ChatModel() {
+            @Override
+            public ChatOptions getOptions() {
+                return ToolCallingChatOptions.builder().model("provider-name").build();
+            }
+
             @Override
             public ChatResponse call(Prompt prompt) {
                 prompts.add(prompt);
