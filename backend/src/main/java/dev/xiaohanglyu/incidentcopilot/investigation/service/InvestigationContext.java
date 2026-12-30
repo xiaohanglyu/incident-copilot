@@ -22,6 +22,7 @@ import dev.xiaohanglyu.incidentcopilot.model.domain.ModelCall;
 import dev.xiaohanglyu.incidentcopilot.model.domain.ModelDefinition;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -29,8 +30,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * What the model is sent for one investigation Send (spec 011), the same for a whole and
- * a streamed reply: the global system prompt, the incident as it stands, the session's
- * completed turns, then the prompt.
+ * a streamed reply: the global system prompt with the agent loop's rules, the
+ * incident as it stands, the session's completed turns, then the prompt.
  *
  * <p>The system prompt is read once, here, at startup. A missing, unreadable, or blank
  * prompt stops the backend. Nothing built here is saved as a chat message or logged.
@@ -46,10 +47,14 @@ class InvestigationContext {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
+    /** How the agent loop works and how an answer ends. An external system prompt cannot leave it out. */
+    static final Resource AGENT_LOOP_PROMPT = new ClassPathResource("prompts/agent-loop.md");
+
     private final String systemPrompt;
 
     InvestigationContext(InvestigationProperties properties) {
-        this.systemPrompt = readSystemPrompt(properties.systemPrompt());
+        this.systemPrompt = readSystemPrompt(properties.systemPrompt()).stripTrailing() + "\n\n"
+                + readSystemPrompt(AGENT_LOOP_PROMPT);
         log.info("Investigation system prompt loaded: location={} length={}", properties.systemPrompt(),
                 systemPrompt.length());
     }

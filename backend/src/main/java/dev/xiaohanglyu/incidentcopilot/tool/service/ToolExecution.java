@@ -1,5 +1,8 @@
 package dev.xiaohanglyu.incidentcopilot.tool.service;
 
+import java.time.Duration;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -33,17 +36,38 @@ public class ToolExecution {
         this.dispatcher = dispatcher;
     }
 
-    // Each audit write commits independently. Never hold a transaction while waiting on a handler.
+    /** The tools the actor may run in this investigation now, whatever their source. */
+    public List<ToolRegistry.Registration> listAuthorizedTools(UUID actor, InvestigationScope scope) {
+        ProjectAccess project = access.authorize(actor, scope);
+        return registry.registrations().stream()
+                .filter(registration -> registration.definition().available()
+                        && registration.definition().riskLevel() == RiskLevel.READ_ONLY
+                        && access.hasPermissions(project, registration.definition()))
+                .toList();
+    }
+
     public ToolExecutionView execute(UUID requestId, UUID actor, InvestigationScope scope, JsonNode body) {
+        return execute(requestId, actor, scope, body, ChronoUnit.FOREVER.getDuration());
+    }
+
+    /**
+     * Runs one tool call and records its outcome. Each audit write commits independently.
+     * Never hold a transaction while waiting on a handler.
+     *
+     * @param remainingTime the time the caller has left, which can only shorten the tool timeout
+     */
+    public ToolExecutionView execute(UUID requestId, UUID actor, InvestigationScope scope, JsonNode body,
+            Duration remainingTime) {
         long start = System.nanoTime();
         try {
-            return run(requestId, actor, scope, body, start);
+            return run(requestId, actor, scope, body, remainingTime, start);
         } catch (DataAccessException failure) {
             throw ToolErrors.storageUnavailable();
         }
     }
 
-    private ToolExecutionView run(UUID requestId, UUID actor, InvestigationScope scope, JsonNode body, long start) {
+    private ToolExecutionView run(UUID requestId, UUID actor, InvestigationScope scope, JsonNode body,
+            Duration remainingTime, long start) {
         InvestigationScope verified = null;
         ProjectAccess project;
         ToolRegistry.Registration registration;
@@ -66,7 +90,7 @@ public class ToolExecution {
         try {
             validate(project, definition, body);
             output = dispatcher.invoke(registration.handler(), new ToolContext(actor, scope.projectId()),
-                    body.get("arguments"));
+                    body.get("arguments"), remainingTime);
         } catch (ApiException failure) {
             finish(id, elapsed(start), failure.code());
             throw failure;
@@ -92,8 +116,16 @@ public class ToolExecution {
     }
 
     private void finish(UUID id, long duration, String errorCode) {
-        if (!executions.finish(id, duration, errorCode)) {
-            throw ToolErrors.storageUnavailable();
+        // A stopped call still needs its outcome saved, and an interrupted thread gets no connection.
+        boolean isInterrupted = Thread.interrupted();
+        try {
+            if (!executions.finish(id, duration, errorCode)) {
+                throw ToolErrors.storageUnavailable();
+            }
+        } finally {
+            if (isInterrupted) {
+                Thread.currentThread().interrupt();
+            }
         }
         log.debug("Tool execution finished: executionId={} durationMs={} errorCode={}", id, duration, errorCode);
     }

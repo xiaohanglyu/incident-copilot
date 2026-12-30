@@ -51,6 +51,15 @@ class ToolAccess {
         return project;
     }
 
+    boolean hasPermissions(IncidentAccess.ProjectAccess project, CopilotToolDefinition tool) {
+        try {
+            requirePermissions(project, tool);
+            return true;
+        } catch (ApiException denied) {
+            return false;
+        }
+    }
+
     void requirePermissions(IncidentAccess.ProjectAccess project, CopilotToolDefinition tool) {
         for (var requirement : tool.requiredPermissions()) {
             if (requirement.equals(CopilotToolDefinition.CONTINUE)) {

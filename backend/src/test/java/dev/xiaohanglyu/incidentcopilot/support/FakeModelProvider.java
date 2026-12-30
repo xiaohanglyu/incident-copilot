@@ -15,6 +15,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -25,6 +26,10 @@ import tools.jackson.databind.json.JsonMapper;
  * An OpenAI-compatible chat endpoint whose answers a test chooses, listening only on the
  * loopback address. It records every request and notices when a caller hangs up while it
  * is still answering.
+ *
+ * <p>An investigation's system prompt asks for an outcome line before a final answer. For a
+ * request with a system prompt, text without one gets {@code OUTCOME: COMPLETED} in front,
+ * so a test that is not about outcomes need not mention them.
  *
  * <p>Streamed answers are written a few bytes at a time, so multi-byte characters and
  * event frames arrive split across network reads.
@@ -73,6 +78,18 @@ public final class FakeModelProvider implements AutoCloseable {
      * shut, as when the test fails first, the connection closes without the rest.
      */
     public record HoldAfter(List<String> pieces, CountDownLatch release, List<String> rest) implements Answer {
+    }
+
+    /** One tool call the model asks for, with its arguments as the JSON text a model writes. */
+    public record ToolRequest(String id, String name, String arguments) {
+    }
+
+    /** Asks for these tool calls, streamed with each call's arguments split in two. */
+    public record ToolRequests(List<ToolRequest> requests) implements Answer {
+    }
+
+    /** Chooses the answer from what the model was sent, as a model that reads tool results does. */
+    public record Decide(Function<Request, Answer> decision) implements Answer {
     }
 
     /** A model to configure, with its application ID and the name the provider knows it by. */
@@ -178,6 +195,21 @@ public final class FakeModelProvider implements AutoCloseable {
 
     private void respond(HttpExchange exchange, Request request, Answer current) throws IOException {
         switch (current) {
+            case Decide decide -> respond(exchange, request, decide.decision().apply(request));
+            case ToolRequests toolRequests -> {
+                OutputStream out = startStream(exchange);
+                for (int index = 0; index < toolRequests.requests().size(); index++) {
+                    ToolRequest requested = toolRequests.requests().get(index);
+                    int middle = requested.arguments().length() / 2;
+                    writeSliced(out, event(chunk(toolCallDelta(index, Map.of("id", requested.id(), "type", "function",
+                            "function", Map.of("name", requested.name(),
+                                    "arguments", requested.arguments().substring(0, middle)))), null)));
+                    writeSliced(out, event(chunk(toolCallDelta(index, Map.of(
+                            "function", Map.of("arguments", requested.arguments().substring(middle)))), null)));
+                }
+                writeSliced(out, event(chunk(Map.of(), "tool_calls")));
+                writeSliced(out, "data: [DONE]\n\n");
+            }
             case Failure failure -> sendJson(exchange, failure.status(),
                     Map.of("error", Map.of("message", "Upstream failed: " + PROVIDER_SECRET_DETAIL, "type", "server_error")));
             case Garbage ignored -> sendJson(exchange, 200, Map.of("unexpected", PROVIDER_SECRET_DETAIL));
@@ -189,7 +221,7 @@ public final class FakeModelProvider implements AutoCloseable {
             }
             case Reply reply -> {
                 OutputStream out = startStream(exchange);
-                for (String piece : reply.pieces()) {
+                for (String piece : answerPieces(request, reply.pieces())) {
                     pause(reply.pause());
                     writeSliced(out, event(chunk(Map.of("content", piece), null)));
                 }
@@ -198,14 +230,14 @@ public final class FakeModelProvider implements AutoCloseable {
             }
             case GarbleAfter garble -> {
                 OutputStream out = startStream(exchange);
-                for (String piece : garble.pieces()) {
+                for (String piece : answerPieces(request, garble.pieces())) {
                     writeSliced(out, event(chunk(Map.of("content", piece), null)));
                 }
                 writeSliced(out, "data: {" + PROVIDER_SECRET_DETAIL + "\n\n");
             }
             case HoldAfter hold -> {
                 OutputStream out = startStream(exchange);
-                for (String piece : hold.pieces()) {
+                for (String piece : answerPieces(request, hold.pieces())) {
                     writeSliced(out, event(chunk(Map.of("content", piece), null)));
                 }
                 awaitRelease(hold.release());
@@ -222,12 +254,28 @@ public final class FakeModelProvider implements AutoCloseable {
             }
             case StallAfter stall -> {
                 OutputStream out = startStream(exchange);
-                for (String piece : stall.pieces()) {
+                for (String piece : answerPieces(request, stall.pieces())) {
                     writeSliced(out, event(chunk(Map.of("content", piece), null)));
                 }
                 keepAlive(out, ": still thinking\n\n");
             }
         }
+    }
+
+    private static List<String> answerPieces(Request request, List<String> pieces) {
+        boolean isInvestigation = request.body().at("/messages/0/role").asString("").equals("system");
+        if (!isInvestigation || pieces.isEmpty() || pieces.getFirst().startsWith("OUTCOME:")) {
+            return pieces;
+        }
+        List<String> withOutcome = new ArrayList<>(pieces);
+        withOutcome.set(0, "OUTCOME: COMPLETED\n" + pieces.getFirst());
+        return withOutcome;
+    }
+
+    private static Map<String, Object> toolCallDelta(int index, Map<String, Object> fields) {
+        Map<String, Object> toolCall = new LinkedHashMap<>(fields);
+        toolCall.put("index", index);
+        return Map.of("tool_calls", List.of(toolCall));
     }
 
     /** Writes something harmless until the caller hangs up, which throws. */

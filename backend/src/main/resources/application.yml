@@ -116,6 +116,14 @@ incident-copilot:
       # file: location replaces the bundled text. Read once at startup: a change needs a
       # restart, and a missing, unreadable, or blank prompt stops the backend.
       system-prompt: ${INVESTIGATION_SYSTEM_PROMPT:classpath:prompts/investigation.md}
+    agent-loop:
+      # What one investigation Send may use. Every value must be positive, or the backend
+      # does not start. The timeout runs from admission through the final reply; each model
+      # call inside it also keeps its own deadline above.
+      max-decision-rounds: ${AGENT_LOOP_MAX_DECISION_ROUNDS:10}
+      max-tool-calls: ${AGENT_LOOP_MAX_TOOL_CALLS:15}
+      max-consecutive-tool-failures: ${AGENT_LOOP_MAX_CONSECUTIVE_TOOL_FAILURES:3}
+      timeout: ${AGENT_LOOP_TIMEOUT:120s}
     tool-execution:
       timeout: ${TOOL_EXECUTION_TIMEOUT:5s}
     tools:

@@ -4,6 +4,9 @@ import dev.xiaohanglyu.incidentcopilot.common.exception.ApiException;
 import org.springframework.http.HttpStatus;
 
 public final class ToolErrors {
+
+    public static final String EXECUTION_STORAGE_UNAVAILABLE = "EXECUTION_STORAGE_UNAVAILABLE";
+
     private ToolErrors() {}
 
     public static ApiException denied() {
@@ -35,7 +38,7 @@ public final class ToolErrors {
     }
 
     public static ApiException storageUnavailable() {
-        return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "EXECUTION_STORAGE_UNAVAILABLE",
+        return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, EXECUTION_STORAGE_UNAVAILABLE,
                 "Tool execution storage is unavailable.");
     }
 

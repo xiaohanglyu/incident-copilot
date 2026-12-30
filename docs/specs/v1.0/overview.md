@@ -73,7 +73,7 @@ A deletion timestamp takes precedence over the enabled flag. Enabling or disabli
 | 011 | [Context Management](011-context-management.md) — Combine global instructions, current incident details, completed turns from this session, and the current prompt. | Done |
 | 012 | [Tool Registry](012-tool-registry.md) — Register three general and three incident tools and control access to the global and project catalogs. | Done |
 | 013 | [Tool Execution](013-tool-execution.md) — Test six read-only tools in an investigation session and record each execution outcome. | Done |
-| 014 | [Agent Loop](014-agent-loop.md) — Choose tools, evaluate results, and stop on completion, interruption, or limits. | Draft |
+| 014 | [Agent Loop](014-agent-loop.md) — Choose tools, evaluate results, and stop on completion, interruption, or limits. | Done |
 | 015 | [MCP Management](015-mcp-management.md) — Manage global templates and independent project connections, starting with hosted GitHub. | Draft |
 | 015-001 | [MCP Tool Integration](015-001-mcp-tool-integration.md) — Discover read-only tools and verify the agent loop against hosted GitHub. | Draft |
 

@@ -83,7 +83,8 @@ erDiagram
 - **Messages.** Sequence numbers must be positive and unique within a session.
   User messages must be complete and have no model ID. Assistant replies require a model ID.
   Conditional updates prevent late replies from overwriting a final status.
-- **Tool executions.** Rejected attempts omit unverified identifiers. Composite keys
+- **Tool executions.** One request can run several tools, so records can share a
+  request ID. Rejected attempts omit unverified identifiers. Composite keys
   keep the project, incident, and session consistent. Only a running attempt can
   receive a final outcome.
 

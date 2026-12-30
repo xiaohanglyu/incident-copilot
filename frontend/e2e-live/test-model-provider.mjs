@@ -6,6 +6,9 @@
 // middle of a reply. GET /requests lists what it received, and whether each answer
 // finished or the caller hung up first. GET /v1/models lists the one model it serves, for
 // an admin's connection test.
+//
+// An investigation sends a system prompt that asks for an outcome line before the answer,
+// so those replies start with one.
 
 import { createServer } from 'node:http'
 
@@ -45,7 +48,9 @@ export function startTestModelProvider() {
 
     const prompt = body.messages?.at(-1)?.content ?? ''
     const isSlow = prompt.includes(SLOW_MARKER)
-    const words = isSlow ? Array.from({ length: 200 }, (_, index) => `word${index} `) : `Echo: ${prompt}`.match(/\S+\s*/g) ?? []
+    const isInvestigation = body.messages?.[0]?.role === 'system'
+    const answer = isSlow ? Array.from({ length: 200 }, (_, index) => `word${index} `) : `Echo: ${prompt}`.match(/\S+\s*/g) ?? []
+    const words = isInvestigation ? ['OUTCOME: COMPLETED\n', ...answer] : answer
 
     if (!record.stream) {
       if (isSlow) await pause(30_000, response)

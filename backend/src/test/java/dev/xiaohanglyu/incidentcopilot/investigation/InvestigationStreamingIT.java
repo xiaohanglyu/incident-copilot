@@ -128,7 +128,8 @@ class InvestigationStreamingIT {
         assertThat(whole.headers().firstValue("Content-Type")).hasValueSatisfying(
                 type -> assertThat(type).startsWith("application/json"));
         assertThat(json(whole).get("content").asString()).isEqualTo("Whole answer.");
-        assertThat(modelProvider.requests().getFirst().isStreaming()).isFalse();
+        assertThat(modelProvider.requests().getFirst().isStreaming())
+                .as("both modes run the same loop, which streams from the provider").isTrue();
 
         JsonNode session = getDefaultSession(team, incident);
         modelProvider.answer(new Reply(List.of("Plain."), Duration.ZERO));
@@ -465,7 +466,7 @@ class InvestigationStreamingIT {
     }
 
     /** A streamed Send over a plain socket, read line by line; closing it is Stop. */
-    private record RawStream(Socket socket, BufferedReader reader) implements AutoCloseable {
+    record RawStream(Socket socket, BufferedReader reader) implements AutoCloseable {
 
         static RawStream open(int port, Actor actor, String path, String jsonBody) throws IOException {
             Socket socket = new Socket("localhost", port);

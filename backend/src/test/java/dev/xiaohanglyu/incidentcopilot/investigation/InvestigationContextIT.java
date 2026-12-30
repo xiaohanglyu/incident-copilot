@@ -285,8 +285,6 @@ class InvestigationContextIT {
 
         List<FakeModelProvider.Request> requests = modelProvider.requests();
         assertThat(requests).hasSize(4);
-        assertThat(requests.get(0).isStreaming()).isFalse();
-        assertThat(requests.get(2).isStreaming()).isTrue();
         assertThat(withoutNumber(requests.get(0).body(), whole))
                 .isEqualTo(withoutNumber(requests.get(2).body(), streamed));
         assertThat(withoutNumber(requests.get(1).body(), whole))
@@ -332,8 +330,9 @@ class InvestigationContextIT {
         }
 
         assertThat(modelProvider.requests()).extracting(request -> messagesOf(request.body()).getFirst())
-                .containsExactly("system:First instructions.", "system:First instructions.",
-                        "system:Second instructions.");
+                .containsExactly("system:" + withLoopRules("First instructions."),
+                        "system:" + withLoopRules("First instructions."),
+                        "system:" + withLoopRules("Second instructions."));
     }
 
     @Test
@@ -396,7 +395,14 @@ class InvestigationContextIT {
     }
 
     private static String bundledPrompt() throws IOException {
-        return new ClassPathResource("prompts/investigation.md").getContentAsString(StandardCharsets.UTF_8);
+        return withLoopRules(new ClassPathResource("prompts/investigation.md")
+                .getContentAsString(StandardCharsets.UTF_8).stripTrailing());
+    }
+
+    /** The agent loop's rules follow whichever system prompt is configured. */
+    private static String withLoopRules(String systemPrompt) throws IOException {
+        return systemPrompt + "\n\n"
+                + new ClassPathResource("prompts/agent-loop.md").getContentAsString(StandardCharsets.UTF_8);
     }
 
     /** Another backend on the same database and Redis, with the given system prompt. */
