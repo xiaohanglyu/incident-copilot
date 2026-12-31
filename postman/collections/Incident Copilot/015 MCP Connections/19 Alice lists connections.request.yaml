@@ -1,0 +1,18 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/projects/{{projectId}}/mcp-connections'
+order: 19000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('The list returns 200 with the connection', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.json().content.map((connection) => connection.id)).to.eql([pm.variables.get('connectionId')]);
+      });

@@ -1,0 +1,29 @@
+$kind: http-request
+method: PUT
+url: '{{baseUrl}}/api/v1/mcp-templates/{{templateId}}'
+order: 26000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+  - key: '{{adminCsrfHeader}}'
+    value: '{{adminCsrfToken}}'
+body:
+  type: json
+  content: |-
+    {
+      "versionNumber": 1,
+      "name": "{{templateName}}",
+      "authenticationType": "BEARER_TOKEN",
+      "headers": [{ "name": "X-Mode", "defaultValue": "readonly", "isSecret": false }]
+    }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Saving returns 200 with version 2', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.json().latestVersion.versionNumber).to.equal(2);
+      });

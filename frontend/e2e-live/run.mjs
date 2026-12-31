@@ -13,6 +13,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { startTestMcpServer } from './test-mcp-server.mjs'
 import { startTestModelProvider } from './test-model-provider.mjs'
 
 const FRONTEND = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -36,8 +37,11 @@ const secrets = {
   KEYCLOAK_ADMIN_PASSWORD: secret(),
   OIDC_CLIENT_SECRET: secret(),
   KEYCLOAK_TEST_USER_PASSWORD: secret(),
+  MCP_CREDENTIAL_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
   // A key for a provider that is never contacted: the tests check it is never shown.
   SYNTHETIC_MODEL_KEY: `sk-live-${secret()}`,
+  // The only token the test MCP server accepts.
+  SYNTHETIC_MCP_TOKEN: secret(),
 }
 if (process.env.GITHUB_ACTIONS === 'true') {
   // Keeps the values out of the job log, should anything print them.
@@ -48,6 +52,7 @@ const project = `incident-copilot-live-${Date.now().toString(36)}-${randomBytes(
 const workDir = mkdtempSync(join(tmpdir(), 'incident-copilot-live-'))
 let backendProcess = null
 let modelProvider = null
+let mcpServer = null
 let composeStarted = false
 let isCleaningUp = false
 
@@ -200,6 +205,7 @@ async function startBackend(ports) {
       AUTH_SIGN_IN_ERROR_URI: '/sign-in-error',
       AUTH_POST_LOGOUT_REDIRECT_URI: '{baseUrl}/signed-out',
       BOOTSTRAP_ADMIN_SUBJECT: ALICE_SUBJECT,
+      MCP_CREDENTIAL_ENCRYPTION_KEY: secrets.MCP_CREDENTIAL_ENCRYPTION_KEY,
       // Replaces the packaged, empty models.yml list for this run.
       SPRING_APPLICATION_JSON: JSON.stringify({ 'incident-copilot': { ai: { providers: liveModelProviders(modelProvider.url) } } }),
     },
@@ -261,7 +267,7 @@ function liveModelProviders(testProviderUrl) {
   ]
 }
 
-function runPlaywright(backendPort, resultsFile, modelProviderUrl) {
+function runPlaywright(backendPort, resultsFile, modelProviderUrl, mcpServerUrl) {
   return new Promise((resolveRun) => {
     const child = spawn('npx', ['playwright', 'test', '--config', 'playwright.live.config.ts', ...process.argv.slice(2)], {
       cwd: FRONTEND,
@@ -273,6 +279,8 @@ function runPlaywright(backendPort, resultsFile, modelProviderUrl) {
         KEYCLOAK_TEST_USER_PASSWORD: secrets.KEYCLOAK_TEST_USER_PASSWORD,
         SYNTHETIC_MODEL_KEY: secrets.SYNTHETIC_MODEL_KEY,
         LIVE_MODEL_PROVIDER_URL: modelProviderUrl,
+        SYNTHETIC_MCP_TOKEN: secrets.SYNTHETIC_MCP_TOKEN,
+        LIVE_MCP_SERVER_URL: mcpServerUrl,
       },
     })
     child.once('exit', (code) => resolveRun(code ?? 1))
@@ -307,6 +315,7 @@ async function cleanUp(hasFailed) {
   isCleaningUp = true
   await stopBackend()
   await modelProvider?.close()
+  await mcpServer?.close()
   if (composeStarted) {
     log(`Removing Compose project ${project}.`)
     spawnSync('docker', ['compose', '--project-name', project, '--file', COMPOSE_FILE, 'down', '--volumes', '--remove-orphans', '--timeout', '5'], {
@@ -357,11 +366,14 @@ async function main() {
   log('Starting the test model provider.')
   modelProvider = await startTestModelProvider()
 
+  log('Starting the test MCP server.')
+  mcpServer = await startTestMcpServer(secrets.SYNTHETIC_MCP_TOKEN)
+
   log('Starting the backend.')
   await startBackend(ports)
 
   const resultsFile = join(workDir, 'results.json')
-  const exitCode = await runPlaywright(ports.backend, resultsFile, modelProvider.url)
+  const exitCode = await runPlaywright(ports.backend, resultsFile, modelProvider.url, mcpServer.url)
   checkResults(exitCode, resultsFile)
 }
 

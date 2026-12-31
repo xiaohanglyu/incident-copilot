@@ -170,8 +170,8 @@ class AccessManagementIT {
         assertThat(roles.get(0).get("role").asString()).isEqualTo("ADMIN");
         assertThat(roles.get(0).get("projectId").isNull()).isTrue();
         assertThat(triples(permissions)).contains("APPROVE_ACTION:OWN:null", "MANAGE_USERS_AND_ROLES:ALL:null",
-                "VIEW_TOOL_REGISTRY:ALL:null", "VIEW_PROJECT_TOOLS:ALL:null")
-                .hasSize(26);
+                "VIEW_TOOL_REGISTRY:ALL:null", "VIEW_PROJECT_TOOLS:ALL:null", "MANAGE_MCP_CONNECTIONS:ALL:null")
+                .hasSize(27);
     }
 
     @Test

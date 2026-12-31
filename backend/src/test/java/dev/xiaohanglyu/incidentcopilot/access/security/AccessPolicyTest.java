@@ -56,6 +56,7 @@ class AccessPolicyTest {
             "MANAGE_STAKEHOLDER_ACCESS,  ALL, PROJECT, -,       -",
             "REVIEW_POSTMORTEM,          ALL, PROJECT, OWN,     PUBLISHED",
             "MANAGE_TOOL_INTEGRATIONS,   ALL, -,       -,       -",
+            "MANAGE_MCP_CONNECTIONS,     ALL, PROJECT, -,       -",
             "VIEW_TOOL_REGISTRY,         ALL, -,       -,       -",
             "VIEW_PROJECT_TOOLS,         ALL, PROJECT, PROJECT, -",
             "MANAGE_MODEL_CONFIGURATION, ALL, -,       -,       -",

@@ -1,0 +1,19 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/projects/{{projectId}}/mcp-templates?size=100'
+order: 14000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('The enabled template is offered at version 1', () => {
+        pm.response.to.have.status(200);
+        const template = pm.response.json().content.find((candidate) => candidate.id === pm.variables.get('templateId'));
+        pm.expect(template.latestVersion.versionNumber).to.equal(1);
+      });

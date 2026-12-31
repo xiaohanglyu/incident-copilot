@@ -43,6 +43,10 @@ export function navigationSections(
     if (access.can('VIEW_PROJECT_TOOLS', projectId)) {
       items.push({ to: `/projects/${projectId}/tools`, label: 'Tools', icon: Wrench })
     }
+
+    if (access.can('MANAGE_MCP_CONNECTIONS', projectId)) {
+      items.push({ to: `/projects/${projectId}/mcp-servers`, label: 'MCP Servers', icon: Plug })
+    }
     if (access.can('MANAGE_PROJECT_MEMBERS', projectId)) {
       items.push({ to: `/projects/${projectId}/members`, label: 'Members', icon: UsersRound })
     }

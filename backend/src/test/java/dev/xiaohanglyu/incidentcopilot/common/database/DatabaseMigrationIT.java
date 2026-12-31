@@ -64,7 +64,8 @@ class DatabaseMigrationIT {
         List<String> versions = jdbcTemplate.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class);
 
-        assertThat(versions).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13");
+        assertThat(versions).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13",
+                "14");
         assertThat(jdbcTemplate.queryForObject("SHOW server_version", String.class)).startsWith("18.7");
     }
 
@@ -83,8 +84,8 @@ class DatabaseMigrationIT {
                 """, String.class);
 
         assertThat(tables).containsExactly("app_user", "document", "document_draft", "document_version", "incident",
-                "incident_event", "investigation_message", "investigation_session", "knowledge_base", "mcp_template",
-                "mcp_template_version", "project", "project_user_role", "role", "system_initialization",
+                "incident_event", "investigation_message", "investigation_session", "knowledge_base", "mcp_connection",
+                "mcp_template", "mcp_template_version", "project", "project_user_role", "role", "system_initialization",
                 "tool_execution", "user_role");
         assertThat(constraintsAndIndexes).isNotEmpty().allSatisfy(name -> assertThat(tables)
                 .anySatisfy(table -> assertThat(name).startsWith(table + "_")));
@@ -134,8 +135,9 @@ class DatabaseMigrationIT {
                 SELECT column_default FROM information_schema.columns
                 WHERE table_name IN ('app_user', 'project', 'incident', 'incident_event', 'investigation_session',
                                      'investigation_message', 'tool_execution', 'knowledge_base', 'document',
-                                     'document_version', 'mcp_template', 'mcp_template_version') AND column_name = 'id'
-                """, String.class)).containsOnly("uuidv7()").hasSize(12);
+                                     'document_version', 'mcp_template', 'mcp_template_version',
+                                     'mcp_connection') AND column_name = 'id'
+                """, String.class)).containsOnly("uuidv7()").hasSize(13);
     }
 
     @Test
@@ -336,6 +338,48 @@ class DatabaseMigrationIT {
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThat(database.update(insert, template, 2, "NONE",
                 "[{\"name\": \"X-Key\", \"defaultValue\": null, \"isSecret\": true}]")).isOne();
+    }
+
+    @Test
+    void keepsMcpConnectionSecretsAndTestResultsConsistent() {
+        DataSource source = dataSourceFor(freshDatabase("mcp_connection_rules"));
+        Flyway.configure().dataSource(source).target("13").load().migrate();
+        JdbcTemplate database = new JdbcTemplate(source);
+        UUID actor = database.queryForObject("""
+                INSERT INTO app_user (issuer, subject, created_at, updated_at, last_login_at)
+                VALUES ('https://idp.example.com', 'owner', now(), now(), now()) RETURNING id
+                """, UUID.class);
+        UUID project = database.queryForObject("""
+                INSERT INTO project (name, status, created_by, created_at, updated_at)
+                VALUES ('Checkout', 'ACTIVE', ?, now(), now()) RETURNING id
+                """, UUID.class, actor);
+        assertThat(Flyway.configure().dataSource(source).target("14").load().migrate().migrationsExecuted).isOne();
+        String insert = """
+                INSERT INTO mcp_connection (project_id, template_version_id, name, url, headers, encrypted_credentials,
+                                            configuration_revision, enabled, test_result, version, created_by,
+                                            updated_by, created_at, updated_at)
+                SELECT ?, id, ?, 'https://mcp.example.com', ?::jsonb, '\\x00', 1, false, 'UNTESTED', 1, ?, ?, now(), now()
+                FROM mcp_template_version
+                """;
+        String secretHeader = "[{\"name\": \"X-Key\", \"value\": %s, \"isSecret\": true}]";
+
+        assertThat(database.update(insert, project, "GitHub", secretHeader.formatted("null"), actor, actor)).isOne();
+        assertThatThrownBy(() -> database.update(insert, project, "Other", secretHeader.formatted("\"key\""), actor, actor))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> database.update(insert, project, "GITHUB", "[]", actor, actor))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        for (String change : List.of("test_result = 'SUCCESS'",
+                "test_result = 'SUCCESS', tested_at = now(), tested_revision = 2",
+                "test_result = 'FAILED', tested_at = now(), tested_revision = 1", "encrypted_credentials = NULL",
+                "deleted_at = now()", "deleted_at = now(), encrypted_credentials = NULL, enabled = true")) {
+            assertThatThrownBy(() -> database.update("UPDATE mcp_connection SET " + change)).as(change)
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
+
+        assertThat(database.update("UPDATE mcp_connection SET deleted_at = now(), encrypted_credentials = NULL"))
+                .isOne();
+        assertThat(database.update(insert, project, "GitHub", "[]", actor, actor)).isOne();
     }
 
     @Test

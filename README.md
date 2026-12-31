@@ -24,6 +24,13 @@ In `.env`, replace the placeholders for `DB_PASSWORD`, `REDIS_PASSWORD`,
 Keep existing credentials if you already have a local environment. Exported
 environment variables override `.env`.
 
+Set `MCP_CREDENTIAL_ENCRYPTION_KEY` to the output of this command. Keep the key, because
+stored MCP credentials cannot be read without it.
+
+```bash
+openssl rand -base64 32
+```
+
 For AI chat, set `MODEL_BASE_URL_LOCAL_LLAMA` to your llama.cpp server’s
 `/v1` URL. You can start the app and manage incidents without a model server.
 

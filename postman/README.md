@@ -14,7 +14,7 @@
 ## Run Tests
 
 Select a folder in **Incident Copilot** and run it in order with **Collection Runner**.
-Each folder signs in automatically. Some checks create or modify local projects, incidents, and MCP templates.
+Each folder signs in automatically. Some checks create or modify local projects, incidents, MCP templates, and MCP connections.
 
 Chat checks send real prompts to the first available model. Start its server before running them.
 If no model is available, those checks are skipped.

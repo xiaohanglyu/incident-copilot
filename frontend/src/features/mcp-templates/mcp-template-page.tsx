@@ -29,7 +29,7 @@ import {
   type McpTemplateVersion,
 } from './mcp-template-api'
 import { McpTemplateForm } from './mcp-template-form'
-import { ChangeError, TemplateStatusBadge, VersionSettings } from './mcp-template-parts'
+import { ChangeError, ConfirmDialog, TemplateStatusBadge, VersionSettings } from './mcp-template-parts'
 
 export function McpTemplatePage() {
   const templateId = useParams().templateId!
@@ -371,45 +371,5 @@ function DeleteTemplateDialog({ template, onClose }: { template: McpTemplate; on
       }}
       onClose={onClose}
     />
-  )
-}
-
-function ConfirmDialog({
-  title,
-  description,
-  verb,
-  isDestructive,
-  isPending,
-  error,
-  onConfirm,
-  onClose,
-}: {
-  title: string
-  description: string
-  verb: string
-  isDestructive: boolean
-  isPending: boolean
-  error: unknown
-  onConfirm: () => void
-  onClose: () => void
-}) {
-  return (
-    <Dialog open onOpenChange={(open) => !open && !isPending && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle className="[overflow-wrap:anywhere]">{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        {error !== null && <ChangeError error={error} />}
-        <DialogFooter>
-          <Button variant="outline" disabled={isPending} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant={isDestructive ? 'destructive' : 'default'} disabled={isPending} onClick={onConfirm}>
-            {verb}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   )
 }

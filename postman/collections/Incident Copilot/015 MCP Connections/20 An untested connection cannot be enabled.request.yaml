@@ -1,0 +1,24 @@
+$kind: http-request
+method: PATCH
+url: '{{baseUrl}}/api/v1/projects/{{projectId}}/mcp-connections/{{connectionId}}/enabled'
+order: 20000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+  - key: '{{adminCsrfHeader}}'
+    value: '{{adminCsrfToken}}'
+body:
+  type: json
+  content: |-
+    { "enabled": true }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Enabling before a successful test returns 409 MCP_CONNECTION_NOT_TESTED', () => {
+        pm.response.to.have.status(409);
+        pm.expect(pm.response.json().code).to.equal('MCP_CONNECTION_NOT_TESTED');
+      });

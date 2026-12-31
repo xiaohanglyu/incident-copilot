@@ -77,8 +77,8 @@ class McpTemplateInputTest {
 
     @Test
     void limitsTheLengthOfText() {
-        String longestName = "n".repeat(McpTemplateInput.MAX_NAME_LENGTH);
-        String longestDescription = "d".repeat(McpTemplateInput.MAX_DESCRIPTION_LENGTH);
+        String longestName = "n".repeat(McpInputParser.MAX_NAME_LENGTH);
+        String longestDescription = "d".repeat(McpInputParser.MAX_DESCRIPTION_LENGTH);
 
         assertThat(parseWith("name", quote(longestName)).name()).isEqualTo(longestName);
         assertThat(parseWith("description", quote(longestDescription)).description())
@@ -107,7 +107,7 @@ class McpTemplateInputTest {
 
     @Test
     void rejectsAUrlThatIsTooLong() {
-        String url = "https://mcp.example.com/" + "p".repeat(McpTemplateInput.MAX_URL_LENGTH);
+        String url = "https://mcp.example.com/" + "p".repeat(McpInputParser.MAX_URL_LENGTH);
 
         assertRejected(() -> parseWith("defaultUrl", quote(url)), "at most");
     }
@@ -152,9 +152,9 @@ class McpTemplateInputTest {
 
     @Test
     void limitsTheNumberOfHeaders() {
-        assertThat(parseWithHeaders(buildHeaders(McpTemplateInput.MAX_HEADERS)).headers())
-                .hasSize(McpTemplateInput.MAX_HEADERS);
-        assertRejected(() -> parseWithHeaders(buildHeaders(McpTemplateInput.MAX_HEADERS + 1)), "at most");
+        assertThat(parseWithHeaders(buildHeaders(McpInputParser.MAX_HEADERS)).headers())
+                .hasSize(McpInputParser.MAX_HEADERS);
+        assertRejected(() -> parseWithHeaders(buildHeaders(McpInputParser.MAX_HEADERS + 1)), "at most");
     }
 
     @Test

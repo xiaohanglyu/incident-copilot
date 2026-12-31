@@ -68,11 +68,23 @@ public class McpTemplateRepository {
     }
 
     public PageResponse<McpTemplate> list(PageQuery page) {
-        long total = jdbcClient.sql("SELECT count(*) FROM mcp_template WHERE deleted_at IS NULL")
+        return list(page, false);
+    }
+
+    /**
+     * The templates projects can choose from.
+     */
+    public PageResponse<McpTemplate> listEnabled(PageQuery page) {
+        return list(page, true);
+    }
+
+    private PageResponse<McpTemplate> list(PageQuery page, boolean isEnabledOnly) {
+        String enabledFilter = isEnabledOnly ? " AND t.enabled" : "";
+        long total = jdbcClient.sql("SELECT count(*) FROM mcp_template t WHERE t.deleted_at IS NULL" + enabledFilter)
                 .query(Long.class)
                 .single();
         List<McpTemplate> templates = jdbcClient
-                .sql(SELECT_TEMPLATE + " ORDER BY lower(t.name), t.id LIMIT :limit OFFSET :offset")
+                .sql(SELECT_TEMPLATE + enabledFilter + " ORDER BY lower(t.name), t.id LIMIT :limit OFFSET :offset")
                 .param("limit", page.size())
                 .param("offset", page.offset())
                 .query(this::mapTemplate)

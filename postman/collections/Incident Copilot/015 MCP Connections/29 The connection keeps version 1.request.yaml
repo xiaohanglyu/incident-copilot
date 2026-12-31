@@ -1,0 +1,19 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/projects/{{projectId}}/mcp-connections/{{connectionId}}'
+order: 29000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('The connection still uses version 1', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.json().templateVersionNumber).to.equal(1);
+        pm.expect(pm.response.json().availableVersionNumber).to.equal(2);
+      });

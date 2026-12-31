@@ -26,6 +26,9 @@ incident-copilot:
     # at http://localhost:5173 when started there. Without the frontend, set
     # AUTH_POST_LOGIN_URI=/api/v1/me to land on the profile instead.
     post-login-uri: ${AUTH_POST_LOGIN_URI:/}
+  mcp:
+    # A local MCP server is a normal thing to develop against.
+    allow-private-destinations: ${MCP_ALLOW_PRIVATE_DESTINATIONS:true}
 
 management:
   endpoint:

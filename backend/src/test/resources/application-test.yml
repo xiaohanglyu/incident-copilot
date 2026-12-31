@@ -30,3 +30,10 @@ incident-copilot:
   access:
     # No bootstrap unless a test asks for it.
     bootstrap-admin-subject: ""
+  mcp:
+    # The Base64 form of "test-key-for-mcp-credentials-032".
+    credential-encryption-key: dGVzdC1rZXktZm9yLW1jcC1jcmVkZW50aWFscy0wMzI=
+    # Fake MCP servers listen on the loopback address.
+    allow-private-destinations: true
+    connection-test:
+      initial-retry-delay: 50ms

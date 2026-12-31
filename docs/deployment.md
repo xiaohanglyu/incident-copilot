@@ -13,6 +13,7 @@ cp -n .env.example .env
 
 Replace all password and secret placeholders in `.env`. Keep existing credentials
 for initialized services. Exported variables take precedence.
+Set `MCP_CREDENTIAL_ENCRYPTION_KEY` to the output of `openssl rand -base64 32`.
 
 | Service | Local port | Settings |
 |---|---|---|
@@ -85,6 +86,7 @@ Run diagnostic commands from the repository root.
 | PostgreSQL error `28P01` | Credentials differ from those used to initialize the volume. | Check shell overrides and the backend working directory. Restore matching credentials or rotate the password without deleting the volume. |
 | Health returns `503 DOWN` | PostgreSQL is unavailable. | Check `docker compose ps`, `docker compose logs postgres`, and the configured database address. |
 | Session requests return `503 AUTHENTICATION_UNAVAILABLE` | Redis is unreachable or rejects authentication. | Run `docker compose exec redis redis-cli ping` and expect `PONG`. Check the backend Redis settings. |
+| The backend stops and names `MCP_CREDENTIAL_ENCRYPTION_KEY` | The key is missing or is not 32 bytes in Base64. | Generate one with `openssl rand -base64 32`. If connections already exist, restore the key they were saved with. |
 | Port 5173 is busy | Another process owns the Vite port. | Identify it with `lsof -iTCP:5173 -sTCP:LISTEN` and free the port before restarting Vite. |
 | Vite returns 500 or 502 for API requests | The proxy cannot reach Spring Boot. | Check backend health and restart Vite with the correct `BACKEND_URL`. |
 | Sign-in fails or redirects incorrectly | The issuer, client secret, or registered URLs differ from the running configuration. | Check realm discovery and the Keycloak client. Existing realms do not automatically import edits to the [realm file](../keycloak/incident-copilot-realm.json). |
@@ -112,6 +114,7 @@ Check the [application settings](../backend/src/main/resources/application.yml) 
 | AI chat | Verify the [configured providers](../backend/src/main/resources/models.yml) and supply any required keys through the deployment environment. To replace the [bundled investigation prompt](../backend/src/main/resources/prompts/investigation.md), set `INVESTIGATION_SYSTEM_PROMPT` to a `file:` location. The backend reads it at startup and does not start if it is missing or blank. To turn off built-in tools, list their names in `TOOLS_DISABLED`, such as `calculate,get_current_time`. An unknown name stops the backend. |
 | Tool execution | Set `TOOL_EXECUTION_TIMEOUT` to a positive duration (default `5s`). Invalid values prevent startup. The default JSON result limit is 32 KiB. |
 | Agent loop | Each investigation question is limited by `AGENT_LOOP_MAX_DECISION_ROUNDS` (default `10`), `AGENT_LOOP_MAX_TOOL_CALLS` (`15`), `AGENT_LOOP_MAX_CONSECUTIVE_TOOL_FAILURES` (`3`), and `AGENT_LOOP_TIMEOUT` (`120s`). All must be positive, or the backend does not start. Allow streamed responses at least this long in any proxy. |
+| MCP connections | Set `MCP_CREDENTIAL_ENCRYPTION_KEY` to 32 random bytes in Base64, the same on every backend instance, and back it up. Stored credentials cannot be read with another key. Keep `MCP_ALLOW_PRIVATE_DESTINATIONS=false` so projects cannot reach internal addresses, and also restrict outbound traffic at the network. A connection test is limited by `MCP_CONNECTION_TEST_TIMEOUT` (default `10s`), `MCP_CONNECTION_TEST_CONNECT_TIMEOUT` (`3s`), `MCP_CONNECTION_TEST_MAX_RETRIES` (`2`), and `MCP_CONNECTION_TEST_INITIAL_RETRY_DELAY` (`1s`). |
 
 - Serve the app over HTTPS on one origin. Build with `npm run build` in `frontend/` and serve `frontend/dist/`. Route [backend paths](../frontend/vite.config.ts) to Spring Boot and use `index.html` for client-side routes.
 - Before switching issuers, invalidate existing sessions and plan account mapping. Matching email addresses do not transfer roles.

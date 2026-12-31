@@ -1,0 +1,30 @@
+$kind: http-request
+method: PUT
+url: '{{baseUrl}}/api/v1/projects/{{projectId}}/mcp-connections/{{connectionId}}'
+order: 24000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+  - key: '{{adminCsrfHeader}}'
+    value: '{{adminCsrfToken}}'
+body:
+  type: json
+  content: |-
+    {
+      "version": {{connectionVersion}},
+      "name": "Late",
+      "url": "http://127.0.0.1:1/mcp",
+      "headers": [{ "name": "X-Team-Key", "isSecret": true }],
+      "credentials": null
+    }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('An edit based on the first version returns 409 MCP_CONNECTION_VERSION_CONFLICT', () => {
+        pm.response.to.have.status(409);
+        pm.expect(pm.response.json().code).to.equal('MCP_CONNECTION_VERSION_CONFLICT');
+      });

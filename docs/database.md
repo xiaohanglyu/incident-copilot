@@ -59,6 +59,9 @@ erDiagram
     app_user ||--o{ document_version : publishes
     mcp_template ||--|{ mcp_template_version : records
     app_user o|--o{ mcp_template_version : saves
+    mcp_template_version ||--o{ mcp_connection : configures
+    project ||--o{ mcp_connection : owns
+    app_user ||--o{ mcp_connection : "creates, updates"
 ```
 
 | Table | Primary key | Purpose |
@@ -80,6 +83,7 @@ erDiagram
 | `document_version` | `id` | Records one publication of a document’s content and metadata. |
 | `mcp_template` | `id` | Stores a global MCP template’s name, enabled flag, and deletion time. |
 | `mcp_template_version` | `id` | Records one saved version of an MCP template’s connection settings. |
+| `mcp_connection` | `id` | Stores a project's settings, encrypted credentials, and last test result for one MCP server. |
 
 - **Identity.** `(issuer, subject)` is unique. Multiple accounts can share an email address.
 - **Roles.** Both assignment tables reference `role(code, scope)` through `(role_code, role_scope)`.
@@ -119,6 +123,10 @@ erDiagram
   updates and deletes. `headers` is an ordered JSON array of names, default values, and
   secret flags, and a check rejects a default for a secret header. `created_by` is null
   only for the seeded GitHub version.
+- **MCP connections.** Names are unique per project, ignoring case and deleted rows.
+  `configuration_revision` rises when a setting that a test depends on changes, and a check
+  allows a test result only for the current revision. `headers` never holds a secret value.
+  `encrypted_credentials` holds every secret, and deletion clears it.
 
 ## Schema Changes
 

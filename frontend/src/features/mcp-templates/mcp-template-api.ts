@@ -50,18 +50,18 @@ export type McpTemplateInput = {
   headers: McpHeaderDefinition[]
 }
 
-function decodeAuthenticationType(value: unknown): McpAuthenticationType {
+export function decodeAuthenticationType(value: unknown): McpAuthenticationType {
   const type = AUTHENTICATION_TYPES.find((candidate) => candidate === value)
   if (!type) throw invalidResponse('authenticationType')
   return type
 }
 
-function decodeVersionNumber(value: unknown): number {
+export function decodeVersionNumber(value: unknown): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) throw invalidResponse('versionNumber')
   return value
 }
 
-function decodeBoolean(value: unknown, what: string): boolean {
+export function decodeBoolean(value: unknown, what: string): boolean {
   if (typeof value !== 'boolean') throw invalidResponse(what)
   return value
 }

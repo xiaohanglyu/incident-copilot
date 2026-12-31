@@ -1,0 +1,33 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects/{{projectId}}/mcp-connections/{{connectionId}}/upgrade'
+order: 28000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+  - key: '{{adminCsrfHeader}}'
+    value: '{{adminCsrfToken}}'
+body:
+  type: json
+  content: |-
+    {
+      "version": {{connectionVersion}},
+      "templateVersionNumber": 2,
+      "url": "http://127.0.0.1:1/mcp",
+      "headers": [
+        { "name": "X-Team-Key", "isSecret": true },
+        { "name": "X-Mode", "value": "readonly", "isSecret": false }
+      ],
+      "credentials": null
+    }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('An upgrade whose test fails returns 422 MCP_UPGRADE_TEST_FAILED', () => {
+        pm.response.to.have.status(422);
+        pm.expect(pm.response.json().code).to.equal('MCP_UPGRADE_TEST_FAILED');
+      });
