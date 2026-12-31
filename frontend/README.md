@@ -55,7 +55,8 @@ starts its own copies of everything, so your Compose data is never touched:
    project, on random ports, with fresh random passwords,
 3. starts the backend with the `local` profile and Vite on port 5173,
 4. starts a small test model on `127.0.0.1` (`e2e-live/test-model-provider.mjs`) for
-   Project Chat. It echoes the prompt and needs no key,
+   Project Chat, and a small MCP server (`e2e-live/test-mcp-server.mjs`) for connection
+   tests. The model echoes the prompt and needs no key,
 5. runs `e2e-live/` on two phones and a desktop, as `alice`, `bob`, `carol` and `dave`,
 6. removes the containers, whether the run passed or not.
 

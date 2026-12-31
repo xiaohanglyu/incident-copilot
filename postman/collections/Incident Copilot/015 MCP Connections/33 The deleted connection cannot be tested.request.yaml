@@ -1,0 +1,20 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects/{{projectId}}/mcp-connections/{{connectionId}}/test'
+order: 33000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+  - key: '{{adminCsrfHeader}}'
+    value: '{{adminCsrfToken}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('A test of a deleted connection returns 404 MCP_CONNECTION_NOT_FOUND', () => {
+        pm.response.to.have.status(404);
+        pm.expect(pm.response.json().code).to.equal('MCP_CONNECTION_NOT_FOUND');
+      });

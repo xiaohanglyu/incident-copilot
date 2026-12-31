@@ -1,0 +1,20 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects/{{projectId}}/mcp-connections/{{connectionId}}/test'
+order: 30000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{memberSessionId}}'
+  - key: '{{memberCsrfHeader}}'
+    value: '{{memberCsrfToken}}'
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('A test without MANAGE_MCP_CONNECTIONS returns 403 FORBIDDEN', () => {
+        pm.response.to.have.status(403);
+        pm.expect(pm.response.json().code).to.equal('FORBIDDEN');
+      });

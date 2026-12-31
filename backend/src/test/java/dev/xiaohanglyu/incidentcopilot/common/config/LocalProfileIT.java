@@ -34,7 +34,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * committed file and not whether this machine has a .env.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "incident-copilot.authentication.client-secret=placeholder-not-a-secret")
+        properties = {"incident-copilot.authentication.client-secret=placeholder-not-a-secret",
+                "incident-copilot.mcp.credential-encryption-key=dGVzdC1rZXktZm9yLW1jcC1jcmVkZW50aWFscy0wMzI="})
 @ActiveProfiles("local")
 @Testcontainers
 class LocalProfileIT {

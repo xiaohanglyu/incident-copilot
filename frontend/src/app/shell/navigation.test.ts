@@ -68,6 +68,17 @@ describe('navigationSections', () => {
     expect(labels(ready(adminGrants), null)).not.toContainEqual(expect.stringContaining('MCP Templates'))
   })
 
+  it('shows MCP Servers to those who manage the project’s connections', () => {
+    const connectionOwner: Grants = {
+      roles: ownerOf(PROJECT).roles,
+      permissions: [...ownerOf(PROJECT).permissions, { permission: 'MANAGE_MCP_CONNECTIONS', scope: 'PROJECT', projectId: PROJECT }],
+    }
+
+    expect(labels(ready(connectionOwner), PROJECT)).toEqual(['Main: Home', 'Project: Overview, MCP Servers, Members'])
+    expect(labels(ready(connectionOwner), 'another-project')).toEqual(['Main: Home'])
+    expect(labels(ready(ownerOf(PROJECT)), PROJECT)).toEqual(['Main: Home', 'Project: Overview, Members'])
+  })
+
   it('shows project Tools to those who may view the project’s tools, and global Tools to tool admins', () => {
     const grant = (permission: string, scope: string, projectId: string | null) => ({ permission, scope, projectId })
     const toolViewer: Grants = {

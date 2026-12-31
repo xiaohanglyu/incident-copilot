@@ -1,0 +1,46 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/api/v1/projects/{{projectId}}/mcp-connections'
+order: 18000
+headers:
+  - key: 'Cookie'
+    value: 'SESSION={{adminSessionId}}'
+  - key: '{{adminCsrfHeader}}'
+    value: '{{adminCsrfToken}}'
+body:
+  type: json
+  content: |-
+    {
+      "templateId": "{{templateId}}",
+      "templateVersionNumber": 1,
+      "name": "Commits",
+      "url": "http://127.0.0.1:1/mcp",
+      "headers": [{ "name": "X-Team-Key", "value": "synthetic-key", "isSecret": true }],
+      "credentials": { "bearerToken": "synthetic-token" }
+    }
+settings:
+  disableCookies: true
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Connection creation returns 201 with its location', () => {
+        pm.response.to.have.status(201);
+        pm.expect(pm.response.headers.get('Location')).to.include('/mcp-connections/' + pm.response.json().id);
+      });
+
+      const connection = pm.response.json();
+
+      pm.test('It starts disabled and untested', () => {
+        pm.expect(connection.enabled).to.equal(false);
+        pm.expect(connection.testResult).to.equal('UNTESTED');
+      });
+
+      pm.test('No secret is returned', () => {
+        pm.expect(pm.response.text()).to.not.include('synthetic-');
+        pm.expect(connection.headers).to.eql([{ name: 'X-Team-Key', value: null, isSecret: true }]);
+      });
+
+      pm.variables.set('connectionId', connection.id);
+      pm.variables.set('connectionVersion', connection.version);

@@ -1,7 +1,8 @@
 # Architecture
 
 Incident Copilot runs a React frontend and a single Spring Boot backend.
-The backend enforces permissions, owns database writes, and calls model providers.
+The backend enforces permissions, owns database writes, and calls model providers
+and MCP servers.
 
 ## Repository layout
 
@@ -34,7 +35,7 @@ groups code by domain, then by responsibility within each domain.
 | `chat` | Single-prompt Project Chat with a complete or streamed reply and no saved conversation, and the event stream format both chats use |
 | `model` | Configured providers and models, connection checks, and model calls for both chat features |
 | `tool` | Built-in tool contracts, global and project catalogs, and audited read-only execution within investigation sessions |
-| `mcp` | Global MCP templates and their version history |
+| `mcp` | Global MCP templates with their version history, and each project's connections with encrypted credentials, connection tests, and upgrades |
 | `common` | Shared errors, request identifiers, logging, and pagination |
 
 ## Frontend structure
@@ -52,7 +53,7 @@ Paths are relative to [frontend/src/](../frontend/src/).
 | `features/knowledge/` | Knowledge bases, document lists and settings, published documents with their version history, and the Markdown draft editor with its preview |
 | `features/model-registry/`, `features/project-chat/` | Provider and model inspection, connection checks, and Project Chat |
 | `features/tools/` | Global and project tool catalogs and manual tests in a selected investigation session |
-| `features/mcp-templates/` | MCP template administration and version history |
+| `features/mcp-templates/`, `features/mcp-connections/` | MCP template administration and version history, and a project's MCP connections |
 | `api/` | Session-aware requests, CSRF headers, response decoding, and error handling |
 | `components/`, `lib/` | Reusable controls, form fields, query states, and UI utilities |
 | `fixtures/`, `test/` | Development-only UI examples and shared test support |
@@ -71,6 +72,7 @@ Paths are relative to [frontend/src/](../frontend/src/).
 | Flyway | Versioned migrations make schema changes reproducible across environments. |
 | Jackson, Jakarta Validation and Victools | Tool input records define how arguments are decoded, validated and published as JSON Schema. |
 | Spring AI | Both chat features use a shared interface to call OpenAI-compatible providers. The backend runs the requested tools itself, so its limits and records always apply. |
+| MCP Java SDK | It handles the Streamable HTTP transport and the MCP handshake when the backend tests a connection. |
 
 ### Frontend
 
@@ -109,6 +111,7 @@ flowchart LR
     API <-->|Accounts, projects, incidents and investigation history| DB[(PostgreSQL)]
     API -->|Prompts and conversation context| Provider[Model provider]
     Provider -->|Replies| API
+    API -->|Connection tests| MCP[MCP server]
 ```
 
 ### Manual tool tests
@@ -117,6 +120,16 @@ The backend checks the assigned investigator and session before resolving the to
 It records the attempt, runs the handler with a deadline, and saves the outcome
 before returning the result. Incident tools reuse the caller’s incident queries.
 A test sends no model request and writes no messages or incident events.
+
+### MCP connection tests
+
+A test opens an MCP session and requests the tool list outside any database
+transaction. The backend checks the server's address before each request and follows
+no redirects. The HTTP client looks the address up again, so also restrict outbound
+traffic at the network. The backend stores the result only if the tested settings are
+still the current ones and no test that started later has been stored. An upgrade
+tests the proposed settings first and saves them together with the new template
+version.
 
 ### Investigation messages
 

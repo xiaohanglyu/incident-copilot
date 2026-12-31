@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { toRequestError } from '@/api/request-error'
 import { StatusBadge } from '@/components/status-badge'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { describeError } from '@/features/access/error-messages'
 import { authenticationLabel, transportLabel, type McpTemplateVersion } from './mcp-template-api'
 
@@ -50,5 +52,46 @@ export function VersionSettings({ version }: { version: McpTemplateVersion }) {
         )}
       </dd>
     </dl>
+  )
+}
+
+/** Asks before a change. It stays open while the change is sent, so its outcome is always shown. */
+export function ConfirmDialog({
+  title,
+  description,
+  verb,
+  isDestructive,
+  isPending,
+  error,
+  onConfirm,
+  onClose,
+}: {
+  title: string
+  description: string
+  verb: string
+  isDestructive: boolean
+  isPending: boolean
+  error: unknown
+  onConfirm: () => void
+  onClose: () => void
+}) {
+  return (
+    <Dialog open onOpenChange={(open) => !open && !isPending && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle className="[overflow-wrap:anywhere]">{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        {error !== null && <ChangeError error={error} />}
+        <DialogFooter>
+          <Button variant="outline" disabled={isPending} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant={isDestructive ? 'destructive' : 'default'} disabled={isPending} onClick={onConfirm}>
+            {verb}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

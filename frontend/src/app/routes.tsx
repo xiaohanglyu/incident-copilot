@@ -10,6 +10,8 @@ import { DocumentEditPage, DocumentPage } from '@/features/knowledge/document-pa
 import { DocumentVersionPage } from '@/features/knowledge/document-version-page'
 import { KnowledgePage } from '@/features/knowledge/knowledge-page'
 import { NewDocumentPage } from '@/features/knowledge/new-document-page'
+import { McpConnectionPage } from '@/features/mcp-connections/mcp-connection-page'
+import { McpConnectionsPage } from '@/features/mcp-connections/mcp-connections-page'
 import { McpTemplatePage } from '@/features/mcp-templates/mcp-template-page'
 import { McpTemplatesPage } from '@/features/mcp-templates/mcp-templates-page'
 import { ModelDetailPage } from '@/features/model-registry/model-detail-page'
@@ -65,6 +67,8 @@ export const routes: RouteObject[] = [
             handle: handle('Document Version'),
           },
           { path: 'tools', element: <ProjectToolsPage />, handle: handle('Tools') },
+          { path: 'mcp-servers', element: <McpConnectionsPage />, handle: handle('MCP Servers') },
+          { path: 'mcp-servers/:connectionId', element: <McpConnectionPage />, handle: handle('MCP server details') },
           { path: 'members', element: <MembersPage />, handle: handle('Members') },
         ],
       },

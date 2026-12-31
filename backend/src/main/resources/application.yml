@@ -132,6 +132,23 @@ incident-copilot:
       # stops the backend.
       disabled: ${TOOLS_DISABLED:}
 
+  mcp:
+    # 32 random bytes in Base64 that encrypt every stored MCP connection secret. Required:
+    # without it the backend does not start. Secrets stored under another key are unreadable.
+    credential-encryption-key: ${MCP_CREDENTIAL_ENCRYPTION_KEY:}
+    # Whether connections may reach this machine and private networks. Keep it off wherever
+    # project owners are not trusted with the backend's network.
+    allow-private-destinations: ${MCP_ALLOW_PRIVATE_DESTINATIONS:false}
+    connection-test:
+      # The deadline for one whole test, its retries and the waits between them included.
+      timeout: ${MCP_CONNECTION_TEST_TIMEOUT:10s}
+      # How long one attempt waits for a network connection.
+      connect-timeout: ${MCP_CONNECTION_TEST_CONNECT_TIMEOUT:3s}
+      # Retries after the first attempt, for temporary failures only. The delay doubles
+      # before each further retry.
+      max-retries: ${MCP_CONNECTION_TEST_MAX_RETRIES:2}
+      initial-retry-delay: ${MCP_CONNECTION_TEST_INITIAL_RETRY_DELAY:1s}
+
   access:
     # The OIDC subject, under OIDC_ISSUER_URI, that becomes the first admin when it signs
     # in. Empty means no bootstrap. It happens at most once, ever.
@@ -147,6 +164,8 @@ logging:
     # Spring AI logs failed model responses, provider error bodies included, and values
     # parsed from them. ModelInvoker logs every model call instead, without its content.
     org.springframework.ai: OFF
+    # The MCP SDK logs what servers answer. McpConnectionTester logs every test instead.
+    io.modelcontextprotocol: OFF
   pattern:
     # Part of every log line, so a request's logs can be found by its X-Request-ID.
     level: "%5p [${spring.application.name},%X{requestId:-}]"

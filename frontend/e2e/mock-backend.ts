@@ -32,6 +32,7 @@ const OWNER_PERMISSIONS = [
   'VIEW_PROJECT_TOOLS',
   'VIEW_DOCUMENTS',
   'MANAGE_DOCUMENTS',
+  'MANAGE_MCP_CONNECTIONS',
 ]
 const ADMIN_PERMISSIONS = [
   'MANAGE_USERS_AND_ROLES',
@@ -228,6 +229,28 @@ export type MockMcpTemplateVersion = {
 /** An MCP template with its versions, newest first. */
 export type MockMcpTemplate = { id: string; name: string; enabled: boolean; versions: MockMcpTemplateVersion[] }
 
+type MockMcpHeader = { name: string; value: string | null; isSecret: boolean }
+
+/** A project's MCP connection as the API shows it, with the template it is pinned to. */
+export type MockMcpConnection = {
+  id: string
+  projectId: string
+  name: string
+  description: string | null
+  templateId: string
+  templateName: string
+  templateVersionNumber: number
+  authenticationType: string
+  url: string
+  apiKeyHeaderName: string | null
+  headers: MockMcpHeader[]
+  enabled: boolean
+  testResult: 'UNTESTED' | 'SUCCESS' | 'FAILED'
+  testFailureDescription: string | null
+  testedAt: string | null
+  version: number
+}
+
 type Reply = { status: number; body?: unknown; eventStream?: string }
 
 /** How the mock answers a chat prompt: the reply text, and how a stream of it ends. */
@@ -254,6 +277,9 @@ export class MockBackend {
   /** The tool registry. Read-only; an unavailable tool shows only in the global catalog. */
   readonly tools: MockTool[] = []
   readonly mcpTemplates: MockMcpTemplate[] = []
+  readonly mcpConnections: MockMcpConnection[] = []
+  /** Why the next MCP connection tests fail; null makes them pass. */
+  mcpTestFailure: string | null = null
   chatAnswer: MockChatAnswer = { text: 'Requests are back to their usual speed.', ending: 'done' }
   readonly chatRequests: MockChatRequest[] = []
   readonly incidents: MockIncident[] = []
@@ -587,6 +613,18 @@ export class MockBackend {
     }
     const templateMatch = path.match(/^\/api\/v1\/mcp-templates(?:\/([^/]+)(\/enabled|\/versions)?)?$/)
     if (templateMatch) return this.answerMcpTemplates(me, templateMatch[1], templateMatch[2], method, search, input)
+    const connectionMatch = path.match(
+      /^\/api\/v1\/projects\/([^/]+)\/(mcp-templates|mcp-connections)(?:\/([^/]+)(\/enabled|\/test|\/upgrade)?)?$/,
+    )
+
+    if (connectionMatch) {
+      const [, projectId, collection, id, action] = connectionMatch
+
+      if (!this.can(me, 'MANAGE_MCP_CONNECTIONS', projectId!)) return error(403, 'FORBIDDEN')
+
+      if (collection === 'mcp-templates') return this.page(this.availableMcpTemplates(), search)
+      return this.answerMcpConnections(projectId!, id, action, method, search, input)
+    }
     const toolsMatch = path.match(/^\/api\/v1\/projects\/([^/]+)\/tools$/)
     if (toolsMatch && method === 'GET') return this.answerProjectTools(me, toolsMatch[1]!, search)
 
@@ -846,6 +884,138 @@ export class MockBackend {
       this.addMcpTemplateVersion(template, settings, author)
     }
     return { status: 200, body: view(template) }
+  }
+
+  private availableMcpTemplates() {
+    return this.mcpTemplates
+      .filter((template) => template.enabled)
+      .map(({ versions, ...template }) => ({
+        ...template,
+        createdAt: versions.at(-1)!.createdAt,
+        updatedAt: versions[0]!.createdAt,
+        latestVersion: versions[0]!,
+      }))
+  }
+
+  /** A project's MCP connections (spec 015). The real backend also checks the settings and keeps the secrets. */
+  private answerMcpConnections(
+    projectId: string,
+    connectionId: string | undefined,
+    action: string | undefined,
+    method: string,
+    search: URLSearchParams,
+    input: Record<string, unknown>,
+  ): Reply {
+    const latestOf = (templateId: string) =>
+      this.availableMcpTemplates().find((candidate) => candidate.id === templateId)?.latestVersion
+    const view = (connection: MockMcpConnection) => {
+      const latest = latestOf(connection.templateId)?.versionNumber ?? 0
+      return { ...connection, availableVersionNumber: latest > connection.templateVersionNumber ? latest : null }
+    }
+    const settings = () => ({
+      url: String(input.url),
+      apiKeyHeaderName: (input.apiKeyHeaderName as string | null) ?? null,
+      headers: (input.headers as MockMcpHeader[]).map((header) => (header.isSecret ? { ...header, value: null } : header)),
+    })
+    const untested = { enabled: false, testResult: 'UNTESTED' as const, testFailureDescription: null, testedAt: null }
+
+    if (!connectionId) {
+      if (method === 'POST') {
+        const template = this.mcpTemplates.find((candidate) => candidate.id === input.templateId)
+        const latest = latestOf(String(input.templateId))
+
+        if (!template || latest?.versionNumber !== input.templateVersionNumber) return error(409, 'MCP_TEMPLATE_VERSION_UNAVAILABLE')
+        const created: MockMcpConnection = {
+          id: crypto.randomUUID(),
+          projectId,
+          name: String(input.name),
+          description: (input.description as string | null) ?? null,
+          templateId: template.id,
+          templateName: template.name,
+          templateVersionNumber: latest!.versionNumber,
+          authenticationType: latest!.authenticationType,
+          ...settings(),
+          ...untested,
+          version: 1,
+        }
+        this.mcpConnections.push(created)
+        return { status: 201, body: view(created) }
+      }
+      const connections = this.mcpConnections.filter((candidate) => candidate.projectId === projectId)
+      return this.page(connections.sort((left, right) => left.name.localeCompare(right.name)).map(view), search)
+    }
+
+    const connection = this.mcpConnections.find((candidate) => candidate.id === connectionId && candidate.projectId === projectId)
+
+    if (!connection) return error(404, 'MCP_CONNECTION_NOT_FOUND')
+
+    if (action === '/enabled' && method === 'PATCH') {
+      if (input.enabled === true && connection.testResult !== 'SUCCESS') return error(409, 'MCP_CONNECTION_NOT_TESTED')
+      connection.enabled = input.enabled === true
+    }
+
+    if (action === '/test' && method === 'POST') {
+      connection.testResult = this.mcpTestFailure ? 'FAILED' : 'SUCCESS'
+      connection.testFailureDescription = this.mcpTestFailure
+      connection.testedAt = new Date().toISOString()
+    }
+
+    if (action === '/upgrade') {
+      const latest = latestOf(connection.templateId)
+
+      if (!latest || latest.versionNumber <= connection.templateVersionNumber) return error(409, 'MCP_TEMPLATE_VERSION_UNAVAILABLE')
+
+      if (method === 'GET') {
+        const known = new Set(connection.headers.map((header) => header.name))
+        const added = latest.headers.filter((header) => !known.has(header.name))
+        return {
+          status: 200,
+          body: {
+            version: connection.version,
+            templateVersionNumber: latest.versionNumber,
+            templateDescription: latest.description,
+            url: connection.url,
+            authenticationType: latest.authenticationType,
+            isCredentialEntryRequired: latest.authenticationType !== connection.authenticationType,
+            apiKeyHeaderName: connection.apiKeyHeaderName,
+            headers: [
+              ...connection.headers.map((header) => ({ ...header, hasStoredValue: header.isSecret })),
+              ...added.map(({ name, defaultValue, isSecret }) => ({ name, value: defaultValue, isSecret, hasStoredValue: false })),
+            ],
+          },
+        }
+      }
+
+      if (this.mcpTestFailure) return error(422, 'MCP_UPGRADE_TEST_FAILED', 'The upgrade was not saved.')
+      Object.assign(connection, settings(), {
+        templateVersionNumber: latest.versionNumber,
+        authenticationType: latest.authenticationType,
+        testResult: 'SUCCESS',
+        testFailureDescription: null,
+        testedAt: new Date().toISOString(),
+        version: connection.version + 1,
+      })
+    }
+
+    if (!action && method === 'DELETE') {
+      this.mcpConnections.splice(this.mcpConnections.indexOf(connection), 1)
+      return { status: 204 }
+    }
+
+    if (!action && method === 'PUT') {
+      if (input.version !== connection.version) return error(409, 'MCP_CONNECTION_VERSION_CONFLICT')
+      const saved = settings()
+      const isChanged =
+        input.credentials !== null ||
+        saved.url !== connection.url ||
+        JSON.stringify(saved.headers) !== JSON.stringify(connection.headers)
+      Object.assign(connection, saved, isChanged ? untested : {}, {
+        name: String(input.name),
+        description: input.description,
+        version: connection.version + 1,
+      })
+    }
+    return { status: 200, body: view(connection) }
   }
 
   /** Owners and on-call engineers of an active project, and admins of any project. */
